@@ -1,6 +1,6 @@
 # Публичная Go-библиотека routing — контракт v1
 
-Это **спецификация будущего API**, без реализации. Модуль: github.com/hedw1qqq/adaptive-request-routing; импортируемый пакет: github.com/hedw1qqq/adaptive-request-routing/routing. Приватность репозитория требует обычного доступа потребителя к исходникам, но не делает пакет internal. Стенд демонстрирует библиотеку; промышленная готовность не заявляется.
+Это каноническая **спецификация API**. Модуль: github.com/hedw1qqq/adaptive-request-routing; импортируемый пакет: github.com/hedw1qqq/adaptive-request-routing/routing. Фактический объём реализации — PROJECT_STATUS.md и [T06 verification](../development/t06-verification.md); наличие спецификации не доказывает готовность всех policies. Приватность репозитория требует обычного доступа потребителя к исходникам, но не делает пакет internal. Стенд демонстрирует библиотеку; промышленная готовность не заявляется.
 
 ## Граница и типы
 
