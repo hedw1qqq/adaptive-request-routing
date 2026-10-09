@@ -1,24 +1,24 @@
 # Фактическое состояние проекта
 
-Дата:09.10.2026. **Документационная ревизия после аудита завершает проектирование protocol2; программная реализация и эксперименты не выполнялись.** Public/HTTP/schema contracts имеют версию1, это не номер исследовательского протокола.
+09.10.2026: автор разрешил инженерную реализацию по goal-objective.md. Research protocol2 / public API и schema1. Основная длительная серия отдельно требует согласования бюджета.
 
-## Подготовлено
+## Прогресс и evidence
 
-- Source-pinned Peak scalar metric, cold/decay/Get/Snapshot semantics и явные адаптации стенда.
-- Matched H1/H2 DAE/no_age; отдельное full-policy H3 DAE/Peak; точные окна, guards и разные client timing intervals.
-- Hellemans–Van Houdt R17 и честная граница предполагаемого вклада.
-- Default-only матрица S1–S7:468 runs при n10 или738 при n20; pilot/calibration/E10/T25 отдельно.
-- Публичный routing API, ownership/Close/errors и external consumer acceptance AC15.
-- [ADR0001](docs/adr/0001-audit-revision.md), согласованный handoff, задачи T01–T28 и критерии приёмки.
+| Задача | Статус | Свидетельство |
+|---|---|---|
+| T01 | Выполнено в технической части | 42a33e8, [host inventory](docs/development/host-inventory.md), scope из явного поручения; нормы кафедры явно неизвестны |
+| T02 | Выполнено | 04f509b, 18 JSON schemas v1, strict validator, 8 unittest tests в pinned Python venv; [toolchain lock](toolchain.lock.json) |
+| T03 | Проверяется | Go1.27.2 module, public config/types, CLI version-only surfaces, отдельный consumer, CI; local Windows tests/vet/build и Linux race/build прошли; hosted CI/clean checkout ещё проверяются |
+| T04–T28 | Не выполнено | Включая T06 lifecycle, HTTP runtime, algorithms, measurements, runner, analysis и pilot |
 
-## GitHub
+[ADR0002](docs/adr/0002-clock-and-epoch-implementation.md) уточняет H2 precision reference по matched DAE/no_age и подтверждает all-live pending в старых epochs. Формула/primary contrasts не изменены. Схемные fixtures — synthetic_test_fixture, не calibration/results.
 
-[adaptive-request-routing](https://github.com/hedw1qqq/adaptive-request-routing) — приватный репозиторий, main/origin. По поручению автора создан приватный [Project №5](https://github.com/users/hedw1qqq/projects/5), связанный с репозиторием; этапы M0–M7, приоритет и сложность. Существующие28 Issues синхронизированы с tasks.md, все открыты и включены в Project со статусом Todo;112 значений полей сверены. Итог проверки remote/Issues/Project и документации — [documentation-audit](docs/development/documentation-audit.md); ссылки задач — [github-tracking](docs/development/github-tracking.md).
+## Окружение и GitHub
 
-## Не выполнено
+Private [repository](https://github.com/hedw1qqq/adaptive-request-routing), main, private [Project №5](https://github.com/users/hedw1qqq/projects/5). Задачи обновляются только с evidence. Windows/WSL2 доступна; Go1.27.2 проверен Windows/amd64 и Linux/amd64. Docker Desktop engine при inventory был остановлен; runtime images/digests ещё не приняты. Локальные toolchain/venv не коммитятся.
 
-Код Go/Python/k6, runtime schemas/configs, CI, контейнеры, unit/race/performance tests, calibration/precision validation и научные эксперименты. Все T01–T28 открыты. Эффективность/новизна DAE не доказаны. Согласование нормативов кафедры не получено автоматически. Source review и проверка Markdown не заменяют программные gates.
+## Ограничения и следующий шаг
 
-## Следующий шаг
+Работающего HTTP стенда и исследовательских результатов ещё нет. Native precision gate, H1 sample/timeline gate, C_ref/VU/n/warmup, resource isolation и storage не подтверждены. Нормы кафедры/календарь/основной экспериментальный бюджет требует автора; независимый технический путь продолжается.
 
-После отдельного поручения на реализацию — T01 по [HANDOFF](HANDOFF_TO_SOL.md), затем T02/T03/T06. O01–O05 и O07 требуют фактических host/toolchain/pilot/storage данных; O06 Project access закрыт созданием проекта. Freeze T19 запрещён без соответствующих measurement/sample gates.
+Следующий критический шаг — T06: атомарный Pick/Complete, old epochs, foreign/duplicate/invalid leases, clock cleanup и Close/drain; затем T04→T05→T07→T08. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.

@@ -2,7 +2,7 @@
 
 Исследовательский проект ВКР: **«Разработка и экспериментальное исследование методов адаптивной маршрутизации запросов в реплицированном сервисе при изменяющейся нагрузке»**.
 
-**Текущая поставка — документация и проект исследования. Кода сервисов, выполненных экспериментов и численных результатов пока нет.** Следующий разработчик — GPT-6.1 Sol. Начать с [HANDOFF_TO_SOL.md](HANDOFF_TO_SOL.md); фактическое состояние — [PROJECT_STATUS.md](PROJECT_STATUS.md).
+**Идёт инженерная реализация.** Схемы/strict validator, Go module, public types/config, внешний consumer и CI добавлены. HTTP runtime и научные эксперименты ещё не готовы. Начать с [HANDOFF_TO_SOL.md](HANDOFF_TO_SOL.md); фактическое состояние — [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## Что исследуем
 
@@ -41,7 +41,18 @@ flowchart LR
 3. Перейти к schemas/version lock, затем корректному MVP и baselines.
 4. До main runs завершить calibration, pilot и preregistration.
 
-Команд запуска стенда пока нет: они должны появиться после реализации и проверки. Документация содержит конкретные формулы, параметры и критерии, но не имитирует готовый runtime.
+Проверенные команды (Go1.27.2, Python≥3.10):
+
+```text
+go test ./...
+go vet ./...
+go build ./...
+go run ./cmd/router --version
+python -m pip install -r requirements/schema.lock
+python -m unittest discover -s tests -p test_contracts.py
+```
+
+Отдельный consumer: из `tests/consumer` выполнить `go test ./...`. Linux correctness gate дополнительно выполняет `go test -race ./...`; shared CI не измеряет научную эффективность. Пока CLI предоставляют только `--version`, запуск HTTP/experiment без него завершается явной ошибкой. Команды работающего стенда появятся после T04/T05/T14.
 
 ## Честность и воспроизводимость
 
@@ -51,4 +62,4 @@ flowchart LR
 
 Исследовательский protocol2, public/HTTP/schema v1. Основной профиль default-only; S1–S7 —468 workload runs при n10 (738 при заранее выбранном n20), дополнительные pilot/calibration/E10/reproduction учитываются отдельно. Native H2 timing без DNS/connect отделён от полного client-call SLO. Точная матрица и gates — в experiments, расчётные времена не результаты.
 
-[Приватный GitHub Project](https://github.com/users/hedw1qqq/projects/5) содержит roadmap T01–T28 по этапам, приоритету и сложности. Реализация остаётся будущей работой.
+[Приватный GitHub Project](https://github.com/users/hedw1qqq/projects/5) содержит roadmap T01–T28 по этапам, приоритету и сложности. Длительная основная серия требует отдельного согласования бюджета.
