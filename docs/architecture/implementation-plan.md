@@ -1,0 +1,31 @@
+# Инженерный план по принятой архитектуре
+
+09.10.2026, T01–T19. Основание: поручение на реализацию, ADR0001 и канонические protocol2/APIv1 документы. План не меняет исследовательскую постановку.
+
+## Границы и критический путь
+
+1. T01: inventory/unknown external conditions. T02: schemas v1, strict validation и toolchain lock. T03: Go module, consumer, pinned CI.
+2. T06: `routing` — одна блокировка, instance-owned leases, linked pending list, O(1) healthy pool, epochs, Close/drain. Сеть и IO за границей библиотеки.
+3. T04: `internal/replica` bounded FIFO, cancel removal, captured workload/state. T05: `internal/router` HTTP adapter, exactly one attempt, all-return-path Complete. CLI находятся в `cmd/replica`, `cmd/router`, `cmd/experiment`.
+4. T07/T08: common health и RR/Random MVP. T09/T10/T11: queue-aware/latency policies/DAE с mathematical traces и негативными fixtures.
+5. T12–T15/T17/T18: bounded observations, k6 timing, runner, artifacts и offline analysis fixtures, E2E correctness. T16: calibration и ограниченный pilot. T19: готовность freeze; бюджет main согласуется отдельно.
+
+## Контракты и состояние
+
+`routing` не импортирует transport, config loader или metrics. Public types/operations следуют public-api.md. `internal/contracts` владеет HTTP/admin DTO и strict JSON/YAML decoding; machine-readable schemas в `schemas/v1`. HTTP outcome → routing Outcome маппится только адаптером. Immutable payload artifacts сохраняются отдельно от Git; версии schema1/protocol2 различаются.
+
+Lease содержит owner identity, reserve timestamp/epoch и узел двусвязного списка; завершённые leases не хранятся в глобальном registry. Старые epochs сохраняют pending/accounting до фактического Complete, но не обучают. Ошибка часов не скрывает освобождение. Close запрещает выдачу, ждёт drain вне lock.
+
+## Риски и проверка
+
+Deadlock/утечки → contract/race/stress tests, no network under lock. Hidden retries → POST без GetBody/idempotency key плюс физический upstream counter. FIFO/cancel race → явные state transitions и управляемые blocking workers в тестах. Clock/float units → conversion fixtures и отдельный precision gate, ns storage не доказательство точности. Shared host/observer effects → separate calibration, bounded logging, counted losses. Неизвестные требования кафедры не заполняются догадками.
+
+## Checklist исполнения
+
+- [ ] T02 schemas и invalid fixtures покрывают keys/ranges/variants/intervals.
+- [ ] T03 сборка, CI, внешний consumer проверены.
+- [ ] T06 lifecycle/epochs/clock/Close/race приняты до HTTP.
+- [ ] T04/T05/T07/T08 functional MVP принят.
+- [ ] T09–T11 все policies/variants и математические traces приняты.
+- [ ] T12–T18 raw/runner/analysis correctness и limited pilot приняты.
+- [ ] T19 prerequisites, hardware/time/storage budget подготовлены; main отдельно разрешён автором.
