@@ -1,6 +1,6 @@
 # Задачи реализации и исследования
 
-Статус всех T01–T28: **не начато** на момент передачи. Это будущая работа, не результаты текущего документационного этапа. GitHub Issues зеркалируют эти спецификации; ссылки находятся в [github-tracking.md](github-tracking.md).
+Protocol 2 и public API v1 по ADR0001. Статус всех T01–T28: **не начато** на момент передачи. Это будущая работа, не результаты текущего документационного этапа. GitHub Issues зеркалируют эти спецификации; ссылки находятся в [github-tracking.md](github-tracking.md).
 
 P0 — блокирует достоверный результат; P1 — обязательная завершающая/расширенная часть. Сложность S≈0.5–1, M≈1–3, L≈3–6 рабочих дней автора с проверкой; это плановая оценка, не обещание скорости ИИ. Машинное время экспериментов учитывается отдельно.
 
@@ -12,29 +12,29 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** нет.
 - **Приоритет / сложность:** P0 / S.
 - **Изменения:** запись решений O01/O02 и hardware inventory в docs; вопросы без ответа явно остаются открытыми.
-- **Приёмка:** scope не расширен молча; host/resources и ограничения известны; университетские требования подтверждены документом либо помечены неизвестными.
-- **Проверка:** review автора, сверка inventory с фактической средой.
+- **Приёмка:** scope после ADR0001 принят в технической части; host/resources подтверждены; требования университета подтверждены либо явно неизвестны, без фиктивного согласования.
+- **Проверка:** review автора, inventory среды, чтение public-api и protocol2; список O01–O07 с ответственными.
 
 ## T02 — Закрепить схемы v1 и версии инструментов
 
-- **Описание:** выбрать совместимые версии Go, k6, Compose, Prometheus/Grafana/Python; создать schemas config, HTTP и artifact records по interfaces.
+- **Описание:** закрепить совместимые версии инструментов; описать schema_version1/protocol_version2, algorithm+variant, два клиентских интервала, precision evidence и public API types.
 - **Цель:** сделать контракты проверяемыми до сервисов.
 - **Предусловия:** известен целевой OS/architecture.
 - **Зависимости:** T01.
 - **Приоритет / сложность:** P0 / M.
 - **Изменения:** schemas, version lock, примеры валидных и ошибочных документов, документация units.
-- **Приёмка:** unknown fields/ranges/дубли отклоняются; resolved config содержит defaults; версии не `latest`; все поля raw и manifest представлены.
+- **Приёмка:** unknown fields/ranges/несовместимые variant отклоняются; defaults явны; версии не latest; все public outcomes/errors, raw native/full-call поля и matrix IDs отражены.
 - **Проверка:** schema fixtures и review соответствия Markdown.
 
 ## T03 — Создать Go-каркас и базовую CI
 
-- **Описание:** создать module, CLI entry points router/replica/experiment, каталоги и pinned build environments.
+- **Описание:** создать Go module, публичный routing package, CLI router/replica/experiment и pinned build environments.
 - **Цель:** единый путь сборки и проверки будущего кода.
 - **Предусловия:** T02 contracts готовы; код ещё не считается работающим стендом.
 - **Зависимости:** T02.
 - **Приоритет / сложность:** P0 / M.
-- **Изменения:** Go module, build/test CI, минимальные CLI help и конфиг-валидация.
-- **Приёмка:** clean clone собирается; format/vet/unit checks проходят; CI не запускает научные benchmarks на shared runner.
+- **Изменения:** module, public API surface v1, CI format/vet/unit, отдельный consumer module; без утверждения готовности policies.
+- **Приёмка:** clean clone собирается; внешний consumer импортирует routing без internal; CI не выполняет научные performance claims на shared runner.
 - **Проверка:** локальный Linux build и CI run; опубликованные команды действительно выполнены.
 
 ## T04 — Реализовать управляемую реплику
@@ -53,22 +53,22 @@ P0 — блокирует достоверный результат; P1 — об
 - **Описание:** validation, deadlines, shared transport, ровно одна попытка, нормализация upstream/client failures.
 - **Цель:** общий неизменный транспорт для всех policies.
 - **Предусловия:** replica API доступен, временный fixed-target diagnostic path допустим.
-- **Зависимости:** T03, T04.
+- **Зависимости:** T03, T04, T06.
 - **Приоритет / сложность:** P0 / L.
-- **Изменения:** router HTTP flow, bounded body/payload, cancellation propagation, attempt counter.
-- **Приёмка:** success/502/503/504 и invalid response различимы; POST физически не повторяется при reused-connection failure; upstream освобождается при cancel.
+- **Изменения:** HTTP adapter над публичным Balancer, mapping ReplicaID→URL/Outcome, cancellation, one-attempt, bounded body.
+- **Приёмка:** success/502/503/504 различимы; physical retry исключён; любой successful Pick получает ровно один Complete, включая not_sent; network I/O вне library lock.
 - **Проверка:** fake upstream integration tests, disconnect/read-error cases и подсчёт реально принятых запросов.
 
-## T06 — Реализовать общий reservation/accounting
+## T06 — Реализовать публичную библиотеку и reservation/accounting
 
-- **Описание:** атомарные SelectAndReserve/Complete, tokens/epochs, n_i, oldest pending, bounded global admission.
+- **Описание:** public New/Pick/Complete/SetAvailable/Snapshot/Close, instance-owned leases, epochs, pending list и admission по public-api.
 - **Цель:** убрать concurrency-искажения сравнения.
-- **Предусловия:** lifecycle T05 определён.
-- **Зависимости:** T05.
+- **Предусловия:** T03 module и публичные типы доступны; HTTP не требуется для contract tests.
+- **Зависимости:** T03.
 - **Приоритет / сложность:** P0 / L.
-- **Изменения:** shared state/healthy pool, двусвязный pending list, invariants, decision spans.
-- **Приёмка:** n неотрицательны; одна reservation→один terminal; removal O(1); cap=4096; complete освобождает и при failed send.
-- **Проверка:** race/stress/random interleaving tests; fake clock; after-drain counters=0; duplicate completion выявляется.
+- **Изменения:** routing Balancer, typed errors/receipts, lifecycle state, тесты внешнего consumer и race.
+- **Приёмка:** cap4096, n≥0, O(1) remove; duplicate/foreign не мутируют и не panic; invalid Outcome не потребляет lease; ErrClock на Complete освобождает без обучения; Close timeout сохраняет обязательства; Snapshot не обучает.
+- **Проверка:** external-module lifecycle, concurrent Complete, invalid/foreign/old-epoch, fake clock, Close/drain; global registry completed tokens не растёт.
 
 ## T07 — Реализовать общий health manager
 
@@ -78,8 +78,8 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T04, T06.
 - **Приоритет / сложность:** P0 / M.
 - **Изменения:** probes и state transitions, no_healthy rejection, health events.
-- **Приёмка:** 3 failure/2 recovery probes и 2 s cooldown соблюдаются; queue_full не eject; old epoch не обновляет новое состояние; probes не workload.
-- **Проверка:** fake clock timelines, all-down, restart и late completion integration cases.
+- **Приёмка:** 3 failures/2 recovery probes и cooldown2s; queue_full не eject; Peak reset zero/cold, A05/A07 r0; old probe/completion epoch не влияет; outcomes/probes сериализованы общим health adapter.
+- **Проверка:** fake clock timelines, all-down, restart, late completion/probe и short Complete→SetAvailable interleaving; конфигурация одинакова для методов.
 
 ## T08 — Реализовать Round Robin и Random
 
@@ -105,25 +105,25 @@ P0 — блокирует достоверный результат; P1 — об
 
 ## T10 — Реализовать EWMA и Peak baselines
 
-- **Описание:** точные A05/A06, penalty samples, cold/reset, idle decay и общий exploration wrapper.
+- **Описание:** A05 и source-pinned scalar Peak metric A06; адаптации HTTP/penalties/health/ε явно отделены от Finagle.
 - **Цель:** честное сравнение с latency-aware методами.
 - **Предусловия:** fake monotonic clock и accounting доступны.
 - **Зависимости:** T09.
 - **Приоритет / сложность:** P0 / M.
 - **Изменения:** estimators, config validation, score snapshots, formula tests.
-- **Приёмка:** вычисления совпадают с ручными примерами в пределах float tolerance; client cancel не обучает; error penalty=D; ε одинаков.
-- **Проверка:** step/idle/outlier/m=1/old-epoch tests, no NaN и negative duration.
+- **Приёмка:** Peak observe(0) только при решающем чтении; no floor10ms; zero/cold penalty, immediate peak/reset совпадают с формулами; Snapshot и trace не изменяют state; pinned source указан.
+- **Проверка:** трассы холодного idle/occupied, idle decay, чтение→completion, outlier, одинаковые timestamps, m1/ε branch, old epochs; fixtures из algorithms и оба Finagle source files.
 
 ## T11 — Реализовать DAE и его абляции
 
-- **Описание:** A07, max двух EWMAs и β·oldest pending, no-age/single/no-explore configs.
+- **Описание:** DAE/default,no_age,single,no_explore и Peak/with_age как дополнительные variants.
 - **Цель:** реализовать исследуемую модификацию без лишних источников информации.
 - **Предусловия:** baselines A05/A06 проверены.
 - **Зависимости:** T10.
 - **Приоритет / сложность:** P0 / M.
 - **Изменения:** DAE, ablation profiles, negative examples.
-- **Приёмка:** β=0 устраняет age; τ_s=τ_f даёт равные estimators; долгий pending влияет до completion; policy не читает work_class/timeline/server queue.
-- **Проверка:** synthetic state tests с fake clock, анализ зависимостей и comparison traces.
+- **Приёмка:** DAE/no_age имеют идентичные τ/prior/floor/ε/health/transport, различается только β; нет независимого tuning; long-job/free-worker и completion-order контрпримеры зафиксированы.
+- **Проверка:** config diff whitelist только β и variant; synthetic trace при β0, τequal, до первого completion, stale recovery; механизм без oracle.
 
 ## T12 — Реализовать наблюдаемость
 
@@ -132,20 +132,20 @@ P0 — блокирует достоверный результат; P1 — об
 - **Предусловия:** router/replica lifecycle стабилен.
 - **Зависимости:** T06, T07.
 - **Приоритет / сложность:** P0 / M.
-- **Изменения:** metrics registry, bounded labels/buffer, Compose monitoring, dashboard definitions.
-- **Приёмка:** request_id не label; потеря events counted; scrape не меняет scores/PRNG; latency units согласованы.
-- **Проверка:** known-count fixture, buffer overflow test, dashboard smoke, metrics-cardinality review.
+- **Изменения:** metrics, bounded async events, age_active/age_changes_winner и первые timestamps, 1% pair traces с отдельным observation RNG; dashboard.
+- **Приёмка:** request_id не label; losses counted; Snapshot не вызывает Peak Get; diagnostics не потребляет policy RNG; no_age hypothetical β=.5 не влияет на выбор.
+- **Проверка:** known-count, deterministic trace, logging off/on, buffer overflow и decision-trace equivalence.
 
-## T13 — Реализовать открытый генератор нагрузки
+## T13 — Реализовать генератор и два клиентских измерителя
 
-- **Описание:** k6 arrival stages, global work_index, class sequence, client events и dropped iterations.
+- **Описание:** k6 arrivals, unique work_index, full-call Date.now и native Response.timings.duration в одной записи, timing evidence.
 - **Цель:** отделить внешнюю λ от скорости ответов.
 - **Предусловия:** закреплена версия k6 и HTTP contract.
 - **Зависимости:** T02, T05.
 - **Приоритет / сложность:** P0 / M.
 - **Изменения:** load scenarios, JSON terminal events через stdout/runner, index/seed validation и plan generator; clock source/resolution в manifest.
-- **Приёмка:** одна iteration→один HTTP request; retries/sleep отсутствуют; IDs не повторяются; client duration включает всю HTTP call; losses/drops видимы; Date.now() не выдаётся за наносекундную точность.
-- **Проверка:** fast endpoint rate test, timeout saturation, class determinism across VU schedules.
+- **Приёмка:** одна iteration→одна attempt; full-call для SLO, native без DNS/connect для H2; float ms не округляются до integer ms; null/missing native у success не скрывается; clock sources и conversion tested.
+- **Проверка:** source review закреплённого k6, unit conversion/clock fixtures, fast endpoint rate/drop/backpressure, классы неизменны между policies; precision report для T16.
 
 ## T14 — Реализовать runner и fault timeline
 
@@ -154,9 +154,9 @@ P0 — блокирует достоверный результат; P1 — об
 - **Предусловия:** k6, admin API и контейнеры доступны.
 - **Зависимости:** T04, T07, T12, T13.
 - **Приоритет / сложность:** P0 / L.
-- **Изменения:** Go runner, configs E01–E11, order schedule, lifecycle logs, wall/monotonic clock monitoring на измерительных хостах.
-- **Приёмка:** plan выдаёт exact cells/seeds/runtime; event ack записан; interruption сохраняет run; cleanup не трогает чужие контейнеры.
-- **Проверка:** dry-run, deliberately failed startup/admin action, остановка и повтор с новым run_id.
+- **Изменения:** runner, S1–S7 и E10 plan, все variants в общем paired order; protocol/version, clock/timeline records.
+- **Приёмка:** план даёт 468 workload runs при n10 либо738 при n20 плюс E10/pilot/calibration/reproduction отдельно; reused comparators не дублируются; interruption/cleanup безопасны.
+- **Проверка:** plan counts и duration arithmetic, failure injection, event uncertainty≤10ms для H1, two-invalid-attempt stop и новый run_id при repeat.
 
 ## T15 — Реализовать артефакты и архивирование
 
@@ -169,16 +169,16 @@ P0 — блокирует достоверный результат; P1 — об
 - **Приёмка:** все raw files имеют hashes; нет hash recursion; mismatch/loss/duplicates invalid; большие raw не попадают в Git; restore проверен.
 - **Проверка:** повреждение тестового файла, missing events, round-trip archive/restore, secret scan.
 
-## T16 — Откалибровать компоненты и провести пилот
+## T16 — Откалибровать компоненты, точность и провести пилот
 
-- **Описание:** separate replica/router/generator curves, VU и warmup selection, tuning по fixed budget.
+- **Описание:** direct replica/router/generator curves; precision gates, 5 s H1 samples, warmup, E09 rates и n10/20; default-only без tuning.
 - **Цель:** выбрать реализуемый диапазон и план точности до main data.
 - **Предусловия:** исправен end-to-end stack и validator.
 - **Зависимости:** T11, T15, T18.
 - **Приоритет / сложность:** P0 / L плюс машинное время.
-- **Изменения:** pilot artifacts, C_ref profile, resource limits, chosen n/durations, tuning log.
-- **Приёмка:** C_ref независимо от tested policy; нет generator bottleneck на planned range; tuning одинакового бюджета; все candidates сохранены.
-- **Проверка:** review capacity curves, rate/drop audit, audit seed separation и rules.
+- **Изменения:** pilot artifacts/precision evidence, C_ref, VU/resources, fixed n/warmup/rates и бюджет.
+- **Приёмка:** C_ref policy-independent; headroom генератора; δ_native обоснована и проходит gate либо H2 measurement-limited; H1≥1000 отправок/5s; условия main freeze явно оценены.
+- **Проверка:** capacity/clock/raw review, rate/drops/visit counts, seed separation; CI precision assessment по contrasts, не выбор победившей формулы.
 
 ## T17 — Реализовать проверяемую аналитику
 
@@ -188,8 +188,8 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T02, T15.
 - **Приоритет / сложность:** P0 / L.
 - **Изменения:** analysis package/lock, CLI, tests, V01–V12 generation.
-- **Приёмка:** nearest-rank корректен; ошибки не исчезают; CI resamples whole blocks; clock-resolution sensitivity и консервативные confirmatory bounds применены; одинаковые inputs/seed дают одинаковые aggregate files.
-- **Проверка:** вручную рассчитанные fixtures, all-errors/empty-tail/censored fixtures, independent review формул.
+- **Приёмка:** H1/H2 matched no_age, H3 Peak; правильные 5/60s окна и native/full-call интервалы; nearest-rank, whole-block CI/guards/sensitivity; null/censoring не подменены нулём.
+- **Проверка:** ручные contrast fixtures, near-SLO ±1ms, native δ ratio и nonpositive denominator, boundary sensitivity, all-errors/empty-tail; deterministic output hashes.
 
 ## T18 — Проверить интеграцию и изоляцию эксперимента
 
@@ -199,40 +199,40 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T11, T15.
 - **Приоритет / сложность:** P0 / M.
 - **Изменения:** E2E tests и validation report, список устранённых дефектов.
-- **Приёмка:** нет retries, race, missing events; health общий; resource limits действуют; policy не знает injected state.
+- **Приёмка:** AC02–AC08, external API lifecycle, no oracle/retries/race/losses; E06a/E06b/all-down/cancel correctness; Peak reads и observer invariance проверены.
 - **Проверка:** AC02–AC08, race/stress, известные fault timelines; тестовые цифры не помечать research results.
 
 ## T19 — Заморозить основной протокол
 
-- **Описание:** закрепить tuned/default profile, n, durations, primary contrasts, seeds, rules и runtime budget.
+- **Описание:** заморозить protocol2 default-only, n, windows, matched params, precision, matrix/paired order, seeds, exclusions и полный runtime/storage budget.
 - **Цель:** предотвратить подгонку исследования после данных.
 - **Предусловия:** pilot и аналитика приняты; hardware calendar доступен.
 - **Зависимости:** T16, T17.
 - **Приоритет / сложность:** P0 / S.
 - **Изменения:** preregistration document, frozen configs и git tag; experiment_id.
-- **Приёмка:** все O04 решения закрыты; planned matrix machine-readable; основной H1/H2/H3 анализ воспроизводим из записи.
-- **Проверка:** независимый review автора; timestamp/tag предшествует первому main run.
+- **Приёмка:** O04/O07 решены: main H2 допускается только при precision gate; H1 sample/timeline gate; S1–S7 counts и E10 отдельны; H1/H2/H3 boundaries и guards однозначны; все variants включены в order schedule.
+- **Проверка:** checklist API/baseline/measurement/causality; config-diff и runner plan; timestamp/tag до main.
 
 ## T20 — Выполнить основную сравнительную серию
 
-- **Описание:** E01–E09, все A01–A07, registered blocks/order и invalid handling.
+- **Описание:** выполнить frozen S1/S2/S3/S5 workload matrix; S4 variants планировать совместно с T21 внутри тех же paired blocks.
 - **Цель:** получить полный набор сравнительных данных.
-- **Предусловия:** frozen protocol и свободные ресурсы.
+- **Предусловия:** T19 freeze и заранее подготовленные configs всех matched variants; свободные ресурсы.
 - **Зависимости:** T19.
-- **Приоритет / сложность:** P0 / L плюс около 156 h исходного плана.
+- **Приоритет / сложность:** P0 / L; общее время всех S1–S7 по scenarios, не прежняя полная матрица.
 - **Изменения:** raw archive, manifests, valid/invalid index, coverage matrix.
-- **Приёмка:** каждая registered cell покрыта; configs не менялись; invalid runs сохранены с причинами; backup checksum проверен.
+- **Приёмка:** все назначенные cells покрыты; H1 no_age присутствует в S1; configs не менялись; invalid attempts/backup сохранены; coverage не скрывает проигрыш.
 - **Проверка:** runner verify, coverage audit, sample raw reconciliation, отсутствие пропущенных неудачных cells.
 
 ## T21 — Выполнить абляции и негативный контроль
 
-- **Описание:** DAE ablations, matching ε baselines, E11 смесь длинных/коротких запросов.
+- **Описание:** анализ matched age из S1 и выполнение S4/S7, включая Peak+age, single, matching ε0 и E11b; исходный E11 уже в S1.
 - **Цель:** проверить вклад механизмов и возможный вред age.
-- **Предусловия:** configs заранее включены в protocol.
-- **Зависимости:** T19, T20.
+- **Предусловия:** все variant configs frozen; orchestration согласована с T20.
+- **Зависимости:** T19.
 - **Приоритет / сложность:** P0 / M плюс машинное время.
 - **Изменения:** ablation artifacts, V09 и negative-case tables.
-- **Приёмка:** изменяется ровно обозначенный механизм; те же seeds; class mean и mix совпадают у методов; отрицательные эффекты сохранены.
+- **Приёмка:** S1 данные не запускаются и не считаются повторно; mechanism variants перемешаны с defaults по frozen schedule; 5% intrinsic violations E11 отделены; отрицательные эффекты сохранены.
 - **Проверка:** config diff audit, class counts, paired analysis.
 
 ## T22 — Измерить накладные расходы
@@ -243,18 +243,18 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T19.
 - **Приоритет / сложность:** P0 / M плюс машинное время.
 - **Изменения:** benchmark artifacts, profiles, allocations, CPU/request и lock wait figures.
-- **Приёмка:** N/concurrency matrix покрыта; per-request lifecycle включает Complete; нет вычитания несвязанных p99; абсолютные units и CI опубликованы.
+- **Приёмка:** E10 matrix/counts по scenarios, H5 N4/concurrency64, Complete включён; CPU/accepted/terminal/success, allocation/memory/lock wait и instrumented/lean costs; нет вычитания независимых p99.
 - **Проверка:** profiling review, instrumented/noninstrumented paired runs и benchmark setup audit.
 
 ## T23 — Проверить CPU-профиль и чувствительность
 
-- **Описание:** обязательные CPU и N=2/8 серии, отдельные calibration/normalization.
+- **Описание:** S6 CPU transfer E01/E05a, G3×5, отдельная calibration; workload N2/8 отложен и не блокирует protocol2.
 - **Цель:** оценить пределы переноса результатов timer-модели.
 - **Предусловия:** sensitivity plan frozen, ресурсы достаточны.
 - **Зависимости:** T19, T20.
 - **Приоритет / сложность:** P1 / L плюс машинное время.
 - **Изменения:** independent profiles/data, comparison tables и validity discussion.
-- **Приёмка:** CPU work фиксирован в операциях; hardware differences отмечены; выводы по N учитывают долю degraded nodes.
+- **Приёмка:** фиксированный CPU work, отдельная C_ref/population, оба профиля покрыты; N sensitivity не заявлена выполненной и не добавлена скрыто.
 - **Проверка:** output checksum CPU workload, resource traces, separate analysis populations.
 
 ## T24 — Сформулировать результаты и ограниченные выводы
@@ -265,7 +265,7 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T20, T21, T22, T23.
 - **Приоритет / сложность:** P0 / L.
 - **Изменения:** results report, effect tables/figures, hypothesis verdicts и limitations.
-- **Приёмка:** каждая цифра воспроизводится из artifacts; CI и failures указаны; непроверенная новизна/production claims отсутствуют.
+- **Приёмка:** claim→artifact для каждой цифры; H1/H2 age attribution отдельно от H3 full-policy; native timing не end-to-end; R17 учтён; CI/invalid/negative controls и границы практической пользы опубликованы.
 - **Проверка:** claim-to-artifact traceability и review научного руководителя по возможности.
 
 ## T25 — Независимо воспроизвести процедуру
@@ -276,7 +276,7 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T24.
 - **Приоритет / сложность:** P0 / M плюс машинное время.
 - **Изменения:** reproduction report с окружением, командами, hashes и расхождениями.
-- **Приёмка:** все figures regenerated; E01/E05a/E07 повторены для P2C-LIF/Peak/DAE; расхождения объяснены, не скрыты.
+- **Приёмка:** analysis всех figures regenerated; внешний consumer routing работает; E01/E05a/E07 повторены для G4 по3 paired blocks (36 reproduction runs отдельно от468); для нового hardware своя calibration; это replication check, не новые confirmatory n.
 - **Проверка:** другой checkout/исполнитель; для другого hardware своя calibration и отдельные CI.
 
 ## T26 — Подготовить пояснительную записку
@@ -309,5 +309,5 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T25, T26, T27.
 - **Приоритет / сложность:** P0 / S.
 - **Изменения:** final release/tag, updated README/status/handoff и closed issues с evidence.
-- **Приёмка:** AC01–AC14 выполнены либо допустимые отклонения явно согласованы; нет missing artifacts/secrets; права доступа проверены.
+- **Приёмка:** AC01–AC15 выполнены либо допустимые отклонения согласованы; public consumer API, protocol2 traceability и приватность проверены; issues закрыты только с evidence.
 - **Проверка:** clean clone, checksums, repository visibility, final checklist и backup restore.

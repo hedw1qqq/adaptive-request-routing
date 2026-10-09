@@ -13,10 +13,10 @@ Go-модули: router transport, routing policy, shared accounting/health, rep
 | ID | Решение | Причина и цена |
 |---|---|---|
 | D01 | Один Go router; HTTP/1.1, JSON; request-level routing | Простой контроль полного потока. Не моделирует несколько диспетчеров |
-| D02 | Статический пул N=4; N=2/8 — sensitivity | Изолирует выбор от service discovery и autoscaling |
+| D02 | Статический пул N=4; workload N=2/8 отложен в protocol2 | Изолирует выбор от service discovery и autoscaling |
 | D03 | Stateless replicas, конечные workers и FIFO queue | Возникает реальное ожидание; отсутствует согласование данных |
 | D04 | Один upstream attempt, retries/hedging выключены | Изолирует маршрутизацию; ошибки не скрываются |
-| D05 | Общий accounting, общий health manager | Разница качества не должна объясняться разными failure policies |
+| D05 | Общий accounting, общий health manager | Одинаковая конфигурация; разные назначения могут менять момент детекции как последствие policy, что измеряется отдельно |
 | D06 | Policies не читают Prometheus и admin workload state | Нет scrape-запаздывания в контуре и утечки oracle-информации |
 | D07 | k6 arrival-rate; одна итерация = один запрос | Поступления меньше зависят от задержки; нужен контроль drops |
 | D08 | Raw request events — источник анализа; Prometheus — диагностика | Нельзя усреднять p99 разных временных окон |
@@ -46,6 +46,12 @@ O02 — календарь и требования кафедры; соглас�
 O03 — версии Go/k6/Compose/Prometheus/Grafana; закрепить в T02 после проверки совместимости, `latest` в воспроизводимых запусках запрещён.
 O04 — окончательный C_ref, размер VU и длительности для достаточного числа событий; определить в T16 до финальной серии.
 O05 — место хранения больших артефактов и права научного руководителя; определить в T15, до публикации данных.
-O06 — права GitHub Project; текущая авторизация не содержит `read:project`. Issues и roadmap остаются достаточным каналом планирования.
+O06 — закрыт 09.10.2026: через gh создан приватный [Project](https://github.com/users/hedw1qqq/projects/5), связан с репозиторием. Ранее полученный отказ прав больше не описывает текущее состояние.
 
 Ни один открытый вопрос не разрешает Sol менять формулы или экспериментальные исходы молча. Новое значимое решение: отдельный `docs/adr/NNNN-title.md` с context, alternatives, decision, consequences, validation, связанной задачей; обновить этот индекс.
+
+## Принятая коррекция protocol 2
+
+[ADR 0001](../adr/0001-audit-revision.md) — scoped plan и решения после аудита: source-pinned Peak metric, matched H1/H2, full-policy H3, разные client intervals, default-only матрица и public routing API. Он имеет приоритет над прежними краткими D-пунктами при расхождении. Подробности не дублируются: algorithms/public-api/metrics/scenarios — канонические контракты.
+
+O07 — фактический native timing precision bound; T13/T16 до T19, не считать проверенным заранее. O04 дополнительно включает sample/uncertainty gates 5 s H1 и выбор n10/20. Доступ Projects повторно проверен по поручению автора; текущая авторизация позволила создание. Изменение требований кафедры остаётся внешним вопросом, не блокирует исправление текущей документации.

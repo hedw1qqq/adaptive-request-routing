@@ -1,84 +1,92 @@
-# Передача проекта GPT-6.1 Sol
+# Передача проекта GPT-6.1 Sol — protocol 2
 
-Дата: 09.10.2026. **Это передача исследовательского проекта к будущей реализации, не отчёт о готовом ПО.** Сейчас подготовлены документация, backlog и GitHub-репозиторий; router, replicas, runner, анализ и экспериментальные результаты отсутствуют. Необходимо отдельное поручение пользователя начать разработку.
+Дата: 09.10.2026. Документация скорректирована после научно-технического аудита по поручению автора. **Программной реализации, runtime schemas, тестов ПО и экспериментальных результатов ещё нет.** Для перехода к разработке нужно отдельное поручение пользователя; текущая задача ограничивалась документацией и backlog.
 
-## 1. Цель
+## 1. Цель и результат
 
-Реализовать и проверить стенд ВКР «Разработка и экспериментальное исследование методов адаптивной маршрутизации запросов в реплицированном сервисе при изменяющейся нагрузке», затем выполнить зарегистрированные эксперименты. Научная цель — установить область полезности конкретной модификации P2C, а не обеспечить заранее обещанный выигрыш.
+ВКР: «Разработка и экспериментальное исследование методов адаптивной маршрутизации запросов в реплицированном сервисе при изменяющейся нагрузке». Практический результат — переиспользуемая Go-библиотека routing и HTTP-router, демонстрирующий её в воспроизводимом стенде. Научный вопрос — когда pending age полезен сверх того же latency estimator и когда вреден при параллельной обработке и неоднородной стоимости.
 
-Минимальный защищаемый вклад: собственная корректная реализация, fair comparison сильных методов, воспроизводимые artifacts и честные ограниченные выводы. DAE — исследуемая комбинация эвристик; приоритет и универсальность не доказаны.
+DAE — экспериментальная комбинация известных механизмов, не обещание нового универсально лучшего алгоритма. Hellemans–Van Houdt — близкий обязательный предшественник. При отрицательном результате сравнить размер эффекта, неопределённость, стоимость и наблюдаемый механизм; не переименовывать проигрыш в новизну.
 
-## 2. Окончательная архитектурная база v1
+## 2. Принятая архитектура
 
-Один Go router видит весь пользовательский поток. Он получает HTTP/1.1 POST /v1/work, выбирает одну из N=4 stateless-реплик и делает ровно одну upstream attempt. Все методы имеют общий transport, deadlines, admission, accounting и UP/DOWN health. Replica — bounded FIFO Q=64 и c=4 workers; delay workload mean 10 ms, дополнительный CPU-профиль с фиксированным объёмом операций. Обработка ошибок и cancellation обязательны.
+Один Go router, HTTP/1.1 POST /v1/work, одна upstream attempt, статический N4, bounded FIFO Q64/c4 на реплику. Общие transport, deadlines, admission, accounting и health. Go runner запускает Compose/k6 и управляет timeline. Prometheus/Grafana — только диагностика, Python — offline analysis immutable raw. Delay workload mean10 ms и ограниченная CPU transfer серия.
 
-Go experiment runner управляет Compose lifecycle, k6, warmup/measurement/drain и fault timeline. k6 arrival-rate моделирует внешний поток, одна итерация — один запрос. Prometheus/Grafana диагностируют; policies не читают их. Python читает immutable raw files и строит aggregates/CI/figures. Нет БД, state synchronization, retries, hedging, gRPC, autoscaling и нескольких routers.
+Публичный package routing находится вне internal. Balancer владеет policy, RNG, epochs, healthy pool и pending leases; HTTP/probes/URLs/Prometheus/runner снаружи. Контракты [public-api](docs/architecture/public-api.md) и [interfaces](docs/architecture/interfaces.md) определяют New/Pick/Complete/SetAvailable/Snapshot/Close, ownership и errors. Snapshot не меняет Peak state. После Close новые Pick запрещены, existing leases должны завершиться; context timeout не скрывает утечки.
 
-Architecture diagrams: [system-overview](docs/architecture/system-overview.md), [data-flow](docs/architecture/data-flow.md). Boundary decisions: [design-decisions](docs/architecture/design-decisions.md).
+Нет retries/hedging/autoscaling/gRPC/БД/нескольких routers. Production-ready статус не заявляется. Один mutex выбран сознательно; lock wait и стоимость общего pending tracking измеряются отдельно.
 
 ## 3. Обязательный порядок чтения
 
-1. [AGENTS.md](AGENTS.md), [PROJECT_STATUS.md](PROJECT_STATUS.md), этот файл.
-2. [Problem statement](docs/research/problem-statement.md), [hypotheses](docs/research/hypotheses.md), [contribution](docs/research/contribution.md).
-3. [Literature review](docs/research/literature-review.md), [related work](docs/research/related-work.md), [references](docs/research/references.md), [relevance](docs/research/relevance.md).
-4. Все шесть `docs/architecture/` документов; особенно interfaces и algorithms.
-5. Все четыре `docs/requirements/`; acceptance является gate, а не пожеланием.
-6. `docs/experiments/`: configurations → metrics → scenarios → methodology → statistical-analysis → reproducibility → expected-visualizations.
-7. `docs/development/`: tasks → milestones → testing-strategy → implementation-guide → definition-of-done → roadmap → github-tracking.
-8. `docs/thesis/` для формирования результатов и записки; введение пока draft.
+1. AGENTS.md, PROJECT_STATUS.md, этот handoff.
+2. [ADR0001](docs/adr/0001-audit-revision.md), [problem statement](docs/research/problem-statement.md), [hypotheses](docs/research/hypotheses.md), [contribution](docs/research/contribution.md).
+3. [literature review](docs/research/literature-review.md), [related work](docs/research/related-work.md), [references](docs/research/references.md), особенно R06/R16/R17.
+4. architecture: system-overview → components → public-api → interfaces → algorithms → data-flow → design-decisions.
+5. requirements: functional → non-functional → technical-specification → acceptance-criteria.
+6. experiments: configurations → metrics → scenarios → methodology → statistical-analysis → reproducibility → expected-visualizations.
+7. development: tasks → milestones → testing-strategy → implementation-guide → definition-of-done → roadmap → github-tracking.
+8. thesis-планы и checklist; нормы кафедры пока предварительны.
 
-Если фактические возможности инструмента отличаются от проекта, проверить документацию выбранной версии и оформить изменение; не придумывать API по названию.
+Формулы/метрики/API читать по каноническим документам, не восстанавливать по старому handoff из истории Git. Архитектурные решения приоритетнее кратких текстов Issues; обнаруженное расхождение исправлять до зависимого кода.
 
-## 4. Точная последовательность реализации
+## 4. Последовательность реализации
 
-T01 → T02 → T03 → T04 → T05 → T06 → T07 → T08 → T09 → T10 → T11. Затем T12 → T13 → T14 → T15 → T17 → T18 → T16 → T19. Аналитику T17 следует проверить на fixtures до пилота. После freeze: T20 → T21 → T22 → T23 → T24 → T25 → T26 → T27 → T28. Независимые задачи могут выполняться параллельно только при сохранении dependencies из tasks; основной последовательный путь выше не требует пересмотра архитектуры.
+После авторизации разработки: **T01 → T02 → T03 → T06 → T04 → T05 → T07 → T08 → T09 → T10 → T11**. Библиотечный lifecycle T06 теперь предшествует HTTP integration T05; его можно проверять без сети.
 
-MVP заканчивается RR/Random через тот же lifecycle, который используют остальные политики. Нельзя перескочить сразу к «умному» score, оставив accounting или генератор непроверенным.
+Затем T12 → T13 → T14 → T15 → T17 → T18 → T16 → T19. Аналитику проверять на ручных fixtures до pilot; T16 требует работоспособной измерительной цепочки, а не только запущенных процессов.
 
-## 5. Алгоритмические обязательства
+После freeze T20/T21 выполняют **общий заранее перемешанный schedule** main и mechanism variants, чтобы paired comparisons не разделялись по дате/порядку. T20 отвечает за S1/S2/S3/S5, T21 — S4/S7 и анализ ablations из S1. T22 — E10; T23 — S6. После них T24 → T25 → T26 → T27 → T28. Полные dependencies/acceptance каждого T-ID — tasks.md.
 
-IDs: `round_robin`, `random`, `least_inflight`, `p2c_lif`, `p2c_ewma`, `p2c_peak_ewma`, `p2c_dae`. Точные формулы только в [algorithms.md](docs/architecture/algorithms.md); не заменять по памяти библиотечным вариантом с тем же именем.
+MVP — правильный public lifecycle и RR/Random HTTP path. Не начинать с DAE, оставляя reserve/cancel/complete непроверенными.
 
-DAE: P2C score из max двух time-based EWMAs и β·oldest pending age, умноженный на n+1. Epoch и cancellation правила общие. RTT baselines и DAE имеют одинаковый ε wrapper в основной серии; в отчёте прямо обозначить, что Peak baseline — специфицированный вариант, не полная Finagle replica. Все n_i и pending list поддерживаются у всех методов; lean-baseline нужен отдельно для цены instrumentation.
+## 5. Обязательства по algorithms и причинности
 
-## 6. Правила изменений и качества
+Все A01–A07 реализуются, но не образуют полное произведение со всеми сценариями. Каноническая пара IDs (algorithm,variant) задаёт default/no_age/single/no_explore/with_age.
 
-Одна reviewable задача/логический diff, T-ID в commit и Issue. Сначала прочитать существующие документы/код, не перезаписывать незнакомые изменения. Использовать typed config/outcomes, explicit units, bounded resources, deterministic seed mapping, context cancellation. Network/disk I/O не под state mutex. Нет secret literals и публичных admin endpoints.
+A06 — source-pinned scalar Finagle PeakEwma + Ema: zero/cold state, immediate peak, state-mutating Observe(0) на решающем чтении, **без floor10 ms**. Использовать обе ссылки R06 и ручные трассы algorithms.md. Наши HTTP lifetime, penalties, ε и health — явные адаптации; нельзя назвать стенд точной копией всей Finagle.
 
-Дефект формулы/семантики исправляется вместе со спецификацией и tests. Оптимизация concurrency после evidence; сравнение с прежним вариантом на том же host. Не переносить результаты старого кода на новый commit.
+H1/H2: DAE против no_age, один и тот же config кроме β и label variant. Независимый tuning абляции запрещён. H3: DAE против Peak, full-policy claim без атрибуции age. Prior/floor/decay различия допустимы между полными алгоритмами, но не внутри matched pair.
 
-## 7. Тестирование и приёмка каждой задачи
+Обязательные negative fixtures: старый long request при свободных workers; nearly simultaneous completions в обоих порядках; low-rate stale recovery; epoch reset с ещё живым старым token. Age не residual work; score не prediction response time.
 
-Каждая T-задача содержит description, цель, prerequisites/dependencies, priority, expected changes, acceptance, verification и complexity. Выполнить все acceptance пункты, приложить конкретные checks и outcomes, затем закрыть Issue. Общие правила — [testing-strategy](docs/development/testing-strategy.md) и [definition-of-done](docs/development/definition-of-done.md).
+## 6. Измерения и экспериментальная матрица
 
-Критические проверки: physical one-attempt; queued/running cancel; n≥0 и ровно одно Complete; old epoch; no healthy; independent health streaks; равномерные ties; peak idle decay; β=0/равные τ ablations; raw completeness; correct quantile cohort; block bootstrap; interrupted runner cleanup. Успешный запуск процесса не равен успешному тесту, а маленький fixture не равен научному результату.
+Полный Date.now client call — SLO/errors/H1/H3 с ±1 ms sensitivity. Native k6 Response.timings.duration — success p99 H2, без DNS/connect. Сохранить оба и не писать end-to-end non-inferiority по native результату. T13/T16 обязаны обосновать δ_native; float или ns storage сами по себе не доказательство точности. При gate failure H2=measurement-limited, не заменять на router spans.
 
-## 8. Дисциплина экспериментов
+H1: E05a первые5 s, DAE/no_age; H2: E01α.5 весь measurement, та же пара; H3: E05a первые60 s, DAE/Peak. Полные thresholds/guards и family rules — hypotheses/statistical-analysis. H1 требует pilot sample/timeline gates. Непройденная гипотеза не разрешает сменить окно после данных.
 
-Сначала direct replica calibration, generator headroom и fixed-target proxy/microbench. Выбрать C_ref по общему критерию; α одинаков для сравниваемых policies. Всегда сохранять actual send rate, drops, errors, SLO violations, goodput и resources рядом с tail latency. Timeout — censored execution, не success.
+Матрица S1–S7: **468 valid workload runs при n10**, **738 при n20**. Default-only. При default warmup90/drain5/cooldown30 расчётные бюджеты соответственно57.8333/90.5417 h без startup, invalid repeats, pilot/calibration, E10 и reproduction. E10 и T25 считаются отдельно; runner выводит полный план перед запуском. Нет обязательного N2/8 workload sweep и скрытого tuning.
 
-Pilot IDs 1001–1003; main 2001–2010 или заранее выбранные до 2020. Tuning budget одинаков для RTT-методов. До main data зафиксировать n, profiles, parameters, warmup/durations, hypothesis rules, exclusions и runtime budget. Основной план core: 1260 valid runs, около 156 h без пилота и дополнительных серий. Не запускать такой объём без предварительной проверки ресурсов/диска и плана.
+E11 содержит intrinsic SLO violations; E11b — дополнительная смесь без них. Разделить классы offline, не сообщать класс policy. Negative results обязательны к отчёту.
 
-Сохранять invalid runs, null/censoring и отрицательные результаты. Не добавлять seeds до желаемой значимости. Reported number → analysis inputs → immutable raw → config/commit должно прослеживаться автоматически.
+## 7. Качество и тестирование
 
-## 9. Документация и архитектурные изменения
+Типизированные config/outcomes/errors, явные единицы, bounded state, monotonic library clock, no network/disk under lock. Public consumer в отдельном Go-модуле — обязательный тест переиспользуемости.
 
-PROJECT_STATUS обновлять после каждой milestone: completed, pending, tested, limits. README runnable commands добавлять только после исполнения. Изменения interfaces/algorithms/metrics/configurations отражать во всех ссылочных документах и task criteria. Не копировать одинаковые формулы по десяткам файлов.
+Проверки: один Pick→один эффективный Complete; invalid/foreign/duplicate lease; Close/drain timeout; old epochs; no healthy; common health; физически одна upstream attempt; cancellation в очереди и worker; P2C distinct candidates/uniform ties; Peak Get/Snapshot различие; matched ablation config diff; diagnostics без RNG side effects; raw completeness; разные timing intervals; whole-block inference и censored outcomes.
 
-Значимые изменения: senior-architect, если доступен; ADR под `docs/adr/NNNN-title.md` с alternatives, последствиями, validation и T-ID. До freeze — новая версия проектного решения; после freeze — новый experiment ID и сохранение старой серии. Изменение primary endpoint после данных отмечается exploratory.
+Fixtures маркируются synthetic_test_fixture и не используются как research results. Малая functional проверка не доказывает efficiency; broad tests не повторять без новых изменений/ошибок.
 
-## 10. Открытые решения и внешние зависимости
+## 8. Приёмка задач и документация
 
-O01/O02: hardware и реальные требования вуза. O03: pinned версии выбираются после проверки доступности. O04: C_ref/VU/n/durations после пилота. O05: долговечное приватное хранилище raw и доступ руководителя. O06: GitHub Project требует недостающих прав; пользоваться Issues/roadmap. Формат окончательной библиографии согласовать с нормами университета; проверенные записи находятся в references.
+Для каждого T-ID выполнить все поля «Приёмка» и «Проверка», приложить evidence, затем закрывать Issue. В этой документационной ревизии ни один T-ID не закрывается. Общие gates — AC01–AC15, включая public API и measurement precision. Tests/run нельзя объявлять успешными по одному start/toast.
 
-Не требуется заново выбирать HTTP/gRPC, БД, архитектуру policy или baseline набор: решения уже приняты. Если руководство ВКР потребует другое, оформить scope change, а не незаметный fork требований.
+Commit содержит T-ID; docs/config/schema/implementation меняются согласованно. PROJECT_STATUS отражает completed/pending/checked/limits; README содержит runnable команды только после фактической проверки. GitHub Issues зеркалируют tasks.md, без устаревшего бюджетного или baseline текста.
+
+## 9. Архитектурные изменения
+
+Значимое изменение API/state/формулы/outcome требует scoped plan и ADR под docs/adr; обновить канонический документ, tasks, acceptance и handoff. До freeze — новая revision; после freeze — новый experiment ID и сохранение старых raw/config. Не переносить результаты между семантически разными commits. Чужие незакоммиченные изменения не перезаписывать.
+
+## 10. Открытые вопросы
+
+O01 host/resources; O02 вузовские нормы/календарь; O03 pinned версии; O04 C_ref/VU/warmup/n и feasibility H1; O05 backup raw и доступ; O06 закрыт: приватный [Project №5](https://github.com/users/hedw1qqq/projects/5) создан через gh и связан с репозиторием; O07 native timing bound. Эти вопросы не разрешены выдуманными ответами. Ошибка измерителя требует исправления или честного limitation, а не фиктивного прохождения gate.
 
 ## 11. Первая конкретная задача
 
-**Начать с T01.** Прочитать постановку/границы, проверить текущий workspace/remote, собрать hardware inventory без изменения окружения, перечислить необходимые сведения от автора о календаре и методических требованиях. Записать подтверждённое и неизвестное в docs, не считать согласование полученным автоматически. Если сведения об университете временно недоступны, сохранить их как предварительные; технически независимую часть T02 можно готовить после фиксации целевого host.
+После поручения на программную разработку начать **T01**: прочитать ADR/API/гипотезы, проверить workspace и remote, собрать host inventory, записать подтверждённые ресурсы и неизвестные требования кафедры. Никаких benchmark claims и автоматического согласования руководителем. При неизвестных вузовских нормах оставить их предварительными, технически независимую часть T02 готовить после фиксации host.
 
-Первое программирование — **T02/T03 после задания на реализацию**: machine-readable contracts и минимальный Go module/CI. В текущей поставке ни эти schemas, ни каркас намеренно не созданы.
+Первый программный этап T02/T03 — machine-readable contracts, module и public API surface; затем T06 проверяет lifecycle до HTTP integration. До этого документационная база уже исправлена, повторный бесконечный аудит вместо T01 не требуется.
 
-## 12. Финальное принятие проекта
+## 12. Завершение ВКР
 
-Завершение — AC01–AC14, valid artifacts, independent reproduction, записка/защита и честный отчёт о границах. Если DAE не выигрывает, не менять цель на получение красивого числа: защитить проверенные отрицательные результаты, объяснить механизм и достаточность простого метода в наблюдённых условиях.
+AC01–AC15, valid artifacts, independent reproduction, public consumer, записка/защита и подтверждённая traceability. Если DAE проигрывает, показать область ограничений и достаточность более простого метода; выбирать итоговую рекомендацию по данным. Самостоятельная реализация и честное сравнение — вклад, универсальная новизна и production readiness не обещаются.

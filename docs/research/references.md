@@ -24,7 +24,7 @@ Bartek Wydrowski, Robert Kleinberg, Stephen M. Rumble, Aaron Archer. **Load is n
 
 ## R06
 
-Finagle contributors. **Clients — Load Balancing**. [Официальная документация](https://twitter.github.io/finagle/guide/Clients.html#load-balancing). Проверены разделы P2C Least Loaded и Peak EWMA. Наша политика `p2c_peak_ewma` является явно специфицированным вариантом по мотивам подхода, не побитовой копией Finagle.
+Finagle contributors. **Clients — Load Balancing**. [Официальная документация](https://twitter.github.io/finagle/guide/Clients.html#load-balancing). Проверены разделы P2C Least Loaded и Peak EWMA. Дополнительно проверены [PeakEwma.scala](https://github.com/twitter/finagle/blob/ca472deb355c7d3b8d7eb077223991e8c8f4ad8b/finagle-core/src/main/scala/com/twitter/finagle/loadbalancer/PeakEwma.scala) и [Ema.scala](https://github.com/twitter/finagle/blob/ca472deb355c7d3b8d7eb077223991e8c8f4ad8b/finagle-core/src/main/scala/com/twitter/finagle/util/Ema.scala), закреплённый commit ca472deb355c7d3b8d7eb077223991e8c8f4ad8b. A06 воспроизводит scalar metric: zero/cold state, immediate peak, observe(0) при решающем чтении. HTTP lifetime, error mapping, health, общий timestamp решения и ε — адаптации стенда; вся Finagle не воспроизводится.
 
 ## R07
 
@@ -64,7 +64,11 @@ Envoy contributors. **Outlier detection**. [Официальная докуме�
 
 ## R16
 
-Grafana Labs. **Response; Metrics reference**. [Response timings](https://grafana.com/docs/k6/latest/javascript-api/k6-http/response/), [HTTP metrics](https://grafana.com/docs/k6/latest/using-k6/metrics/reference/). Проверено: duration=sending+waiting+receiving, без первоначального DNS/connection; стандартные HTTP metric timestamps относятся к завершению. Отсюда отдельный client-call interval и cohort по send timestamp. Выбор Date.now()/resolution controls — проектное решение, не гарантия инструмента.
+Grafana Labs. **Response; Metrics reference**. [Response timings](https://grafana.com/docs/k6/latest/javascript-api/k6-http/response/), [HTTP metrics](https://grafana.com/docs/k6/latest/using-k6/metrics/reference/). Проверено: duration=sending+waiting+receiving, без первоначального DNS/connection; стандартные HTTP metric timestamps относятся к завершению. Отсюда отдельный client-call interval и cohort по send timestamp. Повторно проверено: Response.timings.duration — float ms и сумма sending/waiting/receiving. Protocol 2 использует его для H2 отдельно от полного Date.now() call interval для SLO. Реальная точность и monotonic source выбранной версии подлежат T13/T16 gate; API с float не гарантирует точность.
+
+## R17
+
+Tim Hellemans, Benny Van Houdt. **Improved Load Balancing in Large Scale Systems Using Attained Service Time Reporting**. IEEE/ACM Transactions on Networking, 30(1), 2022, pp. 341–353; online 14.09.2021. DOI: 10.1109/TNET.2021.3110186. [Издатель](https://ieeexplore.ieee.org/document/9537603/), [авторский препринт v2](https://arxiv.org/html/2011.08250v2). Проверены библиография и разделы SQ(d)-RTB/RE, LAS(d), LEW(d). Работа использует полученное обслуживание текущей задачи и очередь; наш reservation age включает ожидание/transport. Точного тождества DAE не установлено; новый приоритет age-aware routing не заявляется.
 
 ## Как выполнен поиск
 
@@ -73,3 +77,4 @@ Grafana Labs. **Response; Metrics reference**. [Response timings](https://grafan
 Начальный поиск выполнен SearXNG. После деградации поисковых движков использован доступный веб-поиск. Публичные HTML сначала читались через Webclaw; после повторных отказов использованы другие доступные средства чтения. Бинарный ответ PDF не считался извлечённым текстом. Сводка длинной страницы Finagle оказалась слишком общей; выводы проверены по её исходному тексту.
 
 Отбор: первичные научные публикации, авторские препринты с обозначением статуса и официальная документация. Исключены рекламные сравнения без метода и непроверенные численные обещания. Это целевой обзор, не исчерпывающий systematic review. Поиск не доказывает отсутствие похожей комбинации эвристик. Перед финальной защитой повторить поиск работ, вышедших после этой даты.
+Дополнительный поиск при аудите: load balancing attained service time / age of outstanding requests. Близкий R17 включён в protocol 2; отсутствие точного совпадения всей формулы не доказывает новизну.

@@ -34,3 +34,11 @@ Fixtures могут содержать искусственные маленьк
 ## Проверка изменения
 
 Каждая задача: focused tests + затронутые integration checks. Изменение общего lifecycle/health/estimator требует полного policy contract suite и race. Перед protocol freeze — полный correctness gate. После успешных проверок не повторять broad suite без изменения/ошибки. Любое изменение semantics после main data требует нового experiment ID и повторения затронутой серии.
+
+## Обязательные checks после аудита
+
+- Public consumer вне module импортирует routing; foreign/duplicate lease, invalid Outcome, ErrClock cleanup, Close timeout/drain и late completion не ломают ownership.
+- Peak: обе source files R06, zero/cold penalty, no floor10ms, immediate peak, state-mutating decision read, read-only Snapshot, одинаковый timestamp пары и ε branch.
+- DAE/no_age config diff разрешает только β/variant; near-simultaneous completion order, long job при свободных workers, low-rate stale recovery. Hypothetical trace не меняет actual RNG/state.
+- Analytics: H1 5s/no_age, H2 native/no_age, H3 60s/Peak; ±1ms SLO и δ_native ratio sensitivities, denominator≤0, missing native, class-specific E11 floor.
+- Runner: S1–S7 counts468/738 и duration arithmetic; shared variant order, reused comparator без повторного счёта; E10/T25/pilot отдельно. Gate tests не являются проведёнными исследованиями.

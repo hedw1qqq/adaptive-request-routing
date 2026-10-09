@@ -1,49 +1,49 @@
-# Методика исследования
+# Методика исследования — protocol 2
 
-Статус: предварительно зарегистрированный проект протокола; запусков нет. Значения после пилота уточняются **до** confirmatory data и фиксируются отдельным commit/tag. Гипотезы: [hypotheses.md](../research/hypotheses.md).
+Проект протокола после аудита, **ещё не финальная preregistration**: запусков нет. Перед main T19 замораживает commit/tag, hardware, измерительную точность, n и матрицу. Canonical contrasts — [hypotheses](../research/hypotheses.md), клетки — [scenarios](scenarios.md).
 
-## 1. Установить измерительную цепочку
+## 1. Корректность и измерительная цепочка
 
-Сначала проверить уникальность IDs, ровно одну upstream attempt, cancellation, queue capacity, нормализацию ошибок и отсутствие пропуска событий. Использовать малые функциональные проверки с заранее известными порядком и количеством запросов. Это тесты будущей реализации, не evidence эффективности алгоритма.
+Сначала малые functional fixtures: уникальные IDs, одна attempt, public lease lifecycle/cancel/drain, bounded queues, outcomes и raw reconciliation. Это проверки ПО, не evidence эффективности. T13 проверяет два разных клиентских интервала по [metrics](metrics.md), native timing precision gate H2 и отсутствие потерь. Fault application uncertainty для H1 должна быть ≤10 ms и проходить boundary sensitivity; иначе сначала исправить timeline, не расширять окно после результатов.
 
-## 2. Раздельная калибровка
+## 2. Независимая калибровка
 
-**Реплики:** прямой доступ k6 к каждой реплике, без router. После индивидуальных sweeps проверить одновременный прямой поток к четырём репликам с равными долями в homogeneous-профиле. На возрастающей сетке rates найти максимальную общую интенсивность, где goodput/offered≥0.99, error≤0.01 и success p99≤100 ms во всех трёх pilot runs. Затем уточнить сетку между последней проходящей и первой непроходящей точкой с шагом не более 5% rate. Эта величина — C_ref, операционная reference capacity, а не физическая теорема пропускной способности. Сохранить всю кривую и uncertainty диапазона соседних rates.
+Реплики: прямой k6→replica sweep отдельно на каждой, затем одновременно четыре равных потока без router. C_ref — максимальный rate, где goodput/offered≥.99, error≤.01 и full-call success p99≤100 ms во всех трёх pilot runs. Сетку между соседними pass/fail уточнить до ≤5% rate; сохранить обе границы. C_ref — SLO reference, не физическая теорема capacity. CPU имеет отдельную C_ref; все delay cells, включая смесь и деградацию, используют здоровую deterministic C_ref, без автоматической перенормировки.
 
-Для heterogeneous/CPU профилей сохранить дополнительные per-replica curves; α основного delay-набора всегда нормируется на **одну** здоровую homogeneous C_ref. В процессе fault capacity/rate автоматически не пересчитываются. Отдельно показать λ/оценённая текущая capacity, если такая оценка получена независимо. Поскольку C_ref определяется SLO, α=1 не обязательно физическое насыщение. Пилот E09 должен подтвердить плато goodput либо error rate>5% на двух соседних rates. Если до α=1.2 граница не достигнута, до freeze расширить сетку шагом 0.1 (в пределах подтверждённых ресурсов генератора), обновить plan/runtime; иначе прямо ограничить выводы доступным диапазоном.
+Генератор: no-op endpoint до 1.5×max planned λ, контроль фактической отправки, VU, CPU, stdout/backpressure и drops. Начальный VU=ceil(1.5λ_max·client_timeout_seconds), затем проверка памяти/scheduler; preallocated=max в серии. Open-loop не гарантирует отсутствие generator bottleneck [R09/R10](../research/references.md).
 
-**Генератор:** fast/no-op endpoint, rate до 1.5 максимального planned rate, достаточные VU, проверка фактической отправки, CPU и drops. Arrival executors отделяют поступления от длительности итераций [R09](../research/references.md#r09), но насыщение генератора всё ещё возможно. Начальная оценка VU: ceil(1.5 × λ_max × client_timeout_seconds), затем pilot-проверка памяти и scheduler. Если ресурсов не хватает, уменьшить размер стенда/λ до регистрации серии, не скрывать drops.
+Router: fixed-target forwarding через те же fast endpoints и G3, local spans, CPU, lock wait. Не вычитать p99 независимых распределений. Чистый SelectAndReserve+Complete benchmark отделяет policy/accounting от HTTP. Отдельно проверить instrumentation on/off и lean accounting по E10.
 
-**Маршрутизатор:** те же fast endpoints через fixed-target passthrough (диагностическая политика, не восьмой научный baseline), затем A01–A07. Измерить дополнительное среднее время, per-request local spans и CPU; не вычитать p99 разных распределений. Отдельный чистый microbenchmark SelectAndReserve+Complete без сети отделяет вычисление политики от HTTP.
+Один host: фиксированные CPU sets/quotas, GOMAXPROCS, memory, network mode; процессы генератора/router/реплик учитываются раздельно. Недоступные sensors явно null. Timer workload моделирует ограниченный обслуживающий ресурс, CPU transfer обязателен; production выводы запрещены.
 
-## 3. Пилот и настройка
+## 3. Pilot и параметры
 
-Три pilot seeds на training-сценариях E01 α=0.5, E03 и E05a. Использовать только pilot IDs; E07/E08/E11 и confirmatory IDs не участвуют в tuning. На каждую RTT-политику бюджет **12 конфигураций × 3 seeds × 3 training cells**. Набор configs записывается заранее: default плюс 11 детерминированно выбранных допустимых комбинаций из сетки algorithms; генератор списка и seed сохраняются. У RR/LIF нет аналогичного скрытого подбора.
+Pilot IDs 1001–1003: E01,E03,E05a,E07,E11 для G4 плюс компонентная calibration. Отдельные данные, без confirmatory significance. Основная серия **default-only**: τ/β/ε по algorithms, никакого поиска 12 комбинаций и выбора удачного config. Pilot выбирает техническую feasibility, warmup, точность/n, E09 rates и budget; не выбирает победившую формулу.
 
-Отбор: минимум среднего по трём cells значения SLO violation fraction при error guardrail +0.005 и goodput ratio≥0.98 относительно default той же политики; затем при разнице <0.001 — меньшая CPU/request, затем лексикографический config_id. Все исключённые candidates сохраняются. Это bounded search, не доказательство оптимальной настройки baseline. Для основного confirmatory сравнения ε остаётся одинаковым 0.02 у RTT-политик; tuning ε проводится только в отдельной sensitivity-серии с matching ε для baselines.
+При непригодности H1 (менее 1000 отправок в 5 s, нет измеримого transient или floor outcomes) зарегистрировать проблему. Изменение primary outcome/window/load допускается только как явная новая версия протокола до main, с объяснением selection bias; нельзя сохранить видимость заранее независимой гипотезы. Не заменять негативный результат pilot утверждением об эффективности.
 
-Если бюджет tuning недоступен, зарегистрировать **default-only** для всех алгоритмов до финальных данных. Нельзя настраивать только собственный метод. В отчёте отделить default и tuned; основной профиль выбрать один заранее.
+Если впоследствии нужен tuning, отдельная новая серия с конечными списками и отдельными seeds. Matched DAE/no_age не настраиваются независимо. Protocol 2 не требует tuned результатов.
 
-## 4. Прогрев, длительность и повторения
+## 4. Warmup, drain и повторы
 
-Перед каждым run новый router и fresh replicas, без переноса estimator state. После readiness 30 s при α=0.3 для прогрева соединений; затем 60 s при начальной нагрузке соответствующего сценария. Это 90 s warmup, исключённые из основной выборки. Если пилот показывает неустойчивость последних трёх 10 s окон по goodput/median (>5%), выбрать единый прогрев 180 s для всей серии и зафиксировать решение до неё. Адаптивное изменение прогрева во время финальных запусков не используется.
+Каждый run начинает fresh router/replicas: 30 s при α=.3 для соединений, затем 60 s при начальной нагрузке сценария. E04/E07 начинают с заданной неоднородности. Последние три 10 s bins проверяются по goodput/median; variation>5% в pilot → единый warmup180 s для всей серии до freeze. Проверять также visits/completions каждой реплики: прошедшее время не доказывает обучение редко выбираемого узла. Состояние между runs не переносится и не сбрасывается на measurement boundary.
 
-Измерение обычно 300 s; E02/E08/E09 — по таблице сценариев. После конца поступлений 5 s drain (больше client timeout), затем сверить accounting. Нарушение drain не обрезает неудобные tail samples: run помечается invalid, артефакты сохраняются.
+Drain5 s после конца поступлений (client timeout2.5 s), затем accounting. Не обрезать хвосты; незавершённое drain — invalid с сохранением данных. Cooldown30 s, дополнительный startup отдельно. Длительности по scenarios.
 
-Основная серия: 10 независимых полных повторений на cell. По дисперсии pilot выбрать заранее 20, если ожидаемая точность эффекта хуже ±10% относительно p99 или ±1 процентного пункта violations. После выбора число одинаково для основных сравнений; остановка при «достигнутой значимости» запрещена. Изменение sample size после финальных данных — новая зарегистрированная серия.
+S1/S4a n=10; по pilot выбрать n=20, если ожидаемый half-width log-ratio H2 превышает log(1.025) или half-width violations difference H1/H3>.005. Метод прогноза ширины и неопределённость самого pilot фиксируются. 10k bootstrap resamples не увеличивают число независимых blocks. Если даже n20 недостаточно — outcome может быть inconclusive; увеличение бюджета только до main, не последовательный добор до значимости. Для whole-run success p99 желательно ≥10000 successes/run; H1 доля использует все исходы и свой минимум отправок, не требует 10000 successes за 5 s.
 
-Не менее 10000 успешных запросов на cell/run желательно для p99; это эвристика достаточности, не универсальная статистическая гарантия. Если пилот не даёт такого объёма, до фиксации протокола увеличить длительности всех соответствующих cells. При недостатке наблюдений в финальной серии показывать n и неопределённость; не скрывать cell и не выдавать точный tail.
+## 5. Pairing и порядок
 
-## 5. Порядок запусков
+Единица повторения — полный run, блок объединяет сравниваемые методы с одинаковым workload/fault seed и cell. Fresh state, serial runs, random balanced order. Variant и default того же contrast включены в один order schedule, хотя за отчётность отвечают разные T-задачи. Одинаковый seed не гарантирует одинаковых concurrent schedules. Детерминированный core разнообразит routing/system noise, не intrinsic demand; это ограничение переносимости.
 
-В блоке (seed, scenario, load, profile) выполнить все семь политик в случайном порядке. Никаких одновременных конкурирующих runs на одном хосте. Балансировать ранние/поздние позиции между seeds; order schedule сохранить. Минимум 30 s cooldown между runs, затем readiness и новый warmup. Регистрировать температуру/частоту если доступны, host load и CPU throttling; недоступные датчики помечать.
+## 6. Invalid и предохранение от selection bias
 
-## 6. Валидность и исключения
+Invalid: missing raw, schema/accounting violation, fault not applied, dirty/unknown build, неверный workload, generator dropped_iterations>0, achieved send rate вне ±1% overall или ±5% в 5 s окне без зарегистрированной stage boundary. Сохранять причину и весь attempted block; при внешнем системном сбое повторять whole block новым run_id.
 
-Confirmatory run invalid при потерях raw событий; schema/accounting violation; неуспешном применении fault; неизвестном/грязном build; неверном workload; dropped_iterations>0; недостижении общей отправленной нагрузки ±1% от плана либо ±5% в 5 s окне без заранее объяснённой границы stage. Пропуски из-за исчерпания VU — тоже нарушение доставки нагрузки, не повод уменьшать заданную λ. Сохранять invalid run и причину, повторять весь paired block при системном сбое; число попыток и invalid fraction публиковать.
+Не повторять до «хорошего» исхода: после двух consecutive invalid попыток одной cell/block остановить зависимую серию, диагностировать. Если drops вызваны длинными ответами конкретной policy, это ограничение испытательного диапазона; сохранить policy-dependent failure rate и не делать confirmatory вывод по отобранным удачным runs. Увеличение VU/config после freeze требует нового зарегистрированного набора, а не продолжения прежнего.
 
-Ошибки SUT, queue_full, high latency и saturation **не** основания исключения при исправном генераторе. Если на E09 генератор не поддерживает λ даже после пилота, вывод ограничивается достигнутым диапазоном, а не заменяется «успешным» графиком. Посторонняя нагрузка исключается только при заранее записанном объективном условии (например, запуск другого benchmark); не удалять статистические outliers по величине latency.
+SUT errors/queue_full/high latency/overload сами по себе не invalid. Не удалять outliers по результату. Часы: обнаруженный clock step>1 ms invalid для full-call inference; sampling monitor не доказывает отсутствие всех меньших/межвыборочных steps. H2 gate отдельно по native clock.
 
-## 7. Анализ
+## 7. Freeze и анализ
 
-Заморозить raw artifacts, затем выполнить [статистический план](statistical-analysis.md). Основной источник client latency — полные client events; router/replica events объясняют механизм. p99 успешных запросов читается только совместно с errors, SLO violations и offered/goodput. Все отрицательные и неопределённые результаты включаются.
+T19 проверяет H1/H2/H3 windows/guards, precision, matrices/repeats, source/adapter versions, order, seeds, exclusions и full runtime/storage budget. Freeze предшествует main. После seal raw неизменяемы, Python анализирует по [statistical-analysis](statistical-analysis.md). Публиковать errors/violations/offered/goodput/invalid вместе с tails, class-conditioned E11 и все отрицательные результаты.

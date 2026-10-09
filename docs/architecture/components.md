@@ -3,8 +3,8 @@
 | Компонент / будущий каталог | Делает | Не должен делать | Проверка |
 |---|---|---|---|
 | `cmd/router`, `internal/router` | HTTP validation, deadline, единственная upstream attempt, ответ | Принимать решения из server queue/admin state | Contract/integration tests |
-| `internal/routing` | Детерминированный выбор по state и RNG, обновление оценок | Сеть, диск, Prometheus queries, запуск goroutine на выбор | Табличные/state tests |
-| `internal/accounting` | Reserve/Complete, in-flight, oldest pending, tokens | Терять завершение при ошибке/отмене | Race/stress/invariant tests |
+| `routing` (public package) | Public Balancer, deterministic выбор, estimator state, lease lifecycle | Сеть, диск, Prometheus queries, запуск goroutine на выбор | Табличные/state tests |
+| accounting внутри `routing` | Reserve/Complete, in-flight, oldest pending, tokens | Терять завершение при ошибке/отмене | Race/stress/invariant tests |
 | `internal/health` | UP/DOWN, active probes, cooldown, epochs | Использовать latency для индивидуальной health policy | Failure timeline tests |
 | `cmd/replica`, `internal/replica` | Workers/FIFO, workload, cancellation, telemetry | Подсказывать policy будущую производительность | Queue/resource tests |
 | `cmd/experiment`, `internal/experiment` | Config validation, Compose lifecycle, k6, timeline, artifact sealing | Самостоятельно менять параметры до получения нужного эффекта | Dry-run, interrupted-run tests |
@@ -29,3 +29,5 @@ Router ограничивает общее число зарезервирова
 ## Runner lifecycle
 
 Validate → prepare fresh run directory → start → wait readiness → warmup → measurement/timeline → stop arrivals → drain → collect → validate → seal. Ошибка на любом шаге сохраняет partial artifacts и status=invalid/aborted; повтор получает новый run_id. Cleanup касается только Compose project name данного run_id и его временных ресурсов, не чужих контейнеров.
+
+Публичные типы и операции — [public-api.md](public-api.md). HTTP adapter хранит адреса/status/request_id; библиотека получает ReplicaID и typed Outcome. Health adapter — единственный writer SetAvailable в стенде; сериализует Complete+обработку receipt и результаты probes, сетевые ожидания вне блокировки. Epoch probe захватывается до отправки; ответ из старого epoch игнорируется. Короткий интервал Complete→SetAvailable допускается как свойство общего адаптера, одинакового для всех методов; Pick не ждёт сетевого probe.

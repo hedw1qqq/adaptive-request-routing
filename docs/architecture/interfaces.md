@@ -12,19 +12,13 @@
 
 Router deadline D=2 s от принятия валидного запроса; client timeout=2.5 s. Отмена клиента распространяется вверх. Отдельный dial timeout=200 ms входит в D. Upstream RTT измеряется от начала единственной attempt до полного чтения body либо терминальной ошибки и включает transport wait. Policy-feedback latency — время от reservation до терминального исхода; включение локальной transport-задержки намеренно одинаково для всех.
 
-## Локальный интерфейс policy (языконезависимый)
+## Публичный routing API и адаптеры
 
-| Операция | Вход | Выход и инвариант |
-|---|---|---|
-| Initialize | Immutable PolicyConfig, IDs, RNG seed, monotonic start | Пустая история, r0, счётчики 0 |
-| SelectAndReserve | RequestMeta без work_class, monotonic now | DecisionToken либо typed rejection; ровно одна reservation |
-| Complete | Token, Observation, monotonic now | Ровно одно n_i−−, удаление pending; duplicate completion — invariant violation |
-| ApplyHealth | ReplicaID, transition, now | Изменить healthy pool и epoch без обращения к сети |
-| Snapshot | now | Диагностические bounded gauges; не меняет выбор и PRNG |
+Канонические Go signatures, types, errors, ownership и Close/drain: [public-api.md](public-api.md). SelectAndReserve — внутреннее название атомарной операции публичного Pick; Initialize — New; ApplyHealth — SetAvailable. Не реализовывать второй несовместимый policy interface.
 
-Token: opaque unique ID, replica_id, epoch at reserve, reserve_time, pending-list handle. Observation: terminal enum, attempted bool, http_status nullable, feedback_duration_ns, upstream_duration_ns nullable. Терминальные enum: success, upstream_5xx, queue_full, transport_error, deadline, client_cancel, invalid_response. Не было reservation — нет Complete. Reservation есть, но отправка не состоялась — Complete обязателен с attempted=false и причиной. Связь с request_id хранится для trace, не в labels Prometheus.
+Balancer владеет accounting, monotonic reserve timestamps, epochs, RNG и estimator state. Complete принимает Lease+Outcome, сам вычисляет feedback elapsed; возвращает Completion с epochs и eligibility. HTTP adapter хранит request_id, status, upstream_duration и адреса отдельно; upstream_5xx нормализуется в Outcome upstream_failure. Client_cancel не обучает; not_sent требует Attempted=false. Duplicate/foreign lease возвращает typed error, не меняет state и не вызывает panic. Snapshot read-only даже для Peak, где **решающее** чтение score меняет state.
 
-Select и reservation атомарны относительно других выборов. Complete атомарно освобождает accounting до следующего выбора. Старые epochs после DOWN/UP освобождают своё состояние, но не обновляют новый estimator и health failure streak. Используются monotonic durations; wall-clock только для сопоставления файлов. Random stream для routing отделён от workload и fault RNG.
+Select/reserve и Complete сериализованы одним mutex, network/disk I/O вне него. Старые epochs освобождают pending, но не обучают estimator и не меняют health failure streak. Policy не получает request class, fault timeline, server queue или ground-truth capacity. RNG routing отдельно от workload/fault/observations.
 
 ## Health и служебные HTTP
 
@@ -32,7 +26,7 @@ Select и reservation атомарны относительно других в�
 
 Общая health policy: probe каждые 200 ms, timeout 100 ms, с детерминированной по seed начальной фазой каждой реплики. UP→DOWN после 3 последовательных active failures либо 3 последовательных hard data failures. Hard: transport_error, deadline, upstream_5xx, invalid_response; queue_full/client_cancel исключены. Успешный data completion обнуляет passive streak, успешный probe — active streak. Два streak независимы.
 
-DOWN держится минимум 2 s; затем два подряд успешных readyz probes возвращают UP. При переходе DOWN начинается новый epoch; при UP — ещё один, estimators сбрасываются в r0, счётчики health failures обнуляются. Живые tokens не обнуляются: старые запросы продолжают учитываться в n_i и oldest pending до завершения. При пустом H — немедленный 503; panic fallback на DOWN отсутствует. Slow start отсутствует во всех основных политиках. Восстановление latency-only деградации происходит без смены health state.
+DOWN держится минимум 2 s; затем два подряд успешных readyz probes возвращают UP. При переходе DOWN начинается новый epoch; при UP — ещё один, estimators сбрасываются по A05–A07: A06 zero/cold, A05/A07 r0, счётчики health failures обнуляются. Живые tokens не обнуляются: старые запросы продолжают учитываться в n_i и oldest pending до завершения. При пустом H — немедленный 503; panic fallback на DOWN отсутствует. Slow start отсутствует во всех основных политиках. Восстановление latency-only деградации происходит без смены health state.
 
 ## Control plane
 
@@ -42,6 +36,6 @@ Replica `PUT /admin/v1/state`: run_id, event_id, service_multiplier (>0), availa
 
 ## Конфигурация и результаты
 
-Config YAML: schema_version, experiment_id, scenario, algorithm, seeds, replicas, workload, arrivals, deadlines, health, resources, observations. Unknown keys, отрицательные числа, дубли IDs, нестрого возрастающие event times и неизвестные algorithms — ошибка до запуска.
+Config YAML: schema_version=1, protocol_version=2, experiment_id, scenario, algorithm, variant, seeds, replicas, workload, arrivals, deadlines, health, resources, observations. Unknown keys, отрицательные числа, дубли IDs, нестрого возрастающие event times и неизвестные algorithms — ошибка до запуска.
 
-Manifest JSON: schema_version, run_id, status, UTC start/end, commit, dirty flag, config_sha256, seeds, image digests, versions, machine/environment, phase bounds, workload profile, exclusions, artifact checksums. Успешный seal требует status=valid, завершённого accounting и непротиворечивого schema validation. Детальные поля файлов: [reproducibility.md](../experiments/reproducibility.md).
+Manifest JSON: schema_version=1, protocol_version=2, algorithm, variant, run_id, status, UTC start/end, commit, dirty flag, config_sha256, seeds, image digests, versions, machine/environment, phase bounds, workload profile, exclusions, artifact checksums. Успешный seal требует status=valid, завершённого accounting и непротиворечивого schema validation. Детальные поля файлов: [reproducibility.md](../experiments/reproducibility.md).

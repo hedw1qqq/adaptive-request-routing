@@ -5,14 +5,14 @@
 | ID | График / таблица | Оси, разбиение и назначение |
 |---|---|---|
 | V01 | Capacity curves | Offered rps против goodput, p99 и errors; direct/router отдельные panels |
-| V02 | Forest plot эффектов | DAE/Peak p99 ratio и violations difference с CI; строки=scenarios |
+| V02 | Forest plot эффектов | H1/H2 DAE/no_age и H3 DAE/Peak раздельно; interval/window/CI явно подписаны |
 | V03 | Transition timelines | Время, offered/actual/goodput, p95/p99, errors; полосы applied faults |
 | V04 | Replica heatmap | Время × replica, selection share/inflight/oldest age, одинаковая шкала |
 | V05 | Tail ECDF/CCDF | Duration ms в log-scale при необходимости; successes отдельно, error mass указать |
 | V06 | Saturation frontier | α, p99, SLO violations, goodput; не маскировать >1 нагрузки |
 | V07 | Recovery plot | Время до стабилизации, censor markers и unstable_reference fraction |
 | V08 | Overhead | N/concurrency против ns/op, CPU/request, B/op, lock wait; сеть отдельно |
-| V09 | Ablation | Full/no-age/single/no-explore paired effects и CI |
+| V09 | Ablation | Full/no-age/single/no-explore/Peak+age; matched params и exploratory статус |
 | V10 | Per-run distribution | Все независимые точки, медианы; никаких bar-only диаграмм без разброса |
 | V11 | Validity table | Planned/valid/invalid runs, причины, drops, missing events |
 | V12 | Evidence matrix | Гипотеза → scenario → artifacts → эффект → решение |
@@ -38,3 +38,5 @@ Timer workers моделируют конечный обслуживающий �
 ## Статистическая валидность
 
 Requests внутри run зависимы; resampling по blocks. Tuning и confirmatory seeds раздельны; multiple contrasts явно ограничены. Малое n и редкие tails ведут к широким CI. Неподтверждение гипотезы не доказывает нулевой эффект. Все эти ограничения должны войти в главу результатов, а не остаться только в документации стенда.
+
+V03 дополнить ранними окнами0–1/1–5/5–60s и first age-induced decision; V04 — age_changes_winner counters (не counterfactual full-trajectory эффект). E11/E11b показывать class-conditioned queue/latency и intrinsic SLO floor. V08 включает native cost/lean accounting; V12 явно разделяет measurement-limited, inconclusive и practically small.

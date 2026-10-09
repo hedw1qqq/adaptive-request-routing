@@ -14,7 +14,7 @@
 
 ## Архитектура и реализация
 
-Для значимых изменений границ модулей/API/state/security сначала senior-architect (если доступен), scoped plan и ADR; отсутствие навыка не повод выдумывать tool. Сохранять contracts v1. Policy не знает workload class, fault timeline, server queue или ground-truth speed. Один upstream attempt; никакого скрытого retry/hedging/autoscaling. Health/accounting/transport одинаковы для методов.
+Для значимых изменений границ модулей/API/state/security сначала senior-architect (если доступен), scoped plan и ADR; отсутствие навыка не повод выдумывать tool. Сохранять public/HTTP contracts v1 и исследовательский protocol 2; [ADR 0001](docs/adr/0001-audit-revision.md) фиксирует коррекцию после аудита. Policy не знает workload class, fault timeline, server queue или ground-truth speed. Один upstream attempt; никакого скрытого retry/hedging/autoscaling. Health/accounting/transport одинаковы для методов.
 
 Не добавлять gRPC, Kubernetes, ML или БД без нового обоснованного scope. Начать с простой линейризуемой блокировки; оптимизировать после измерения. Исправления ошибок проверять focused tests; lifecycle changes — race и общий contract suite.
 
@@ -35,3 +35,5 @@ Cleanup ограничен проверенными ресурсами теку�
 ## Завершение шага
 
 Сообщить результат, изменения, checks и реальные ограничения; обновить PROJECT_STATUS и документы, затронутые semantics. Commit должен быть связан с T-ID. Не объявлять весь проект завершённым по одному успешному smoke test.
+
+Protocol 2: H1/H2 только matched DAE/no_age с одинаковыми параметрами кроме β; H3 DAE/Peak — full-policy comparison. A06 читать по закреплённым PeakEwma.scala+Ema.scala и формулам, не добавлять floor10 ms. Snapshot не вызывает state-mutating Get. Основной профиль default-only; матрица S1–S7 в scenarios, не старое полное произведение. Native H2 timing без DNS/connect не называть end-to-end; при непройденном precision gate остановить H2 claim. Публичный пакет routing обязателен и проверяется внешним consumer module.

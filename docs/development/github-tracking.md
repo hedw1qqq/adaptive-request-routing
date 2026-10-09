@@ -4,7 +4,11 @@
 
 Созданы 28 открытых Issues с описанием, целью, предпосылками, зависимостями, приоритетом, ожидаемыми изменениями, приёмкой, проверкой и сложностью. В Issue используются стабильные T-ID; каноническая детализация — [tasks.md](tasks.md). Порядок и gates — [roadmap.md](roadmap.md), [milestones.md](milestones.md).
 
-GitHub Project не создан: запрос списка Projects отклонён из-за отсутствия scope `read:project` у текущего токена. Разрешения не расширялись. Для создания/редактирования Project владелец должен отдельно предоставить подходящий доступ (для classic OAuth token CLI обычно требует `project`); после этого можно привязать существующие Issues. До этого используйте Issues и локальную дорожную карту. Не заявляется, что Project создан или настроен.
+## GitHub Project
+
+09.10.2026 по повторному поручению автора через gh создан приватный [adaptive-request-routing — Project №5](https://github.com/users/hedw1qqq/projects/5), ID PVT_kwHOCEd_us4BmY6A. Репозиторий связан с Project. Поля: Status (Todo/In Progress/Done), Этап M0–M7, Приоритет P0/P1, Сложность S/M/L. Все28 Issues включаются в Todo, поскольку реализация не начата. Проверка фактической синхронизации записана в documentation-audit.md. Иные ранее существовавшие проекты не изменялись.
+
+Тексты Issues синхронизируются из tasks.md по T-ID; scope/acceptance зависят от protocol2 и public API v1. Обновление спецификации не закрывает Issue. Зависимости в body сохраняются; отдельные GitHub sub-issues/автоматизации не создавались.
 
 | ID | Issue | Состояние на передачу |
 |---|---|---|
@@ -13,17 +17,17 @@ GitHub Project не создан: запрос списка Projects откло�
 | T03 | [Создать Go-каркас и базовую CI](https://github.com/hedw1qqq/adaptive-request-routing/issues/3) | Не начато |
 | T04 | [Реализовать управляемую реплику](https://github.com/hedw1qqq/adaptive-request-routing/issues/4) | Не начато |
 | T05 | [Реализовать HTTP dataplane маршрутизатора](https://github.com/hedw1qqq/adaptive-request-routing/issues/5) | Не начато |
-| T06 | [Реализовать общий reservation/accounting](https://github.com/hedw1qqq/adaptive-request-routing/issues/6) | Не начато |
+| T06 | [Реализовать публичную библиотеку и reservation/accounting](https://github.com/hedw1qqq/adaptive-request-routing/issues/6) | Не начато |
 | T07 | [Реализовать общий health manager](https://github.com/hedw1qqq/adaptive-request-routing/issues/7) | Не начато |
 | T08 | [Реализовать Round Robin и Random](https://github.com/hedw1qqq/adaptive-request-routing/issues/8) | Не начато |
 | T09 | [Реализовать LIF и P2C-LIF](https://github.com/hedw1qqq/adaptive-request-routing/issues/9) | Не начато |
 | T10 | [Реализовать EWMA и Peak baselines](https://github.com/hedw1qqq/adaptive-request-routing/issues/10) | Не начато |
 | T11 | [Реализовать DAE и его абляции](https://github.com/hedw1qqq/adaptive-request-routing/issues/11) | Не начато |
 | T12 | [Реализовать наблюдаемость](https://github.com/hedw1qqq/adaptive-request-routing/issues/12) | Не начато |
-| T13 | [Реализовать открытый генератор нагрузки](https://github.com/hedw1qqq/adaptive-request-routing/issues/13) | Не начато |
+| T13 | [Реализовать генератор и два клиентских измерителя](https://github.com/hedw1qqq/adaptive-request-routing/issues/13) | Не начато |
 | T14 | [Реализовать runner и fault timeline](https://github.com/hedw1qqq/adaptive-request-routing/issues/14) | Не начато |
 | T15 | [Реализовать артефакты и архивирование](https://github.com/hedw1qqq/adaptive-request-routing/issues/15) | Не начато |
-| T16 | [Откалибровать компоненты и провести пилот](https://github.com/hedw1qqq/adaptive-request-routing/issues/16) | Не начато |
+| T16 | [Откалибровать компоненты, точность и провести пилот](https://github.com/hedw1qqq/adaptive-request-routing/issues/16) | Не начато |
 | T17 | [Реализовать проверяемую аналитику](https://github.com/hedw1qqq/adaptive-request-routing/issues/17) | Не начато |
 | T18 | [Проверить интеграцию и изоляцию эксперимента](https://github.com/hedw1qqq/adaptive-request-routing/issues/18) | Не начато |
 | T19 | [Заморозить основной протокол](https://github.com/hedw1qqq/adaptive-request-routing/issues/19) | Не начато |

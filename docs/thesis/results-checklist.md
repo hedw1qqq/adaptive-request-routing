@@ -6,7 +6,7 @@
 - [ ] Отчёт о one-attempt, health, queue/cancellation и raw accounting.
 - [ ] Hardware/software/resource manifest и frozen version set.
 - [ ] Отдельные calibration curves реплик, генератора и маршрутизатора.
-- [ ] Pilot/tuning log, preregistration commit и separation seeds.
+- [ ] Pilot/default-only parameter record, preregistration commit и separation seeds.
 - [ ] Полное покрытие E01–E11 и зарегистрированных дополнительных серий.
 - [ ] Таблица planned/valid/invalid runs с причинами и потерями генератора.
 - [ ] p50/p95/p99, goodput, errors, SLO violations и queue/inflight по сценариям.
@@ -22,3 +22,6 @@
 - [ ] Слайды, demo/offline fallback и репетиция.
 
 Допускается итог «предложенная модификация не дала practically significant улучшения». Не допускаются «среднее p99» из dashboard окон, таймауты как удачные ответы, fictional tables и выводы без данных. Научное завершение определяется качеством проверки, не направлением эффекта.
+- [ ] Внешний public routing consumer, AC15 и lifecycle evidence.
+- [ ] H1/H2 matched no_age, H3 Peak; native/full-call claims разделены.
+- [ ] R17 и различие attained service/pending age включены в обзор и защиту.

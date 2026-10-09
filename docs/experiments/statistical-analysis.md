@@ -1,37 +1,37 @@
-# Статистический план
+# Статистический план — protocol 2
 
-Единица независимого повторения — полный run; paired block объединяет runs разных алгоритмов с одним workload seed/scenario. Миллионы запросов внутри run не заменяют независимые повторы. Системные benchmarks требуют оценки вариации между запусками [R12](../research/references.md#r12).
+Независимая единица — полный run; paired block объединяет методы одной cell с одним workload/fault seed. Requests внутри run не независимы. H1/H2 сравнивают DAE/no_age, H3 DAE/Peak; не смешивать знаменатели contrasts.
 
-## Предобработка
+## Предобработка и эффекты
 
-Валидировать manifest/schema/checksums, полноту cohort и уникальность request_id. Зафиксировать список invalid runs с причинами, до расчёта ranking. Отделить warmup, measurement и drain по client send time. Сохранять successes/errors раздельно и все исходы вместе для violations. Никакого удаления slow outliers, winsorization и смешивания CPU/delay profiles.
+Проверить manifest/schema/hash, unique IDs, raw completeness, precision gates, cohort и invalid log до ranking. Warmup/measurement/drain разделять по client send time; drain добирает все исходы измерительной cohort. Success/error отдельно; violations включают оба. Не усреднять оконные p99, не winsorize, не pool независимые runs в одну якобы независимую request sample.
 
-Для каждой cell и run вычислить квантили исходных событий; не усреднять оконные p99 и не трактовать pooled запросы всех runs как независимые. Представлять медиану per-run p99 и разброс отдельных точек. Для primary effect использовать paired log-ratio p99 или paired difference violations, как ниже.
+H1: d_b=v_DAE,b−v_noage,b в [t0,t0+5 s). H3: d_b=v_DAE,b−v_Peak,b в [t0,t0+60 s). Effect=mean по paired blocks; goodput ratio geometric по тем же окнам, error difference arithmetic. H2: d_b=log(q99_native_DAE,b/q99_native_noage,b), effect=exp(mean d_b) по всему measurement E01. Для нулевого q/goodput ratio null; не заменять произвольной константой и не считать gate пройденным. При empty successes H2 не принимается.
 
-## Эффекты и интервалы
+## Bootstrap и семейство
 
-Для положительных q99 значения d_b=log(q99_DAE,b/q99_Peak,b). Основная оценка отношения — exp(mean_b d_b). Для долей v: d_b=v_DAE,b−v_Peak,b, оценка — mean_b d_b. Goodput ratio аналогичен p99; error rate difference — абсолютные процентные пункты. Нулевой baseline goodput делает ratio неопределённым; перейти к difference и явно отметить невозможность проверки ratio guardrail.
+10000 resamples **целых paired blocks**, seed91001, percentile bounds. Графики: двусторонние 95% CI; решения H1–H3: односторонние 98.333…% bounds (α=.05/3). Все superiority/non-inferiority и guards внутри одной гипотезы должны пройти вместе (intersection-union); дополнительный Bonferroni внутри пересечения не нужен. Family coverage зависит от качества отдельных bootstrap bounds: малое n ограничивает точность, percentile bootstrap не обеспечивает точную finite-sample гарантию.
 
-Bootstrap по **целым paired blocks**, 10000 resamples с фиксированным analysis_seed=91001. В каждом resample переоценить эффект; percentile CI. Основные графики — двусторонние 95% CI; при n=10 подчёркивать ограниченную точность. Для индивидуального условного CI квантиля внутри run допустим moving-block bootstrap временных bins как exploratory, с длиной блока, выбранной по pilot autocorrelation; не использовать iid bootstrap requests для confirmatory inference.
+Точки отдельных runs и paired effects обязательны. 10000 resamples — вычислительная точность, не 10000 повторов. S2–S7/H4/H5 exploratory, кроме reused S1 data для H1–H3; 3/5 повторов дают описательные effects/CI без confirmatory significance. Не добавлять p-values/multiple comparisons постфактум. Отдельные request-level uncertainty estimates допустимы только как exploratory moving-block analysis с pilot-defined window.
 
-H1/H2/H3 образуют семейство трёх подтверждающих утверждений. Для каждой необходимой границы применять односторонний уровень α=0.05/3, то есть confidence 98.333…%. H1 и H2 — intersection-union: утверждение проходит только при выполнении **всех** своих superiority/non-inferiority и guardrail условий. Дополнительная поправка внутри такого пересечения не нужна; всё семейство защищено Bonferroni. Двусторонние 95% CI для читателя не подменяют эти границы принятия.
+## Точность: разные интервалы, разные выводы
 
-H4/H5 и остальные contrasts — exploratory, без заявлений confirmatory significance. Показать эффект, CI, число сравнений и отсутствие поправки; для H5 инженерный порог не превращать в доказанную asymptotic complexity. Если строятся p-values для вторичного анализа, заранее определить отдельное семейство и Holm correction; не смешивать их с основным bootstrap rule.
+Для H2 используется только native HTTP exchange duration (sending+waiting+receiving), finite float ms → integer ns без предварительного округления в целые ms. До freeze документировать подтверждённую погрешность/quantization bound δ_native по источнику часов, conversion tests и валидации измерительной цепочки. Gate: δ_native≤min(0.05 ms, .005·q99_native_Peak,pilot в E01). Это **требование**, не утверждение о уже достигнутой точности k6. Если bound нельзя обосновать, H2=measurement-limited; clock resolution сама по себе не доказательство absolute accuracy.
 
-## Точность часов
+В каждом H2 paired block дополнительно вычислить conservative log ratio (q_DAE+δ_native)/(q_noage−δ_native), затем bootstrap. Denominator≤0 → measurement-limited. H2 требует upper bound<1.05 и для nominal, и для conservative variant. Нельзя использовать прежнюю ±1 ms поправку Date.now для native метрики или переносить native precision на full-call.
 
-Миллисекундное измерение k6 даёт quantization uncertainty примерно ±1 ms для разности двух timestamps при отсутствии clock step. В дополнение к bootstrap для H2 вычислять консервативную верхнюю границу ratio, заменяя каждый q_DAE на q_DAE+1 ms, а q_Peak на max(q_Peak−1 ms, r_min), затем применять тот же block estimator. H2 принимается только если и эта граница <1.05. Иначе точности прибора недостаточно для данного non-inferiority claim; не называть такой исход доказанным ухудшением.
+Для H1/H3 полный call сохраняет ±1 ms quantization sensitivity: success с |duration−100 ms|≤1 ms в DAE считать violation, в comparator — соблюдением; остальные outcomes по обычному правилу, ошибки всегда violations. Оба анализа должны пройти. Систематические wall-clock steps/slew контролируются отдельно и не «покрываются» quantization bound. Actual fault interval≤10 ms; повторить contrast для t0 на левой/правой границах интервала и пометить результат boundary-sensitive, если решение меняется. Это sensitivity, а не доказательство по всем возможным смещениям.
 
-Для H1/H3 сделать worst-case SLO sensitivity: собственные durations в [L−1,L+1] считать нарушениями, comparator durations в этом диапазоне — соблюдением; ошибки остаются нарушениями. Confirmatory superiority требует пройти и этот консервативный вариант, иначе outcome=measurement-limited. Для прочих графиков показать sensitivity L=99/101 ms. Sub-ms routing overhead измеряется Go monotonic spans/microbench, не клиентским Date.now().
+Рядом с H2 обязательно full-call p99/violations/errors и k6 blocked/connect timings; отсутствие ухудшения native duration не доказывает end-to-end non-inferiority. Full-call companions описательные и не заменяют H2, не превращаются в дополнительный произвольный confirmatory gate.
 
-## Достаточность повторений
+## Повторы и точность выводов
 
-Начальный n=10; pilot-only оценка expected interval width может увеличить план до n=20 до финальных данных. Выбранное n и метод оценки записать в preregistration. Точный power на «ожидаемый выигрыш» сейчас неизвестен; его нельзя выдумать. Недостаточно узкий CI приводит к неопределённому выводу, а не к произвольному добору seeds.
+S1/S4a: n10 либо n20, решение только по pilot согласно methodology. До freeze сохранить оценку expected interval width и ограничение трёх pilot blocks. Если CI широки даже при n20, вывод inconclusive; последовательный добор до значимости запрещён. Сохранить nominal n, valid n, invalid attempts и seeds. Отсутствие значимости не означает эквивалентность.
 
-## Переходные процессы
+Практический порог .005 violations difference оценивается отдельно по [hypotheses](../research/hypotheses.md): не путать статистический эффект с practically useful. Для H2 практическая граница уже встроена в 1.05. Сравнение DAE/Peak по всему набору secondary cells описательное, не расширяет семейство H1–H3 скрыто.
 
-Выравнивать по logged event application interval. Строить per-run линии и pointwise intervals по blocks; pointwise ribbon не является одновременной доверительной полосой. Adaptation — показывать censoring/unstable_reference и долю runs, стабилизировавшихся к заданным horizon 30/60/120 s, где фаза достаточно длинная. Не брать среднее только по успешно адаптировавшимся runs. Для сравнения ограниченного времени можно использовать restricted mean до общего horizon, но определить его до анализа и сохранить censor indicators.
+## Переходы и интерпретация
 
-## Итоговая интерпретация
+Per-run timelines выровнять по фактическому событию с uncertainty. Fixed supplementary windows [0,1),[1,5),[5,60) объясняют H1/H3; pointwise CI не simultaneous confidence band. Operational stabilization по metrics, отдельно качество плато и первая age-induced decision. При bad/unstable reference не выдавать «быструю адаптацию» за успех. Censoring показать для всех runs; не усреднять только успешно стабилизировавшиеся.
 
-Для каждого вывода указать: population (стенд/профиль), нагрузку, baseline, effect/CI, guardrails, число valid/invalid runs, альтернативное объяснение. Отсутствие значимости не доказывает эквивалентность. Отличие <практического порога может быть статистически заметным, но не полезным. Один удачный сценарий не даёт общего превосходства.
+Любой вывод содержит: workload/host, exact algorithm+variant, contrast, окно, effect/CI, guards, valid/invalid counts и альтернативное объяснение. Negative long-job control и стоимость входят в вывод даже при успешной H1.

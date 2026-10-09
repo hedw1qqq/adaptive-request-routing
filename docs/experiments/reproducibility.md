@@ -12,10 +12,11 @@
 
 | Файл | Обязательные поля / содержание |
 |---|---|
-| manifest.json | schema_version, run_id, status, commit, dirty, config_sha256, seeds, versions, images, environment, phase bounds, exclusions, artifact sha256 |
+| manifest.json | schema_version, protocol_version=2, algorithm, variant, run_id, status, commit, dirty, config_sha256, seeds, versions, images, environment, phase bounds, exclusions, artifact sha256 |
 | resolved-config.yaml | Все эффективные значения, без секретов и неявных defaults |
-| client-events.jsonl | schema_version, run_id, request_id, work_index, work_class, send_offset_ns, terminal_offset_ns, duration_ns, status nullable, outcome, error_code nullable, replica_id nullable |
-| router-events.jsonl | request_id, reserve/terminal offsets, token_id nullable, replica_id nullable, epoch, selected_reason (policy/explore/reject), n_before, score nullable, decision_wait_ns, decision_compute_ns, feedback_duration_ns, upstream_duration_ns nullable, attempted, outcome |
+| client-events.jsonl | schema_version, run_id, request_id, work_index, work_class, send_offset_ns, terminal_offset_ns, duration_ns (=full_call_duration_ns), full_call_duration_ns, native_http_duration_ms nullable, native_http_duration_ns nullable, timing_null_reason nullable, timings.blocked/connecting/tls_handshaking, status nullable, outcome, error_code nullable, replica_id nullable |
+| router-events.jsonl | request_id, reserve/terminal offsets, token_id nullable, replica_id nullable, epoch, selected_reason (policy/explore/reject), n_before, score nullable, decision_wait_ns, decision_compute_ns, feedback_duration_ns, upstream_duration_ns nullable, attempted, outcome, penalty_sample_ns nullable, estimator_eligible, age_active, age_changes_winner |
+| policy-traces.jsonl | Отдельный observation-seed sample 1%: request_id, pair IDs, n_before, ages, estimator state, actual/hypothetical scores и winners; exact fields по metrics; фиксировать число sampled/lost |
 | replica-events.jsonl | request_id, replica_id, admit/start/end offsets, queue_duration_ns, service_duration_ns, captured_multiplier, work_class, outcome; поля непройденных стадий null |
 | timeline.jsonl | event_id, target, planned_offset, sent_utc, ack_utc, acknowledged state, outcome; actual uncertainty interval |
 | generator-summary.json | P/A/C, dropped_iterations, iterations, VU settings, achieved rates, k6 version |
@@ -27,7 +28,7 @@
 
 ## Требования к сериализации
 
-UTF-8, JSONL одна запись на строку, целочисленные nanoseconds, конечные JSON numbers (NaN/Inf запрещены), explicit null. Manifest содержит clock source и clock_resolution_ns для каждого компонента; единицы хранения не приписывают прибору ложную точность. Для k6 сохраняется original stdout как дополнительный payload artifact, затем проверяется однозначное выделение JSON событий runner. Сжатие gzip после закрытия допустимо; checksum относится к реально сохранённым bytes. Все таблицы производных данных CSV UTF-8 с header, decimal point и описанием единиц; analysis-summary.json сохраняет estimator, CI method, seeds, input hashes. Изображения SVG/PDF, для записки дополнительно PNG при необходимости.
+UTF-8, JSONL одна запись на строку, целочисленные nanoseconds, конечные JSON numbers (NaN/Inf запрещены), explicit null. Manifest содержит clock source и resolution для каждого интервала, native_error_bound_ns и precision_evidence, а также fault timing uncertainty; единицы хранения не приписывают прибору ложную точность. Для k6 сохраняется original stdout как дополнительный payload artifact, затем проверяется однозначное выделение JSON событий runner. Сжатие gzip после закрытия допустимо; checksum относится к реально сохранённым bytes. Все таблицы производных данных CSV UTF-8 с header, decimal point и описанием единиц; analysis-summary.json сохраняет protocol_version, contrast/interval/window, estimator, CI method, seeds, input hashes, nominal/conservative решения H1–H3 и measurement-limited reason. Изображения SVG/PDF, для записки дополнительно PNG при необходимости.
 
 request_id уникален во всём run, например строковая композиция run_id и global work_index; duplicate IDs invalid. При фазах/сценариях индекс не должен повторяться. Ошибка до router admission остаётся в client file, без фиктивного router token. Router reject имеет отдельное событие без upstream attempt. Обязательная reconciliation:
 

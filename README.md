@@ -6,9 +6,9 @@
 
 ## Что исследуем
 
-Выбор одной из stateless HTTP-реплик при изменении нагрузки, скорости и доступности. Базовые политики: Round Robin, Random, Least In-Flight, P2C-LIF, P2C-EWMA, P2C-Peak-EWMA. Исследуемая модификация P2C-DAE сочетает две временные шкалы RTT и возраст незавершённых запросов. Её эффективность и научная новизна **не доказаны**; предусмотрены сильные baselines, абляции и отрицательные случаи.
+Выбор одной из stateless HTTP-реплик при изменении нагрузки, скорости и доступности. Базовые политики: Round Robin, Random, Least In-Flight, P2C-LIF, P2C-EWMA, P2C-Peak-EWMA. Исследуемая модификация P2C-DAE сочетает две временные шкалы RTT и возраст незавершённых запросов. Её эффективность и научная новизна **не доказаны**; предусмотрены source-pinned Peak baseline, matched DAE/no_age и отрицательные случаи. H1/H2 изолируют age, H3 сравнивает полные политики. Близкий научный предшественник — Hellemans–Van Houdt (R17).
 
-Стек будущей реализации: Go, HTTP/1.1, Docker Compose, k6, Prometheus, Grafana, Python для анализа. Один router; bounded worker/queue replicas. Retries, hedging, autoscaling, gRPC и согласование состояния не входят в основную работу.
+Стек будущей реализации: Go, HTTP/1.1, Docker Compose, k6, Prometheus, Grafana, Python для анализа. Переиспользуемая публичная Go-библиотека routing и один HTTP-router; bounded worker/queue replicas. Retries, hedging, autoscaling, gRPC и согласование состояния не входят в основную работу.
 
 ```mermaid
 flowchart LR
@@ -28,7 +28,7 @@ flowchart LR
 | Раздел | Основные документы |
 |---|---|
 | Исследование | [Постановка](docs/research/problem-statement.md), [актуальность](docs/research/relevance.md), [обзор](docs/research/literature-review.md), [аналоги](docs/research/related-work.md), [гипотезы](docs/research/hypotheses.md), [вклад](docs/research/contribution.md), [источники](docs/research/references.md) |
-| Архитектура | [Обзор](docs/architecture/system-overview.md), [компоненты](docs/architecture/components.md), [контракты](docs/architecture/interfaces.md), [потоки](docs/architecture/data-flow.md), [решения](docs/architecture/design-decisions.md), [алгоритмы](docs/architecture/algorithms.md) |
+| Архитектура | [Обзор](docs/architecture/system-overview.md), [компоненты](docs/architecture/components.md), [контракты](docs/architecture/interfaces.md), [public Go API](docs/architecture/public-api.md), [ADR0001](docs/adr/0001-audit-revision.md), [потоки](docs/architecture/data-flow.md), [решения](docs/architecture/design-decisions.md), [алгоритмы](docs/architecture/algorithms.md) |
 | Требования | [Функциональные](docs/requirements/functional.md), [нефункциональные](docs/requirements/non-functional.md), [ТЗ](docs/requirements/technical-specification.md), [приёмка](docs/requirements/acceptance-criteria.md) |
 | Эксперименты | [Методика](docs/experiments/methodology.md), [сценарии](docs/experiments/scenarios.md), [метрики](docs/experiments/metrics.md), [конфигурации](docs/experiments/configurations.md), [воспроизводимость](docs/experiments/reproducibility.md), [статистика](docs/experiments/statistical-analysis.md), [визуализации](docs/experiments/expected-visualizations.md) |
 | Разработка | [Roadmap](docs/development/roadmap.md), [milestones](docs/development/milestones.md), [задачи](docs/development/tasks.md), [тестирование](docs/development/testing-strategy.md), [руководство](docs/development/implementation-guide.md), [Done](docs/development/definition-of-done.md), [GitHub tracking](docs/development/github-tracking.md) |
@@ -46,3 +46,9 @@ flowchart LR
 ## Честность и воспроизводимость
 
 Источники проверены 09.10.2026; изменяемые API/версии перепроверяются при реализации. Условия кафедры предварительны. Гипотезы, проектные пороги и измеренные результаты разделяются. Raw data хранятся отдельно от Git с manifest/checksums и резервной копией; каждый публикуемый вывод должен быть восстановим из них.
+
+## Ревизия после аудита
+
+Исследовательский protocol2, public/HTTP/schema v1. Основной профиль default-only; S1–S7 —468 workload runs при n10 (738 при заранее выбранном n20), дополнительные pilot/calibration/E10/reproduction учитываются отдельно. Native H2 timing без DNS/connect отделён от полного client-call SLO. Точная матрица и gates — в experiments, расчётные времена не результаты.
+
+[Приватный GitHub Project](https://github.com/users/hedw1qqq/projects/5) содержит roadmap T01–T28 по этапам, приоритету и сложности. Реализация остаётся будущей работой.

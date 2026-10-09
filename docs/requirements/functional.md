@@ -1,6 +1,6 @@
 # Функциональные требования
 
-MUST — обязательно для приёмки; SHOULD — может быть отложено только с записанным объяснением. Точные контракты не дублируются: [interfaces.md](../architecture/interfaces.md), [algorithms.md](../architecture/algorithms.md).
+Protocol 2, API v1. MUST — обязательно для приёмки; SHOULD — может быть отложено только с записанным объяснением. Точные контракты не дублируются: [interfaces.md](../architecture/interfaces.md), [algorithms.md](../architecture/algorithms.md).
 
 | ID | Требование | Проверяемый результат | Задачи |
 |---|---|---|---|
@@ -15,8 +15,9 @@ MUST — обязательно для приёмки; SHOULD — может б�
 | F09 MUST | Собирать raw и diagnostics | Полные request events, bounded labels, счётчики потерь | T12, T15 |
 | F10 MUST | Запускать из immutable resolved config | Каждый run имеет уникальный ID, manifest и checksums | T14–T15 |
 | F11 MUST | Строить все зарегистрированные метрики | Данные и расчёт отделены; правильные cohorts и ошибки | T17 |
-| F12 MUST | Сохранить default/tuned/ablation profiles | Выбор параметров до main runs, history не теряется | T19, T21 |
+| F12 MUST | Сохранить default-only и matched ablation profiles | Параметры protocol2 и матрица S1–S7 frozen; tuning не выполняется | T19, T21 |
 | F13 MUST | Повторить run и анализ на чистом checkout | Достаточно documented inputs, секреты не требуются | T25 |
+| F15 MUST | Предоставить публичную Go-библиотеку routing | Внешний consumer module, lease/Close lifecycle, typed errors по public-api | T03,T06,T25 |
 | F14 SHOULD | Наглядно наблюдать работу в Grafana | Ready/queue/rates/errors, одинаковые panels всех policies | T12 |
 
 Нефункциональные constraints могут сделать run invalid, но не разрешают silently удалять его данные. Вне scope: retries, hedging, gRPC, autoscaling, stateful storage, публичная эксплуатация.
