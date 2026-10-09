@@ -17,7 +17,9 @@ Go/Python/k6 код, runtime schemas/configs, CI, контейнеры и dashbo
 
 ## GitHub и проверка поставки
 
-Сведения о repository, Issues, ограничениях Project и проверках комплектности фиксируются после фактической публикации в [github-tracking.md](docs/development/github-tracking.md) и [documentation-audit.md](docs/development/documentation-audit.md). Эти записи не должны заменять выполнение отсутствующих задач.
+Приватный репозиторий **hedw1qqq/adaptive-request-routing** создан; visibility=PRIVATE проверено через GitHub API. Ветка main и origin настроены; начальный commit 2237bd2 отправлен. Опубликованы 28 открытых Issues. GitHub Project не создан: текущему токену не хватает scope read:project; права не изменялись.
+
+Проверены 40 обязательных документов (42 Markdown с дополнительными audit/tracking), 122 локальные ссылки и зависимости всех задач; реализация отсутствует намеренно. Подробности: [github-tracking.md](docs/development/github-tracking.md), [documentation-audit.md](docs/development/documentation-audit.md). Эти проверки не заменяют выполнение будущих T-задач.
 
 ## Следующий шаг
 
