@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:policy-trace",
+  "title": "policy-trace",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "protocol_version": {
+      "const": 2
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "replica_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "n_before": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "oldest_age_ns": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "ewma_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fast_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slow_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "peak_seconds": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "score_seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "hypothetical_score_seconds": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "replica_id",
+          "n_before",
+          "oldest_age_ns",
+          "ewma_seconds",
+          "fast_seconds",
+          "slow_seconds",
+          "peak_seconds",
+          "score_seconds",
+          "hypothetical_score_seconds"
+        ]
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "winner": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "hypothetical_winner": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "selected_reason": {
+      "enum": [
+        "policy"
+      ]
+    },
+    "observation_seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    }
+  },
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "run_id",
+    "request_id",
+    "candidates",
+    "winner",
+    "hypothetical_winner",
+    "selected_reason",
+    "observation_seed"
+  ]
+}

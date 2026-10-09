@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:router-event",
+  "title": "router-event",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "protocol_version": {
+      "const": 2
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "reserve_offset_ns": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "terminal_offset_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "token_id": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "replica_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "epoch": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "selected_reason": {
+      "enum": [
+        "policy",
+        "explore",
+        "reject"
+      ]
+    },
+    "n_before": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "score_seconds": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "decision_wait_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "decision_compute_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "feedback_duration_ns": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "upstream_duration_ns": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "attempted": {
+      "type": "boolean"
+    },
+    "outcome": {
+      "enum": [
+        "success",
+        "upstream_failure",
+        "queue_full",
+        "transport_error",
+        "deadline",
+        "client_cancel",
+        "invalid_response",
+        "not_sent",
+        "router_overload",
+        "no_healthy",
+        "invalid_request",
+        "request_too_large"
+      ]
+    },
+    "penalty_sample_ns": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "estimator_eligible": {
+      "type": "boolean"
+    },
+    "age_active": {
+      "type": "boolean"
+    },
+    "age_changes_winner": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "run_id",
+    "request_id",
+    "reserve_offset_ns",
+    "terminal_offset_ns",
+    "token_id",
+    "replica_id",
+    "epoch",
+    "selected_reason",
+    "n_before",
+    "score_seconds",
+    "decision_wait_ns",
+    "decision_compute_ns",
+    "feedback_duration_ns",
+    "upstream_duration_ns",
+    "attempted",
+    "outcome",
+    "penalty_sample_ns",
+    "estimator_eligible",
+    "age_active",
+    "age_changes_winner"
+  ]
+}

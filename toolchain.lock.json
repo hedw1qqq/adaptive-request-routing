@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-10-09",
+  "target": "linux/amd64",
+  "go": "1.27.2",
+  "go_linux_amd64_archive_sha256": "ecbadb99091a3f46e31f5f934b068b1864eafa7995211b39eaddf76996045fe5",
+  "python_development": "3.12.1",
+  "python_minimum": "3.10",
+  "k6": "2.3.0",
+  "prometheus": "3.15.0",
+  "grafana": "13.2.3",
+  "docker_client_observed": "28.3.2",
+  "compose_observed": "2.38.2-desktop.1",
+  "go_yaml": "gopkg.in/yaml.v3@v3.0.1",
+  "image_digest_status": "pending_image_pull_before_runtime_acceptance",
+  "sources": {
+    "go": "https://go.dev/dl/?mode=json",
+    "k6": "https://api.github.com/repos/grafana/k6/releases/tags/v2.3.0",
+    "prometheus": "https://api.github.com/repos/prometheus/prometheus/releases/tags/v3.15.0",
+    "grafana": "https://api.github.com/repos/grafana/grafana/releases/tags/v13.2.3",
+    "yaml": "https://proxy.golang.org/gopkg.in/yaml.v3/@v/v3.0.1.info"
+  }
+}

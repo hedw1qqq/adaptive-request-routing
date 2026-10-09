@@ -1,0 +1,445 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:routing-config",
+  "title": "routing-config",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "policy_id": {
+      "enum": [
+        "round_robin",
+        "random",
+        "least_inflight",
+        "p2c_lif",
+        "p2c_ewma",
+        "p2c_peak_ewma",
+        "p2c_dae"
+      ]
+    },
+    "variant": {
+      "enum": [
+        "default",
+        "no_age",
+        "single",
+        "no_explore",
+        "with_age"
+      ]
+    },
+    "max_inflight": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "feedback_penalty_ms": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "ewma": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tau_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "prior_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "min_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "epsilon": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "tau_ms",
+        "prior_ms",
+        "min_ms",
+        "epsilon"
+      ]
+    },
+    "peak": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tau_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "epsilon": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "beta": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "tau_ms",
+        "epsilon",
+        "beta"
+      ]
+    },
+    "dae": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tau_fast_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "tau_slow_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "prior_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "min_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "epsilon": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "beta": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "tau_fast_ms",
+        "tau_slow_ms",
+        "prior_ms",
+        "min_ms",
+        "epsilon",
+        "beta"
+      ]
+    }
+  },
+  "required": [
+    "policy_id",
+    "variant",
+    "max_inflight",
+    "feedback_penalty_ms"
+  ],
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy_id": {
+          "const": "round_robin"
+        },
+        "variant": {
+          "enum": [
+            "default"
+          ]
+        },
+        "max_inflight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "feedback_penalty_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "policy_id",
+        "variant",
+        "max_inflight",
+        "feedback_penalty_ms"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy_id": {
+          "const": "random"
+        },
+        "variant": {
+          "enum": [
+            "default"
+          ]
+        },
+        "max_inflight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "feedback_penalty_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "policy_id",
+        "variant",
+        "max_inflight",
+        "feedback_penalty_ms"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy_id": {
+          "const": "least_inflight"
+        },
+        "variant": {
+          "enum": [
+            "default"
+          ]
+        },
+        "max_inflight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "feedback_penalty_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "policy_id",
+        "variant",
+        "max_inflight",
+        "feedback_penalty_ms"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy_id": {
+          "const": "p2c_lif"
+        },
+        "variant": {
+          "enum": [
+            "default"
+          ]
+        },
+        "max_inflight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "feedback_penalty_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      },
+      "required": [
+        "policy_id",
+        "variant",
+        "max_inflight",
+        "feedback_penalty_ms"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy_id": {
+          "const": "p2c_ewma"
+        },
+        "variant": {
+          "enum": [
+            "default"
+          ]
+        },
+        "max_inflight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "feedback_penalty_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "ewma": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tau_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "prior_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "min_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "epsilon": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "tau_ms",
+            "prior_ms",
+            "min_ms",
+            "epsilon"
+          ]
+        }
+      },
+      "required": [
+        "policy_id",
+        "variant",
+        "max_inflight",
+        "feedback_penalty_ms",
+        "ewma"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy_id": {
+          "const": "p2c_peak_ewma"
+        },
+        "variant": {
+          "enum": [
+            "default",
+            "with_age",
+            "no_explore"
+          ]
+        },
+        "max_inflight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "feedback_penalty_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "peak": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tau_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "epsilon": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "beta": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "tau_ms",
+            "epsilon",
+            "beta"
+          ]
+        }
+      },
+      "required": [
+        "policy_id",
+        "variant",
+        "max_inflight",
+        "feedback_penalty_ms",
+        "peak"
+      ]
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "policy_id": {
+          "const": "p2c_dae"
+        },
+        "variant": {
+          "enum": [
+            "default",
+            "no_age",
+            "single",
+            "no_explore"
+          ]
+        },
+        "max_inflight": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "feedback_penalty_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "dae": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "tau_fast_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "tau_slow_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "prior_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "min_ms": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "epsilon": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "beta": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "tau_fast_ms",
+            "tau_slow_ms",
+            "prior_ms",
+            "min_ms",
+            "epsilon",
+            "beta"
+          ]
+        }
+      },
+      "required": [
+        "policy_id",
+        "variant",
+        "max_inflight",
+        "feedback_penalty_ms",
+        "dae"
+      ]
+    }
+  ]
+}

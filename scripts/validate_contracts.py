@@ -1,0 +1,157 @@
+"""Strict schema and cross-field validation for protocol 2 artifacts."""
+import argparse
+import json
+import math
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import yaml
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def unique_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f'duplicate key: {key}')
+        result[key] = value
+    return result
+
+
+class StrictLoader(yaml.SafeLoader):
+    pass
+
+
+def yaml_mapping(loader, node):
+    # Merge keys introduce hidden settings; resolved configs must be explicit.
+    return unique_pairs((loader.construct_object(k, deep=True),
+                         loader.construct_object(v, deep=True)) for k, v in node.value)
+
+
+StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, yaml_mapping)
+
+
+def load_document(text, suffix='.json'):
+    try:
+        if suffix in ('.yml', '.yaml'):
+            return yaml.load(text, Loader=StrictLoader)
+        return json.loads(text, object_pairs_hook=unique_pairs,
+                          parse_constant=lambda x: (_ for _ in ()).throw(ValueError(x)))
+    except yaml.YAMLError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def finite_tree(value):
+    if isinstance(value, float):
+        require(math.isfinite(value), 'nonfinite number')
+    elif isinstance(value, dict):
+        for child in value.values():
+            finite_tree(child)
+    elif isinstance(value, list):
+        for child in value:
+            finite_tree(child)
+
+
+def validate_policy(algorithm, variant, policy):
+    if algorithm == 'p2c_dae':
+        require(policy['tau_fast_ms'] <= policy['tau_slow_ms'], 'fast tau exceeds slow tau')
+        require(policy['min_ms'] <= policy['prior_ms'], 'minimum exceeds prior')
+        if variant == 'no_age':
+            require(policy['beta'] == 0, 'no_age requires beta=0')
+        if variant == 'single':
+            require(policy['tau_fast_ms'] == policy['tau_slow_ms'], 'single requires equal taus')
+    if algorithm == 'p2c_ewma':
+        require(policy['min_ms'] <= policy['prior_ms'], 'minimum exceeds prior')
+    if variant == 'no_explore':
+        require(policy['epsilon'] == 0, 'no_explore requires epsilon=0')
+    if algorithm == 'p2c_peak_ewma' and variant != 'with_age':
+        require(policy['beta'] == 0, 'plain Peak cannot use beta')
+
+
+def validate_document(name, document):
+    finite_tree(document)
+    schema = json.loads((ROOT / 'schemas/v1' / f'{name}.schema.json').read_text('utf-8'))
+    errors = sorted(Draft202012Validator(schema).iter_errors(document), key=lambda e: str(e.path))
+    if errors:
+        raise ValueError('; '.join(f'{list(e.path)}: {e.message}' for e in errors[:8]))
+    if name == 'config':
+        d = document
+        validate_policy(d['algorithm'], d['variant'], d['policy'])
+        endpoints = d['replicas']['endpoints']
+        require(len(endpoints) == d['replicas']['count'], 'endpoint count mismatch')
+        require(len({e['id'] for e in endpoints}) == len(endpoints), 'duplicate replica ID')
+        require(len({e['url'] for e in endpoints}) == len(endpoints), 'duplicate endpoint')
+        for e in endpoints:
+            url = urlsplit(e['url'])
+            require(url.scheme == 'http' and bool(url.hostname) and not url.username
+                    and not url.password and not url.query and not url.fragment
+                    and url.path in ('', '/'), 'endpoint must be an HTTP origin without credentials')
+        require(d['arrivals']['preallocated_vus'] == d['arrivals']['max_vus'], 'VU settings must be equal')
+        require(d['deadlines']['dial_ms'] <= d['deadlines']['router_ms']
+                < d['deadlines']['client_ms'], 'deadline ordering')
+        require(d['health']['probe_timeout_ms'] <= d['health']['probe_interval_ms'], 'probe timeout ordering')
+        workload = d['workload']
+        if workload['profile'] == 'cpu':
+            require(workload['cpu_iterations'] > 0, 'CPU profile requires fixed positive iterations')
+        else:
+            require(workload['cpu_iterations'] == 0, 'delay profile does not use CPU iterations')
+        if workload['distribution'] == 'deterministic':
+            require(workload['long_fraction'] == 0 and workload['short_ms'] == workload['mean_service_ms'], 'deterministic demand mismatch')
+        else:
+            mean = (1-workload['long_fraction'])*workload['short_ms'] + workload['long_fraction']*workload['long_ms']
+            require(math.isclose(mean, workload['mean_service_ms'], rel_tol=1e-10), 'mixture mean mismatch')
+        previous = -1
+        event_ids = set()
+        replica_ids = {e['id'] for e in endpoints}
+        for event in d['events']:
+            require(event['offset_s'] > previous, 'event times must strictly increase')
+            require(event['event_id'] not in event_ids, 'duplicate event ID')
+            require(set(event['replica_ids']) <= replica_ids and len(set(event['replica_ids'])) == len(event['replica_ids']), 'invalid event replica targets')
+            require((event['type'] == 'state') == (event['state'] is not None), 'event state/type mismatch')
+            previous = event['offset_s']
+            event_ids.add(event['event_id'])
+    elif name == 'routing-config':
+        key = {'p2c_ewma':'ewma','p2c_peak_ewma':'peak','p2c_dae':'dae'}.get(document['policy_id'])
+        validate_policy(document['policy_id'], document['variant'], document.get(key, {}))
+    elif name == 'client-event':
+        d = document
+        require(d['duration_ns'] == d['full_call_duration_ns'], 'duration alias mismatch')
+        require(d['terminal_offset_ns'] >= d['send_offset_ns'], 'negative client interval')
+        require(d['terminal_offset_ns']-d['send_offset_ns'] == d['duration_ns'], 'client interval mismatch')
+        ms, ns = d['native_http_duration_ms'], d['native_http_duration_ns']
+        require((ms is None) == (ns is None), 'native nullability mismatch')
+        if ms is not None:
+            require(math.floor(ms*1_000_000+.5) == ns, 'native conversion mismatch')
+            require(d['timing_null_reason'] is None, 'valid native timing with null reason')
+        else:
+            require(d['timing_null_reason'] is not None, 'missing native timing needs reason')
+    elif name == 'manifest':
+        d = document
+        p = d['phases']
+        require(p['warmup_start_ns'] <= p['measurement_start_ns'] < p['measurement_end_ns'] <= p['drain_end_ns'], 'invalid phase bounds')
+        if d['status'] == 'valid':
+            require(not d['dirty'] and d['end_utc'] is not None, 'valid run cannot be dirty/incomplete')
+    return document
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('schema')
+    parser.add_argument('file', type=Path)
+    args = parser.parse_args()
+    try:
+        validate_document(args.schema, load_document(args.file.read_text('utf-8'), args.file.suffix))
+    except (ValueError, OSError, KeyError) as exc:
+        parser.exit(1, f'invalid: {exc}\n')
+    print(f'valid {args.schema}: {args.file}')
+
+
+if __name__ == '__main__':
+    main()

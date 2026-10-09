@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "protocol_version": 2,
+  "run_id": "synthetic_test_fixture",
+  "request_id": "r:1",
+  "work_index": 1,
+  "work_class": "short",
+  "send_offset_ns": 0,
+  "terminal_offset_ns": 11000000,
+  "duration_ns": 11000000,
+  "full_call_duration_ns": 11000000,
+  "native_http_duration_ms": 10.123456,
+  "native_http_duration_ns": 10123456,
+  "timing_null_reason": null,
+  "timings": {
+    "blocked": 0.3,
+    "connecting": 0.2,
+    "tls_handshaking": 0
+  },
+  "status": 200,
+  "outcome": "success",
+  "error_code": null,
+  "replica_id": "replica-1"
+}

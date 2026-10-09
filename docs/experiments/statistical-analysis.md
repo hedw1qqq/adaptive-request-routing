@@ -16,7 +16,7 @@ H1: d_b=v_DAE,b−v_noage,b в [t0,t0+5 s). H3: d_b=v_DAE,b−v_Peak,b в [t0,t0
 
 ## Точность: разные интервалы, разные выводы
 
-Для H2 используется только native HTTP exchange duration (sending+waiting+receiving), finite float ms → integer ns без предварительного округления в целые ms. До freeze документировать подтверждённую погрешность/quantization bound δ_native по источнику часов, conversion tests и валидации измерительной цепочки. Gate: δ_native≤min(0.05 ms, .005·q99_native_Peak,pilot в E01). Это **требование**, не утверждение о уже достигнутой точности k6. Если bound нельзя обосновать, H2=measurement-limited; clock resolution сама по себе не доказательство absolute accuracy.
+Для H2 используется только native HTTP exchange duration (sending+waiting+receiving), finite float ms → integer ns без предварительного округления в целые ms. До freeze документировать подтверждённую погрешность/quantization bound δ_native по источнику часов, conversion tests и валидации измерительной цепочки. Gate: δ_native≤min(0.05 ms, .005·min(q99_native_DAE,pilot,q99_native_noage,pilot) в E01 α=.5). Это **требование**, не утверждение о уже достигнутой точности k6. Если bound нельзя обосновать, H2=measurement-limited; clock resolution сама по себе не доказательство absolute accuracy.
 
 В каждом H2 paired block дополнительно вычислить conservative log ratio (q_DAE+δ_native)/(q_noage−δ_native), затем bootstrap. Denominator≤0 → measurement-limited. H2 требует upper bound<1.05 и для nominal, и для conservative variant. Нельзя использовать прежнюю ±1 ms поправку Date.now для native метрики или переносить native precision на full-call.
 
@@ -35,3 +35,5 @@ S1/S4a: n10 либо n20, решение только по pilot согласн�
 Per-run timelines выровнять по фактическому событию с uncertainty. Fixed supplementary windows [0,1),[1,5),[5,60) объясняют H1/H3; pointwise CI не simultaneous confidence band. Operational stabilization по metrics, отдельно качество плато и первая age-induced decision. При bad/unstable reference не выдавать «быструю адаптацию» за успех. Censoring показать для всех runs; не усреднять только успешно стабилизировавшиеся.
 
 Любой вывод содержит: workload/host, exact algorithm+variant, contrast, окно, effect/CI, guards, valid/invalid counts и альтернативное объяснение. Negative long-job control и стоимость входят в вывод даже при успешной H1.
+
+Уточнение reference: [ADR0002](../adr/0002-clock-and-epoch-implementation.md); reference каждой политики — минимальная positive finite per-run native p99 по трём валидным pilot blocks 1001–1003, не Peak. При missing/nonpositive reference gate не пройден.

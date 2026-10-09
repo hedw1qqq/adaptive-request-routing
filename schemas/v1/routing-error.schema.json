@@ -1,0 +1,6 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:routing-error",
+  "title": "Public stable routing error identifiers",
+  "enum": ["ErrInvalidConfig", "ErrNoHealthy", "ErrOverloaded", "ErrClosed", "ErrUnknownReplica", "ErrForeignLease", "ErrAlreadyCompleted", "ErrInvalidOutcome", "ErrClock"]
+}

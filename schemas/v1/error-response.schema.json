@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:error-response",
+  "title": "error-response",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "error_code": {
+      "enum": [
+        "success",
+        "upstream_failure",
+        "queue_full",
+        "transport_error",
+        "deadline",
+        "client_cancel",
+        "invalid_response",
+        "not_sent",
+        "router_overload",
+        "no_healthy",
+        "invalid_request",
+        "request_too_large",
+        "unavailable",
+        "upstream_5xx",
+        "internal_error"
+      ]
+    },
+    "request_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "replica_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "error_code",
+    "request_id",
+    "replica_id"
+  ]
+}

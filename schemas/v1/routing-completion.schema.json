@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:routing-completion",
+  "title": "routing-completion",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "replica_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "reservation_epoch": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "current_epoch": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "feedback_duration_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "eligible": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "replica_id",
+    "reservation_epoch",
+    "current_epoch",
+    "feedback_duration_ns",
+    "eligible"
+  ]
+}

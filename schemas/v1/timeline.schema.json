@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:timeline",
+  "title": "timeline",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "protocol_version": {
+      "const": 2
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "planned_offset_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sent_utc": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "ack_utc": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "service_multiplier": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "available": {
+              "type": "boolean"
+            },
+            "fail_probability": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "service_multiplier",
+            "available",
+            "fail_probability"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "applied",
+        "failed"
+      ]
+    },
+    "actual_lower_offset_ns": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "actual_upper_offset_ns": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "run_id",
+    "event_id",
+    "target",
+    "planned_offset_ns",
+    "sent_utc",
+    "ack_utc",
+    "state",
+    "outcome",
+    "actual_lower_offset_ns",
+    "actual_upper_offset_ns"
+  ]
+}

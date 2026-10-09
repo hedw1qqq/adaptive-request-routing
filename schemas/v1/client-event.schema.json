@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:client-event",
+  "title": "client-event",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "protocol_version": {
+      "const": 2
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "work_index": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "work_class": {
+      "enum": [
+        "short",
+        "long"
+      ]
+    },
+    "send_offset_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "terminal_offset_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "duration_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "full_call_duration_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "native_http_duration_ms": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "native_http_duration_ns": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "timing_null_reason": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "timings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "blocked": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "connecting": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tls_handshaking": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "blocked",
+        "connecting",
+        "tls_handshaking"
+      ]
+    },
+    "status": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 100,
+          "maximum": 599
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "outcome": {
+      "enum": [
+        "success",
+        "upstream_failure",
+        "queue_full",
+        "transport_error",
+        "deadline",
+        "client_cancel",
+        "invalid_response",
+        "not_sent",
+        "router_overload",
+        "no_healthy",
+        "invalid_request",
+        "request_too_large"
+      ]
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "replica_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "run_id",
+    "request_id",
+    "work_index",
+    "work_class",
+    "send_offset_ns",
+    "terminal_offset_ns",
+    "duration_ns",
+    "full_call_duration_ns",
+    "native_http_duration_ms",
+    "native_http_duration_ns",
+    "timing_null_reason",
+    "timings",
+    "status",
+    "outcome",
+    "error_code",
+    "replica_id"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "success"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "status": {
+            "const": 200
+          },
+          "native_http_duration_ms": {
+            "type": "number",
+            "minimum": 0
+          },
+          "native_http_duration_ns": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "timing_null_reason": {
+            "type": "null"
+          },
+          "replica_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,575 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:manifest",
+  "title": "manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "protocol_version": {
+      "const": 2
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "experiment_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "algorithm": {
+      "enum": [
+        "round_robin",
+        "random",
+        "least_inflight",
+        "p2c_lif",
+        "p2c_ewma",
+        "p2c_peak_ewma",
+        "p2c_dae"
+      ]
+    },
+    "variant": {
+      "enum": [
+        "default",
+        "no_age",
+        "single",
+        "no_explore",
+        "with_age"
+      ]
+    },
+    "scenario": {
+      "enum": [
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05a",
+        "E05b",
+        "E06a",
+        "E06b",
+        "E07",
+        "E08",
+        "E09",
+        "E10",
+        "E11",
+        "E11b"
+      ]
+    },
+    "series": {
+      "enum": [
+        "S1",
+        "S2",
+        "S3",
+        "S4a",
+        "S4b",
+        "S4c",
+        "S5a",
+        "S5b",
+        "S6",
+        "S7",
+        "E10",
+        "pilot",
+        "calibration",
+        "functional",
+        "reproduction"
+      ]
+    },
+    "block_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "status": {
+      "enum": [
+        "prepared",
+        "running",
+        "valid",
+        "invalid",
+        "interrupted"
+      ]
+    },
+    "start_utc": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "end_utc": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "dirty": {
+      "type": "boolean"
+    },
+    "config_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "seeds": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workload": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "routing": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "fault": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      },
+      "required": [
+        "workload",
+        "routing",
+        "fault",
+        "order"
+      ]
+    },
+    "versions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "os": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "kernel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "architecture": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "cpu_model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "logical_cpus": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ram_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "virtualization": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "network_mode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "power_plan": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resource_config": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "router": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "cpus": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "memory_mb": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "gomaxprocs": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "cpus",
+                "memory_mb",
+                "gomaxprocs"
+              ]
+            },
+            "replica": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "cpus": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "memory_mb": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "gomaxprocs": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "cpus",
+                "memory_mb",
+                "gomaxprocs"
+              ]
+            },
+            "generator": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "cpus": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "memory_mb": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "gomaxprocs": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "cpus",
+                "memory_mb",
+                "gomaxprocs"
+              ]
+            }
+          },
+          "required": [
+            "router",
+            "replica",
+            "generator"
+          ]
+        }
+      },
+      "required": [
+        "os",
+        "kernel",
+        "architecture",
+        "cpu_model",
+        "logical_cpus",
+        "ram_bytes",
+        "virtualization",
+        "network_mode",
+        "power_plan",
+        "resource_config"
+      ]
+    },
+    "phases": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "warmup_start_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "measurement_start_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "measurement_end_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "drain_end_ns": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "warmup_start_ns",
+        "measurement_start_ns",
+        "measurement_end_ns",
+        "drain_end_ns"
+      ]
+    },
+    "workload": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": {
+          "enum": [
+            "delay",
+            "cpu"
+          ]
+        },
+        "distribution": {
+          "enum": [
+            "deterministic",
+            "mixture"
+          ]
+        },
+        "mean_service_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "response_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "long_fraction": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "short_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "long_ms": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "cpu_iterations": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000000000
+        }
+      },
+      "required": [
+        "profile",
+        "distribution",
+        "mean_service_ms",
+        "response_bytes",
+        "long_fraction",
+        "short_ms",
+        "long_ms",
+        "cpu_iterations"
+      ]
+    },
+    "exclusions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2048
+      },
+      "minItems": 0
+    },
+    "artifact_sha256": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      }
+    },
+    "full_call_clock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "resolution_ns": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_bound_ns": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "resolution_ns",
+        "error_bound_ns",
+        "evidence"
+      ]
+    },
+    "native_clock": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "resolution_ns": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_bound_ns": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "resolution_ns",
+        "error_bound_ns",
+        "evidence"
+      ]
+    },
+    "fault_uncertainty_ns": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "precision_evidence": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "run_id",
+    "experiment_id",
+    "algorithm",
+    "variant",
+    "scenario",
+    "series",
+    "block_id",
+    "status",
+    "start_utc",
+    "end_utc",
+    "commit",
+    "dirty",
+    "config_sha256",
+    "seeds",
+    "versions",
+    "images",
+    "environment",
+    "phases",
+    "workload",
+    "exclusions",
+    "artifact_sha256",
+    "full_call_clock",
+    "native_clock",
+    "fault_uncertainty_ns",
+    "precision_evidence"
+  ]
+}

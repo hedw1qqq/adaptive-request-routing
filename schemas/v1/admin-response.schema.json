@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:admin-response",
+  "title": "admin-response",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "event_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "service_multiplier": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "fail_probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "run_id",
+        "event_id",
+        "service_multiplier",
+        "available",
+        "fail_probability"
+      ]
+    },
+    "applied_at_utc": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "replica_offset_ns": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "event_id",
+    "state",
+    "applied_at_utc",
+    "replica_offset_ns"
+  ]
+}

@@ -52,6 +52,8 @@ O06 — закрыт 09.10.2026: через gh создан приватный [
 
 ## Принятая коррекция protocol 2
 
+[ADR0002](../adr/0002-clock-and-epoch-implementation.md) уточняет reference точности H2 по matched DAE/no_age и подтверждает существующую семантику живых old-epoch pending. Инженерная реализация разрешена отдельным поручением автора; её этапы — [implementation-plan](implementation-plan.md), фактические ресурсы — [host-inventory](../development/host-inventory.md).
+
 [ADR 0001](../adr/0001-audit-revision.md) — scoped plan и решения после аудита: source-pinned Peak metric, matched H1/H2, full-policy H3, разные client intervals, default-only матрица и public routing API. Он имеет приоритет над прежними краткими D-пунктами при расхождении. Подробности не дублируются: algorithms/public-api/metrics/scenarios — канонические контракты.
 
 O07 — фактический native timing precision bound; T13/T16 до T19, не считать проверенным заранее. O04 дополнительно включает sample/uncertainty gates 5 s H1 и выбор n10/20. Доступ Projects повторно проверен по поручению автора; текущая авторизация позволила создание. Изменение требований кафедры остаётся внешним вопросом, не блокирует исправление текущей документации.

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:routing-outcome",
+  "title": "routing-outcome",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "attempted": {
+      "type": "boolean"
+    },
+    "kind": {
+      "enum": [
+        "success",
+        "upstream_failure",
+        "queue_full",
+        "transport_error",
+        "deadline",
+        "client_cancel",
+        "invalid_response",
+        "not_sent"
+      ]
+    }
+  },
+  "required": [
+    "attempted",
+    "kind"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "not_sent"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "attempted": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "success",
+              "upstream_failure",
+              "queue_full",
+              "transport_error",
+              "deadline",
+              "invalid_response"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "attempted": {
+            "const": true
+          }
+        }
+      }
+    }
+  ]
+}

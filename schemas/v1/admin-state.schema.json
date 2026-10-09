@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:admin-state",
+  "title": "admin-state",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "event_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "service_multiplier": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "available": {
+      "type": "boolean"
+    },
+    "fail_probability": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    }
+  },
+  "required": [
+    "run_id",
+    "event_id",
+    "service_multiplier",
+    "available",
+    "fail_probability"
+  ]
+}

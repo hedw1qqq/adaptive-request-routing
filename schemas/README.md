@@ -1,0 +1,23 @@
+# Контракты schema1 / protocol2
+
+JSON Schema Draft 2020-12 в `v1/`; YAML resolved config валидируется после strict parsing в тот же data model. Все поля config обязательны, policy-поля зависят от algorithm, неприменимые/unknown keys отклоняются. `routing-config` — сериализованная спецификация Go Config, не JSON wire API библиотеки; его поля в ms преобразуются адаптером в time.Duration. Stable error IDs и attempted/outcome правила закреплены отдельно.
+
+Проверены команды из корня (Python≥3.10):
+
+```text
+python -m pip install -r requirements/schema.lock
+python -m unittest discover -s tests -p test_contracts.py
+python scripts/validate_contracts.py config tests/fixtures/contracts/config-valid.json
+```
+
+Validator проверяет и schema, и межполе́вые инварианты: unique IDs, endpoint/count, ordered event times, equal fixed VUs, deadline ordering, variant coefficients, scales, native conversion и full-call alias. JSON/YAML duplicate keys и nonfinite values запрещены. Manifest/checksum completeness выполняет будущий T15; schema validation сама по себе не доказывает valid run.
+
+Все timestamps/elapsed/artifact intervals — integer ns; score и estimator — float seconds; исходный native HTTP duration — float ms. Nullable stage/timing поля означают отсутствие измерения, не ноль. `schema_version=1`, `protocol_version=2` обязательны у raw records и manifest; HTTP/admin имеют свои v1 contracts. Timestamp UTC — строка; runtime дополнительно проверяет формат/clock bounds при записи.
+
+`tests/fixtures/contracts/*` — **synthetic_test_fixture**. Пример C_ref=1000, VU/CPU sets и любые времена проверяют только контракт, не являются калибровкой/рекомендацией оборудования. В resolved experiment config эти числа заменяются подтверждёнными pilot/calibration значениями. Runtime configs без калибровки не объявляются confirmatory-ready.
+
+Defaults policy: RR/Random/LIF/P2C-LIF без estimator; EWMA τ2000/prior10/min.001ms/ε.02; Peak τ5000ms/ε.02/β0 (with_age β.5); DAE fast500/slow5000/prior10/min.001ms/ε.02/β.5; no_age β0; single slow500; no_explore ε0. Default path заполняется явным constructor и сохраняется в resolved-config; validator не подставляет значения молча.
+
+Matrix series IDs S1/S2/S3/S4a/S4b/S4c/S5a/S5b/S6/S7, E10 и отдельные functional/pilot/calibration/reproduction присутствуют в manifest schema; перечень сценариев E01–E11b включает отдельные E05/E06 variants. Counts/budget проверяются будущим runner plan, не schema.
+
+Проверенные версии в [toolchain.lock.json](../toolchain.lock.json). Версии k6/Prometheus/Grafana подтверждены release API, runtime совместимость и image digests ещё подлежат отдельной контейнерной проверке. Системная Windows/WSL toolchain не заменяется глобально; Go1.27.2 установлен из проверенного архива/Go toolchain download.
