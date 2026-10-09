@@ -1,0 +1,50 @@
+# Воспроизводимость и форматы артефактов
+
+## Единица воспроизведения
+
+Один run = конкретный commit + resolved config + machine/environment + seeds + image digests + timeline + raw outputs. Воспроизводимость означает повторение процедуры и статистически сопоставимых эффектов, а не идентичный порядок concurrent событий.
+
+Будущий runner должен поддерживать операции validate, plan, run, collect, verify и analyze по experiment/config ID. Это проектируемые операции, не существующие команды. Точный CLI и примеры проверяются в T14–T17; README нельзя заполнять непроверенными командами запуска заранее.
+
+## Каталог одного прогона
+
+`results/raw/<experiment_id>/<run_id>/` содержит:
+
+| Файл | Обязательные поля / содержание |
+|---|---|
+| manifest.json | schema_version, run_id, status, commit, dirty, config_sha256, seeds, versions, images, environment, phase bounds, exclusions, artifact sha256 |
+| resolved-config.yaml | Все эффективные значения, без секретов и неявных defaults |
+| client-events.jsonl | schema_version, run_id, request_id, work_index, work_class, send_offset_ns, terminal_offset_ns, duration_ns, status nullable, outcome, error_code nullable, replica_id nullable |
+| router-events.jsonl | request_id, reserve/terminal offsets, token_id nullable, replica_id nullable, epoch, selected_reason (policy/explore/reject), n_before, score nullable, decision_wait_ns, decision_compute_ns, feedback_duration_ns, upstream_duration_ns nullable, attempted, outcome |
+| replica-events.jsonl | request_id, replica_id, admit/start/end offsets, queue_duration_ns, service_duration_ns, captured_multiplier, work_class, outcome; поля непройденных стадий null |
+| timeline.jsonl | event_id, target, planned_offset, sent_utc, ack_utc, acknowledged state, outcome; actual uncertainty interval |
+| generator-summary.json | P/A/C, dropped_iterations, iterations, VU settings, achieved rates, k6 version |
+| resource-samples.jsonl | UTC/offset, component, CPU seconds, RSS bytes, throttling, host load; unavailable counters null |
+| logs/ | stderr/stdout и lifecycle errors, sans secrets |
+| checksums.sha256 | SHA-256 всех immutable артефактов, кроме самого checksum file и поля manifest, вызывающего самоссылку |
+
+Правило хешей: manifest перечисляет hashes payload-файлов; checksums.sha256 включает их и окончательный manifest. Сам checksums не хешируется в manifest. После seal любые изменения создают новый artifact set/version; raw не правится для очистки.
+
+## Требования к сериализации
+
+UTF-8, JSONL одна запись на строку, целочисленные nanoseconds, конечные JSON numbers (NaN/Inf запрещены), explicit null. Manifest содержит clock source и clock_resolution_ns для каждого компонента; единицы хранения не приписывают прибору ложную точность. Для k6 сохраняется original stdout как дополнительный payload artifact, затем проверяется однозначное выделение JSON событий runner. Сжатие gzip после закрытия допустимо; checksum относится к реально сохранённым bytes. Все таблицы производных данных CSV UTF-8 с header, decimal point и описанием единиц; analysis-summary.json сохраняет estimator, CI method, seeds, input hashes. Изображения SVG/PDF, для записки дополнительно PNG при необходимости.
+
+request_id уникален во всём run, например строковая композиция run_id и global work_index; duplicate IDs invalid. При фазах/сценариях индекс не должен повторяться. Ошибка до router admission остаётся в client file, без фиктивного router token. Router reject имеет отдельное событие без upstream attempt. Обязательная reconciliation:
+
+- A=C на клиенте после drain.
+- router admitted = sum reservations; каждая reservation имеет один terminal.
+- attempts≤reservations и равно числу attempted=true; successes не превышают attempts.
+- Конечный router inflight=0; все replica очереди и workers освобождены после drain/cleanup.
+- Исключения transport-before-router/response-loss документируются при сопоставлении client и router counts; не требовать невозможного абсолютного равенства разных уровней.
+
+## Окружение
+
+Записывать OS/kernel, CPU model/count, RAM, power plan, architecture, virtualization/WSL2, Docker/Compose, Go/k6/Python и зависимостей, GOMAXPROCS, image digest, cpu/memory limits, network mode, endpoints, versions git и analysis. Секреты, access tokens и персональные headers не входят в manifest.
+
+Source of truth: raw клиентские события для качества, resource samples для стоимости, config/timeline для treatment. Prometheus retention и Grafana screenshot не заменяют архив. Для полного переноса сохранить scrape export/TSDB snapshot при возможности, но primary metrics должны восстанавливаться без Grafana.
+
+## Хранение и повторный запуск
+
+В Git хранятся docs, configs, схемы, маленькие проверочные fixtures, summary manifests, preregistration и финальный отчёт. Большие `results/raw/`, бинарные файлы и локальный TSDB игнорируются. Перед исследованием T15 выбирает отдельное резервируемое хранилище; приватный доступ и checksum index обязательны. Не полагаться только на временный CI artifact retention.
+
+Другой исполнитель клонирует закреплённый commit, восстанавливает образы по digests, проверяет конфигурацию и machine profile, выполняет plan, затем runs и analysis, сверяет counts/hashes и эффект с CI. Если hardware отличается, сначала собственная calibration; такие runs образуют отдельную population. Приватный репозиторий доступен руководителю только после выдачи ему прав владельцем.

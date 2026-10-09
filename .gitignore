@@ -1,0 +1,31 @@
+# Local secrets and editor/OS state
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Future build, test and local runtime outputs
+bin/
+dist/
+*.exe
+*.test
+coverage.out
+coverage.html
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+*.prof
+
+# Large experiment artifacts belong in the documented external archive
+results/raw/
+results/tmp/
+data/prometheus/
+data/grafana/
+tmp/
+*.log

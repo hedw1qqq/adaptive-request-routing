@@ -1,0 +1,48 @@
+# Adaptive Request Routing
+
+Исследовательский проект ВКР: **«Разработка и экспериментальное исследование методов адаптивной маршрутизации запросов в реплицированном сервисе при изменяющейся нагрузке»**.
+
+**Текущая поставка — документация и проект исследования. Кода сервисов, выполненных экспериментов и численных результатов пока нет.** Следующий разработчик — GPT-6.1 Sol. Начать с [HANDOFF_TO_SOL.md](HANDOFF_TO_SOL.md); фактическое состояние — [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
+## Что исследуем
+
+Выбор одной из stateless HTTP-реплик при изменении нагрузки, скорости и доступности. Базовые политики: Round Robin, Random, Least In-Flight, P2C-LIF, P2C-EWMA, P2C-Peak-EWMA. Исследуемая модификация P2C-DAE сочетает две временные шкалы RTT и возраст незавершённых запросов. Её эффективность и научная новизна **не доказаны**; предусмотрены сильные baselines, абляции и отрицательные случаи.
+
+Стек будущей реализации: Go, HTTP/1.1, Docker Compose, k6, Prometheus, Grafana, Python для анализа. Один router; bounded worker/queue replicas. Retries, hedging, autoscaling, gRPC и согласование состояния не входят в основную работу.
+
+```mermaid
+flowchart LR
+    K[k6 open workload] --> R[Go router]
+    R --> B[Equivalent replicas]
+    E[Experiment runner] --> K
+    E --> B
+    R -. diagnostics .-> P[Prometheus and Grafana]
+    B -. diagnostics .-> P
+    K --> D[Immutable run artifacts]
+    R --> D
+    D --> A[Python analysis and thesis]
+```
+
+## Навигация
+
+| Раздел | Основные документы |
+|---|---|
+| Исследование | [Постановка](docs/research/problem-statement.md), [актуальность](docs/research/relevance.md), [обзор](docs/research/literature-review.md), [аналоги](docs/research/related-work.md), [гипотезы](docs/research/hypotheses.md), [вклад](docs/research/contribution.md), [источники](docs/research/references.md) |
+| Архитектура | [Обзор](docs/architecture/system-overview.md), [компоненты](docs/architecture/components.md), [контракты](docs/architecture/interfaces.md), [потоки](docs/architecture/data-flow.md), [решения](docs/architecture/design-decisions.md), [алгоритмы](docs/architecture/algorithms.md) |
+| Требования | [Функциональные](docs/requirements/functional.md), [нефункциональные](docs/requirements/non-functional.md), [ТЗ](docs/requirements/technical-specification.md), [приёмка](docs/requirements/acceptance-criteria.md) |
+| Эксперименты | [Методика](docs/experiments/methodology.md), [сценарии](docs/experiments/scenarios.md), [метрики](docs/experiments/metrics.md), [конфигурации](docs/experiments/configurations.md), [воспроизводимость](docs/experiments/reproducibility.md), [статистика](docs/experiments/statistical-analysis.md), [визуализации](docs/experiments/expected-visualizations.md) |
+| Разработка | [Roadmap](docs/development/roadmap.md), [milestones](docs/development/milestones.md), [задачи](docs/development/tasks.md), [тестирование](docs/development/testing-strategy.md), [руководство](docs/development/implementation-guide.md), [Done](docs/development/definition-of-done.md), [GitHub tracking](docs/development/github-tracking.md) |
+| ВКР | [Структура](docs/thesis/thesis-outline.md), [введение](docs/thesis/introduction-draft.md), [цели](docs/thesis/objectives.md), [главы](docs/thesis/chapters-plan.md), [защита](docs/thesis/defense-plan.md), [результаты](docs/thesis/results-checklist.md) |
+
+## Как продолжить
+
+1. Прочитать handoff, AGENTS и канонические контракты.
+2. Выполнить T01: подтвердить оборудование, scope и требования университета.
+3. Перейти к schemas/version lock, затем корректному MVP и baselines.
+4. До main runs завершить calibration, pilot и preregistration.
+
+Команд запуска стенда пока нет: они должны появиться после реализации и проверки. Документация содержит конкретные формулы, параметры и критерии, но не имитирует готовый runtime.
+
+## Честность и воспроизводимость
+
+Источники проверены 09.10.2026; изменяемые API/версии перепроверяются при реализации. Условия кафедры предварительны. Гипотезы, проектные пороги и измеренные результаты разделяются. Raw data хранятся отдельно от Git с manifest/checksums и резервной копией; каждый публикуемый вывод должен быть восстановим из них.

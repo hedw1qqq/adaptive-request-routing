@@ -1,0 +1,40 @@
+# План визуализаций и угрозы валидности
+
+Графики строятся только после получения данных. Иллюстративные или искусственные curves нельзя включать в результаты без явной метки. Сейчас рисунки с результатами отсутствуют.
+
+| ID | График / таблица | Оси, разбиение и назначение |
+|---|---|---|
+| V01 | Capacity curves | Offered rps против goodput, p99 и errors; direct/router отдельные panels |
+| V02 | Forest plot эффектов | DAE/Peak p99 ratio и violations difference с CI; строки=scenarios |
+| V03 | Transition timelines | Время, offered/actual/goodput, p95/p99, errors; полосы applied faults |
+| V04 | Replica heatmap | Время × replica, selection share/inflight/oldest age, одинаковая шкала |
+| V05 | Tail ECDF/CCDF | Duration ms в log-scale при необходимости; successes отдельно, error mass указать |
+| V06 | Saturation frontier | α, p99, SLO violations, goodput; не маскировать >1 нагрузки |
+| V07 | Recovery plot | Время до стабилизации, censor markers и unstable_reference fraction |
+| V08 | Overhead | N/concurrency против ns/op, CPU/request, B/op, lock wait; сеть отдельно |
+| V09 | Ablation | Full/no-age/single/no-explore paired effects и CI |
+| V10 | Per-run distribution | Все независимые точки, медианы; никаких bar-only диаграмм без разброса |
+| V11 | Validity table | Planned/valid/invalid runs, причины, drops, missing events |
+| V12 | Evidence matrix | Гипотеза → scenario → artifacts → эффект → решение |
+
+На каждой фигуре: profile, algorithm exact ID/config hash, α/C_ref, N, units, n independent runs, что означает CI, reference event. Не использовать двойную ось, скрывающую ошибочные ответы за улучшением latency. Публикационные таблицы получают значения из analysis artifacts, без ручной подгонки. Палитра различима при дальтонизме, методы имеют также line styles; подпись читаема в чёрно-белой печати.
+
+## Угрозы внутренней валидности
+
+- Bottleneck генератора снижает offered load: rate tracking, drops и fast-endpoint calibration.
+- Накладные расходы proxy/instrumentation: direct/forwarding/microbench и observations on/off.
+- Неполные completion samples: failures и pending age логируются; main outcome включает SLO failures.
+- Изменение intrinsic работы между политиками: seed+work_index, общий workload, pairing.
+- Перенос estimator/connection state: fresh run и общий warmup.
+- Порядок, CPU throttling, фоновые процессы: random blocks и resource traces.
+- Неверное время fault: planned/send/ack timestamps и uncertainty band.
+
+## Внешняя и конструктная валидность
+
+Timer workers моделируют конечный обслуживающий ресурс, но не CPU caches/GC/реальный I/O; обязательна CPU sensitivity. Один router не воспроизводит distributed herd behavior. Homogeneous JSON requests не представляют streaming, affinity, stateful replication и multi-region. Pacing k6 не эквивалентен произвольному реальному arrival process. SLO=100 ms выбран исследователем; sensitivity с 50/200 ms можно пересчитать из тех же raw данных и пометить secondary.
+
+Клиентский in-flight — не серверная queue length. Возраст oldest — не residual service time. Затухающий score — не доказанный предиктор latency. Capacity C_ref зависит от выбранного SLO и hardware. Goodput improvements при намеренном отказе большого числа запросов отвергаются guardrails.
+
+## Статистическая валидность
+
+Requests внутри run зависимы; resampling по blocks. Tuning и confirmatory seeds раздельны; multiple contrasts явно ограничены. Малое n и редкие tails ведут к широким CI. Неподтверждение гипотезы не доказывает нулевой эффект. Все эти ограничения должны войти в главу результатов, а не остаться только в документации стенда.
