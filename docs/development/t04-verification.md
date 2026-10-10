@@ -9,3 +9,7 @@ Raw terminal event ровно один на valid accepted/rejected job. Queue/s
 Проверены `go test ./...`, `go vet ./...`, Linux Go1.27.2 `go test -race ./...`, `go build ./...`. Linux binary проверен как отдельный процесс: POST work, PUT admin, SIGTERM/drain. Work/admin ответы и единственный replica JSONL event проходят schemas v1. Hosted CI фиксируется отдельно в Issue/PROJECT_STATUS после получения conclusion.
 
 Не выполнено в T04: контейнерный стенд, Prometheus metrics и dashboards, runner, исследовательская калибровка/pilot. Ограниченная очередь не ограничивает TCP connections; HTTP admission/connection resources будут проверяться при интеграции и нагрузке.
+
+## Follow-up: mutex contention timestamps (review 10.10.2026)
+
+Follow-up patch records FIFO admission time after acquiring the pool mutex and captures service end immediately after `Execute` returns, before waiting for the mutex again. This prevents unrelated lock contention from being counted as replica queue or service demand. Rejected requests take their admission/end timestamps inside the same decision lock; invalid/prevalidation requests remain outside that timing contract. Regression tests `TestAdmissionTimestampExcludesEntryLockContention` and `TestServiceDurationExcludesCompletionLockContention` cover the boundaries. GitHub CI results for the review branch must be checked independently; no scientific measurements are claimed.
