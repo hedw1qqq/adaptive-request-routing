@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/command"
+	"github.com/hedw1qqq/adaptive-request-routing/internal/health"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/router"
 	"github.com/hedw1qqq/adaptive-request-routing/routing"
 	"io"
@@ -50,6 +51,15 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	flags.IntVar(&c.ResponseBytes, "response-bytes", 256, "expected delay result bytes")
 	var endpoints endpointFlags
 	flags.Var(&endpoints, "replica", "repeat ID=http://host:port (default replica-1=http://127.0.0.1:8081)")
+	var admins endpointFlags
+	flags.Var(&admins, "replica-admin", "repeat ID=http://admin-host:port (required for custom targets)")
+	healthConfig := health.DefaultConfig()
+	flags.DurationVar(&healthConfig.Interval, "probe-interval", 200*time.Millisecond, "readiness probe interval")
+	flags.DurationVar(&healthConfig.Timeout, "probe-timeout", 100*time.Millisecond, "readiness probe timeout")
+	flags.DurationVar(&healthConfig.Cooldown, "health-cooldown", 2*time.Second, "minimum DOWN duration")
+	flags.IntVar(&healthConfig.Failures, "health-failures", 3, "consecutive active or passive failures")
+	flags.IntVar(&healthConfig.Successes, "health-successes", 2, "consecutive post-cooldown readiness successes")
+	flags.Uint64Var(&healthConfig.Seed, "health-seed", 1, "independent initial probe phase seed")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -64,8 +74,12 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 		return err
 	}
 	config.MaxInflight = c.MaxInflight
+	config.FeedbackPenalty = c.Deadline
 	if len(endpoints) == 0 {
 		endpoints = append(endpoints, "replica-1=http://127.0.0.1:8081")
+		if len(admins) == 0 {
+			admins = append(admins, "replica-1=http://127.0.0.1:9081")
+		}
 	}
 	replicas := make([]routing.Replica, 0, len(endpoints))
 	for _, value := range endpoints {
@@ -76,28 +90,69 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 		c.Endpoints = append(c.Endpoints, router.Endpoint{ID: routing.ReplicaID(id), URL: address})
 		replicas = append(replicas, routing.Replica{ID: routing.ReplicaID(id), InitiallyAvailable: true})
 	}
+	adminURLs := make(map[routing.ReplicaID]string, len(admins))
+	knownIDs := make(map[routing.ReplicaID]bool, len(replicas))
+	for _, replica := range replicas {
+		knownIDs[replica.ID] = true
+	}
+	for _, value := range admins {
+		id, address, ok := strings.Cut(value, "=")
+		if !ok || !knownIDs[routing.ReplicaID(id)] {
+			return errors.New("replica-admin must match a configured replica ID")
+		}
+		if _, exists := adminURLs[routing.ReplicaID(id)]; exists {
+			return errors.New("duplicate replica-admin ID")
+		}
+		adminURLs[routing.ReplicaID(id)] = address
+	}
+	if len(adminURLs) != len(replicas) {
+		return errors.New("explicit replica-admin URLs required for all custom targets")
+	}
 	b, err := routing.New(config, replicas, routing.Options{RoutingSeed: *seed})
 	if err != nil {
 		return err
 	}
+	m, err := health.New(healthConfig, b, health.Options{})
+	if err != nil {
+		_ = b.Close(context.Background())
+		return err
+	}
+	prober, err := health.NewHTTPProber(adminURLs, healthConfig.Timeout)
+	if err != nil {
+		_ = m.Close(context.Background())
+		return err
+	}
+	defer prober.Close()
 	var completionErrors atomic.Uint64
-	h, err := router.New(c, b, router.Options{OnTerminal: func(event router.Terminal) {
+	h, err := router.New(c, m, router.Options{OnTerminal: func(event router.Terminal) {
 		if event.CompleteError != nil {
 			completionErrors.Add(1)
 		}
 	}})
 	if err != nil {
-		_ = b.Close(context.Background())
+		_ = m.Close(context.Background())
 		return err
 	}
 	_, _ = fmt.Fprintf(logs, "router run=%s policy=%s variant=%s targets=%d seed=%d\n", c.RunID, config.PolicyID, config.Variant, len(c.Endpoints), *seed)
-	err = command.ServePair(ctx, *listen, *admin, h, h.AdminHandler(), logs)
+	runtimeCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	healthDone := make(chan error, 1)
+	go func() {
+		err := m.Run(runtimeCtx, prober.Probe)
+		healthDone <- err
+		if err != nil {
+			stop()
+		}
+	}()
+	err = command.ServePair(runtimeCtx, *listen, *admin, h, h.AdminHandler(), logs)
+	stop()
+	healthErr := <-healthDone
 	h.CloseIdleConnections()
 	closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	drainErr := b.Close(closeCtx)
+	drainErr := m.Close(closeCtx)
 	if completionErrors.Load() > 0 {
-		return errors.Join(err, drainErr, errors.New("router accounting completion errors"))
+		return errors.Join(err, healthErr, drainErr, errors.New("router accounting completion errors"))
 	}
-	return errors.Join(err, drainErr)
+	return errors.Join(err, healthErr, drainErr)
 }

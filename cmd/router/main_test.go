@@ -24,7 +24,7 @@ func TestRouterCanceledStartupDrains(t *testing.T) {
 	var output, logs bytes.Buffer
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := run(ctx, []string{"--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--replica", "a=http://127.0.0.1:1"}, &output, &logs); err != nil {
+	if err := run(ctx, []string{"--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--replica", "a=http://127.0.0.1:1", "--replica-admin", "a=http://127.0.0.1:2"}, &output, &logs); err != nil {
 		t.Fatal(err)
 	}
 	if output.Len() != 0 {

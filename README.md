@@ -65,10 +65,10 @@ go run ./cmd/replica --id replica-1 --run-id manual --workers 4 --queue 64
 Во втором терминале маршрутизатор (данные 8080, health 9080):
 
 ```text
-go run ./cmd/router --run-id manual --replica replica-1=http://127.0.0.1:8081
+go run ./cmd/router --run-id manual --replica replica-1=http://127.0.0.1:8081 --replica-admin replica-1=http://127.0.0.1:9081
 ```
 
-Work request: POST `http://127.0.0.1:8080/v1/work`, Content-Type application/json, body `{"schema_version":1,"run_id":"manual","request_id":"manual:0","work_index":0,"work_class":"short"}`. Другие цели задаются повторением `--replica ID=URL`; `--policy A02` выбирает Random. Остальные политики появятся в T09–T11. Active/passive health ещё не подключён (T07); readiness router отражает текущую библиотечную availability. Router JSONL и metrics добавляются в T12. Compose/runner — T14.
+Work request: POST `http://127.0.0.1:8080/v1/work`, Content-Type application/json, body `{"schema_version":1,"run_id":"manual","request_id":"manual:0","work_index":0,"work_class":"short"}`. Другие цели задаются повторением `--replica ID=URL` и `--replica-admin ID=URL`; `--policy A02` выбирает Random. Остальные политики появятся в T09–T11. Health использует readyz probes и passive failures: 3 failures→DOWN, cooldown2s, затем 2 successful probes→UP. Probe transport отдельный, без использования worker slots. Router JSONL и metrics добавляются в T12. Compose/runner — T14.
 
 ## Честность и воспроизводимость
 
