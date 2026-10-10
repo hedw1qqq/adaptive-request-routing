@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/command"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/health"
+	"github.com/hedw1qqq/adaptive-request-routing/internal/observability"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/router"
 	"github.com/hedw1qqq/adaptive-request-routing/routing"
 	"io"
+	"math"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -41,6 +44,11 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	policy := flags.String("policy", string(routing.RoundRobin), "registered policy ID (implemented policies only)")
 	variant := flags.String("variant", string(routing.Default), "registered variant")
 	seed := flags.Uint64("routing-seed", 1, "independent routing seed")
+	rawBuffer := flags.Int("raw-buffer", 65536, "bounded router/trace JSONL queues")
+	observationSeed := flags.Uint64("observation-seed", 1, "independent stateless trace sampling seed")
+	traceFilePath := flags.String("trace-file", "", "new exclusive pair-trace JSONL file; empty disables pair traces")
+	healthFilePath := flags.String("health-file", "", "new exclusive health transition JSONL file")
+	traceFraction := flags.Float64("trace-rate", .01, "pair sampling fraction when trace-file is set")
 	c := router.Config{}
 	flags.StringVar(&c.RunID, "run-id", "manual", "run ID shared with replicas")
 	flags.DurationVar(&c.Deadline, "deadline", 2*time.Second, "deadline from valid admission to terminal")
@@ -72,6 +80,9 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	config, err := routing.ConfigFor(routing.PolicyID(*policy), routing.Variant(*variant))
 	if err != nil {
 		return err
+	}
+	if math.IsNaN(*traceFraction) || math.IsInf(*traceFraction, 0) || *traceFraction < 0 || *traceFraction > 1 || *rawBuffer < 1 || *rawBuffer > 1048576 {
+		return errors.New("invalid observation flags")
 	}
 	config.MaxInflight = c.MaxInflight
 	config.FeedbackPenalty = c.Deadline
@@ -112,7 +123,12 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	if err != nil {
 		return err
 	}
-	m, err := health.New(healthConfig, b, health.Options{})
+	var recorder *observability.Recorder
+	m, err := health.New(healthConfig, b, health.Options{OnTransition: func(e health.Transition) {
+		if recorder != nil {
+			recorder.RecordHealth(e)
+		}
+	}})
 	if err != nil {
 		_ = b.Close(context.Background())
 		return err
@@ -123,15 +139,60 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 		return err
 	}
 	defer prober.Close()
+	var traceFile *os.File
+	var healthFile *os.File
+	var healthOutput io.Writer
+	var traceOutput io.Writer
+	closeTrace := func() error {
+		var result error
+		for _, file := range []*os.File{traceFile, healthFile} {
+			if file != nil {
+				result = errors.Join(result, file.Sync(), file.Close())
+			}
+		}
+		return result
+	}
+	if *traceFilePath != "" {
+		traceFile, err = os.OpenFile(*traceFilePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			_ = m.Close(context.Background()) // no reservations yet
+			return err
+		}
+		traceOutput = traceFile
+	}
+	if *healthFilePath != "" {
+		healthFile, err = os.OpenFile(*healthFilePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			_ = m.Close(context.Background()) // no reservations yet
+			return errors.Join(err, closeTrace())
+		}
+		healthOutput = healthFile
+	}
+	effectiveTraceRate := *traceFraction
+	if traceOutput == nil {
+		effectiveTraceRate = 0
+	}
+	recorder, err = observability.NewRecorder(observability.RecorderConfig{RunID: c.RunID, StartedAt: time.Now(), FeedbackPenalty: c.Deadline, BufferCapacity: *rawBuffer, ObservationSeed: *observationSeed, TraceFraction: effectiveTraceRate}, output, traceOutput, healthOutput)
+	if err != nil {
+		_ = m.Close(context.Background()) // no reservations yet
+		return errors.Join(err, closeTrace())
+	}
 	var completionErrors atomic.Uint64
+	metrics, err := observability.NewRouterMetrics(m, recorder)
+	if err != nil {
+		_ = m.Close(context.Background()) // no reservations yet
+		return errors.Join(err, recorder.Close(context.Background()), closeTrace())
+	}
 	h, err := router.New(c, m, router.Options{OnTerminal: func(event router.Terminal) {
+		recorder.Record(event)
+		metrics.RecordRouter(event)
 		if event.CompleteError != nil {
 			completionErrors.Add(1)
 		}
 	}})
 	if err != nil {
 		_ = m.Close(context.Background())
-		return err
+		return errors.Join(err, recorder.Close(context.Background()), closeTrace())
 	}
 	_, _ = fmt.Fprintf(logs, "router run=%s policy=%s variant=%s targets=%d seed=%d\n", c.RunID, config.PolicyID, config.Variant, len(c.Endpoints), *seed)
 	runtimeCtx, stop := context.WithCancel(ctx)
@@ -144,15 +205,21 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 			stop()
 		}
 	}()
-	err = command.ServePair(runtimeCtx, *listen, *admin, h, h.AdminHandler(), logs)
+	adminHandler := http.NewServeMux()
+	adminHandler.Handle("GET /metrics", metrics.Handler())
+	adminHandler.Handle("/", h.AdminHandler())
+	err = command.ServePair(runtimeCtx, *listen, *admin, h, adminHandler, logs)
 	stop()
 	healthErr := <-healthDone
 	h.CloseIdleConnections()
 	closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	drainErr := m.Close(closeCtx)
+	observationErr := recorder.Close(closeCtx)
+	traceErr := closeTrace()
+	_, _ = fmt.Fprintf(logs, "raw recorded=%d dropped=%d write_errors=%d invalid=%d age_active=%d age_changes_winner=%d\n", recorder.Recorded(), recorder.Dropped(), recorder.WriteErrors(), recorder.Invalid(), recorder.AgeActive(), recorder.AgeChangesWinner())
 	if completionErrors.Load() > 0 {
-		return errors.Join(err, healthErr, drainErr, errors.New("router accounting completion errors"))
+		return errors.Join(err, healthErr, drainErr, observationErr, traceErr, errors.New("router accounting completion errors"))
 	}
-	return errors.Join(err, healthErr, drainErr)
+	return errors.Join(err, healthErr, drainErr, observationErr, traceErr)
 }

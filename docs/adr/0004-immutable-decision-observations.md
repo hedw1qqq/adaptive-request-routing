@@ -16,6 +16,12 @@ Router terminal сохраняет receipt и local durations вне library loc
 
 Library state растёт только на фиксированный receipt на каждый живой/retained lease и monotonic sequence counter; completed lease registry отсутствует. Timing использует system monotonic clock для overhead, не меняет injected decision Clock или formulas. Observer effect стоимости receipt/logging/metrics измеряется в E10; lean baseline отдельно. Переполнение sequence прекращает выдачу вместо повторного token ID.
 
+Raw router outcome enum v1 дополняется `internal_error` для уже существующего HTTP/internal accounting error. Такой event сохраняется, но recorder invalid counter и nonzero exit запрещают считать run валидным; нельзя записать прежний success после failed Complete. Unknown/prevalidation requests остаются в client events. Terminal timestamp успешного Complete совпадает с decision.At+FeedbackDuration; decision_wait_ns измеряет только library mutex, не внешний health lock. Age counters поступают из terminal receipts; первый offset берётся по minimum decision time, а не порядку завершений.
+
+Для measured DOWN/UP offsets добавлен отдельный additive health-event v1 (event_type=health_transition, run/replica/epoch/available/offset), без смешивания с workload JSONL. Callback Manager выполняет bounded enqueue вне locks. Ручной CLI включает файл через --health-file; experimental runner обязан сохранять его. Probe attempts не маскируются под data attempts; причина transition не выдумывается, если callback её не предоставляет.
+
+Rejected Pick не выдаёт lease/receipt и не позволяет разделить wait/compute; router-event допускает null для этих двух spans при отсутствии reservation. Ноль не подставляется как вымышленная измеренная длительность. Перед freeze consumers должны учитывать nullable spans; reserved observations сохраняют integer ns. Это исправление незавершённого schema1 до первого dataset, без изменения алгоритма или primary endpoints.
+
 ## Validation и checklist
 
 1. Failing receipt tests; immutable owned copies/after Complete/concurrent reads.

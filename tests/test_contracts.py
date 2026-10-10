@@ -18,7 +18,7 @@ class ContractTests(unittest.TestCase):
 
     def test_schema_inventory(self):
         for name in ('config', 'work-request', 'work-response', 'admin-state', 'client-event',
-                     'router-event', 'replica-event', 'policy-trace', 'timeline', 'manifest',
+                     'router-event', 'replica-event', 'health-event', 'policy-trace', 'timeline', 'manifest',
                      'generator-summary', 'resource-sample', 'routing-config', 'routing-outcome',
                      'routing-completion', 'routing-error', 'error-response', 'admin-response'):
             with self.subTest(name=name):

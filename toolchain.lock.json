@@ -12,12 +12,15 @@
   "docker_client_observed": "28.3.2",
   "compose_observed": "2.38.2-desktop.1",
   "go_yaml": "gopkg.in/yaml.v3@v3.0.1",
+  "prometheus_client_golang": "v1.25.0",
+  "prometheus_client_verified_at": "2026-10-10",
   "image_digest_status": "pending_image_pull_before_runtime_acceptance",
   "sources": {
     "go": "https://go.dev/dl/?mode=json",
     "k6": "https://api.github.com/repos/grafana/k6/releases/tags/v2.3.0",
     "prometheus": "https://api.github.com/repos/prometheus/prometheus/releases/tags/v3.15.0",
     "grafana": "https://api.github.com/repos/grafana/grafana/releases/tags/v13.2.3",
-    "yaml": "https://proxy.golang.org/gopkg.in/yaml.v3/@v/v3.0.1.info"
+    "yaml": "https://proxy.golang.org/gopkg.in/yaml.v3/@v/v3.0.1.info",
+    "prometheus_client_golang": "https://github.com/prometheus/client_golang/releases/tag/v1.25.0"
   }
 }

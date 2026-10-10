@@ -1,0 +1,13 @@
+# Наблюдаемость
+
+Admin `/metrics` router/replica использует process-local registry prometheus/client_golang v1.25.0. Snapshot collector не читает score и не обновляет Peak. Labels: bounded component/outcome/replica; request ID/URL/error text не labels. Request duration — local component span, не k6 full-call/native interval. CPU/process metrics используются в Linux target; доступность host metrics проверяется калибровкой. Container CPU quotas/throttling собирает runner в T14/T16.
+
+Router JSONL пишется в stdout; replica JSONL уже использует отдельный stdout своего процесса. Pair traces включаются `--trace-file <new-path> --trace-rate .01 --observation-seed <seed>`. Файл создаётся эксклюзивно, старые данные не перезаписываются. При пустом trace-file ручной CLI не пишет pair traces; experimental runner обязан разрешить configured sampling и output path. Recorded/dropped/write_errors/invalid и age counters выводятся в stderr после drain. Любые потери/ошибки делают exit ненулевым. Raw без Prometheus summaries остаётся источником final quantiles.
+
+`--health-file <new-path>` сохраняет отдельный bounded JSONL availability transitions (health-event v1). DOWN/UP offsets и epochs исходные, probes не входят в data counters. В ручном CLI файл опционален; runner обязан создать его для experiment artifacts. Aggregate log losses включают raw, traces и health. Payloads/log IDs не содержат secrets.
+
+`decision_wait_ns` — только lock routing; `decision_compute_ns` — library selection/accounting, включая receipt. Внешний health lock сюда не входит. First age offset берётся по исходному decision time, counters доставляются с terminal receipt и окончательны после drain. В no_age activation/disagreement — hypothetical beta=.5. A05/A06 trace hypothetical равен actual; causal age contrast определён для DAE/no_age. Sampling — stateless SplitMix64(seed xor sequence), верхние53 bits / 2^53 < fraction, независимо от policy RNG.
+
+Dashboard `grafana/dashboards/arr.json` — Classic JSON model; p95/p99 только approximated diagnostic histogram quantiles. Provisioning предполагает service `prometheus:9090`, `/etc/grafana/provisioning` и mount `/var/lib/grafana/dashboards`. JSON/YAML проверяются локально; импорт и rendering в закреплённой Grafana проверяются вместе с Compose T14, пока не заявлены. Документация: [Prometheus Go guide](https://prometheus.io/docs/guides/go-application/), [Grafana JSON models](https://grafana.com/docs/grafana/latest/dashboards/build-dashboards/view-dashboard-json-model/); прочитаны10.10.2026.
+
+Loss/age/counter correctness и observer equivalence — internal/observability tests. Вычисленные/functional fixtures находятся в ignored tmp; scientific latency/overhead conclusions пока отсутствуют.

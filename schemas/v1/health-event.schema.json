@@ -1,0 +1,18 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "$id":"urn:adaptive-request-routing:schema:1:health-event",
+  "title":"health-event",
+  "type":"object",
+  "additionalProperties":false,
+  "properties":{
+    "schema_version":{"const":1},
+    "protocol_version":{"const":2},
+    "event_type":{"const":"health_transition"},
+    "run_id":{"type":"string","minLength":1,"maxLength":64},
+    "replica_id":{"type":"string","minLength":1,"maxLength":64},
+    "epoch":{"type":"integer","minimum":0,"maximum":18446744073709551615},
+    "available":{"type":"boolean"},
+    "offset_ns":{"type":"integer","minimum":0}
+  },
+  "required":["schema_version","protocol_version","event_type","run_id","replica_id","epoch","available","offset_ns"]
+}

@@ -40,13 +40,16 @@ type Config struct {
 	ResponseBytes             int
 }
 type Terminal struct {
-	RunID, RequestID string
-	ReplicaID        routing.ReplicaID
-	Outcome          routing.Outcome
-	Completion       routing.Completion
-	CompleteError    error
-	Status           int
-	UpstreamDuration time.Duration
+	RunID, RequestID      string
+	ReplicaID             routing.ReplicaID
+	Outcome               routing.Outcome
+	Completion            routing.Completion
+	CompleteError         error
+	Status                int
+	UpstreamDuration      time.Duration
+	Reserved              bool
+	Decision              routing.Decision
+	StartedAt, TerminalAt time.Time
 }
 type Options struct {
 	// Transport is an internal test seam. Production uses the shared transport.
@@ -170,9 +173,12 @@ func (r *Router) work(w http.ResponseWriter, request *http.Request) {
 	jsonResponse(w, status, value)
 }
 func (r *Router) execute(ctx context.Context, work contracts.WorkRequest, body []byte) (status int, value any) {
-	event := Terminal{RunID: work.RunID, RequestID: work.RequestID, Outcome: routing.Outcome{Kind: routing.NotSent}}
+	event := Terminal{RunID: work.RunID, RequestID: work.RequestID, Outcome: routing.Outcome{Kind: routing.NotSent}, StartedAt: time.Now()}
 	// Completed before client writes, even when that write blocks or fails.
 	defer func() {
+		if event.TerminalAt.IsZero() {
+			event.TerminalAt = time.Now()
+		}
 		event.Status = status
 		if r.terminal != nil {
 			r.terminal(event)
@@ -200,8 +206,12 @@ func (r *Router) execute(ctx context.Context, work contracts.WorkRequest, body [
 		return status, failure(code, work.RequestID, "")
 	}
 	event.ReplicaID = lease.ReplicaID()
+	event.Reserved, event.Decision = true, lease.Decision()
 	defer func() {
 		event.Completion, event.CompleteError = r.accounting.Complete(lease, event.Outcome)
+		if event.CompleteError == nil {
+			event.TerminalAt = event.Decision.At.Add(event.Completion.FeedbackDuration)
+		}
 		if event.CompleteError != nil {
 			status = 502
 			value = failure("internal_error", work.RequestID, event.ReplicaID)

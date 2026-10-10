@@ -102,12 +102,10 @@
       ]
     },
     "decision_wait_ns": {
-      "type": "integer",
-      "minimum": 0
+      "anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]
     },
     "decision_compute_ns": {
-      "type": "integer",
-      "minimum": 0
+      "anyOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]
     },
     "feedback_duration_ns": {
       "anyOf": [
@@ -147,7 +145,8 @@
         "router_overload",
         "no_healthy",
         "invalid_request",
-        "request_too_large"
+        "request_too_large",
+        "internal_error"
       ]
     },
     "penalty_sample_ns": {

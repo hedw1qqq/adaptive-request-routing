@@ -1,0 +1,304 @@
+{
+  "id": null,
+  "uid": "arr-diagnostics",
+  "title": "Adaptive Request Routing — diagnostic spans",
+  "schemaVersion": 42,
+  "version": 1,
+  "editable": false,
+  "timezone": "utc",
+  "refresh": "5s",
+  "tags": [
+    "arr",
+    "diagnostic"
+  ],
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Terminal outcome rate",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "arr_prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (component, outcome) (rate(arr_requests_total[30s]))",
+          "legendFormat": "{{component}} {{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Router local span p95 / p99 (histogram estimate)",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "arr_prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(arr_request_duration_seconds_bucket{component=\"router\"}[30s])))",
+          "legendFormat": "p95"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(arr_request_duration_seconds_bucket{component=\"router\"}[30s])))",
+          "legendFormat": "p99"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Inflight / worker execution / queue",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "arr_prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "arr_replica_inflight",
+          "legendFormat": "{{component}} {{replica}} inflight"
+        },
+        {
+          "refId": "B",
+          "expr": "arr_replica_executing",
+          "legendFormat": "{{replica}} executing"
+        },
+        {
+          "refId": "C",
+          "expr": "arr_replica_queue_depth",
+          "legendFormat": "{{replica}} queue"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Oldest pending age (seconds)",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "arr_prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "arr_replica_oldest_pending_seconds",
+          "legendFormat": "{{replica}} age seconds"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Age activation / changed winner",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "arr_prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(arr_age_active_decisions_total[30s])",
+          "legendFormat": "age active"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(arr_age_changes_winner_total[30s])",
+          "legendFormat": "same-pair disagreement"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Lost / failed JSONL writes (must be zero)",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "arr_prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "arr_log_dropped_events_total",
+          "legendFormat": "{{component}} dropped"
+        },
+        {
+          "refId": "B",
+          "expr": "arr_log_write_errors_total",
+          "legendFormat": "{{component}} write errors"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Routing compute p99 (library span)",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "arr_prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(arr_policy_decision_seconds_bucket[30s])))"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Process CPU seconds/s",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "arr_prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(process_cpu_seconds_total[30s])",
+          "legendFormat": "{{job}} CPU seconds/s"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "datasource": {
+        "uid": "arr_prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "y": 32,
+        "x": 0,
+        "h": 8
+      },
+      "id": 9,
+      "title": "Process RSS (bytes)",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "process_resident_memory_bytes",
+          "legendFormat": "{{job}} RSS bytes"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "datasource": {
+        "uid": "arr_prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "y": 32,
+        "x": 12,
+        "h": 8
+      },
+      "id": 10,
+      "title": "Go goroutines",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "go_goroutines",
+          "legendFormat": "{{job}} goroutines"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "datasource": {
+        "uid": "arr_prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "w": 12,
+        "y": 40,
+        "x": 0,
+        "h": 8
+      },
+      "id": 11,
+      "title": "Availability (0 or 1)",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "arr_replica_available",
+          "legendFormat": "{{component}} {{replica}}"
+        }
+      ]
+    }
+  ]
+}

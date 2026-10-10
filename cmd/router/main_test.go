@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -70,5 +72,27 @@ func TestRegisteredVariantsCLI(t *testing.T) {
 		if err := run(ctx, []string{"--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--policy", test.policy, "--variant", test.variant}, &output, &logs); err != nil {
 			t.Fatal(test, err)
 		}
+	}
+}
+
+func TestTraceFileIsExclusiveAndObservationFlagsAreValidated(t *testing.T) {
+	var output, logs bytes.Buffer
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, args := range [][]string{{"--trace-rate", "NaN"}, {"--trace-rate", "2"}, {"--raw-buffer", "0"}, {"--raw-buffer", "1048577"}} {
+		if err := run(ctx, args, &output, &logs); err == nil {
+			t.Fatal("invalid observation flags accepted", args)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "protected.jsonl")
+	if err := os.WriteFile(path, []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(ctx, []string{"--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--trace-file", path}, &output, &logs); err == nil {
+		t.Fatal("trace file overwritten")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != "existing" {
+		t.Fatal(string(data), err)
 	}
 }

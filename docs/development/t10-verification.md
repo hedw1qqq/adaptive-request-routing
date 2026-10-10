@@ -1,6 +1,6 @@
 # T10 — EWMA / Peak EWMA
 
-10.10.2026: реализованы A05/A06, включая Peak/no_explore; APIv1 сохранён. DAE и Peak/with_age относятся к T11. Baseline core принят для начала T11; интеграционная проверка policy trace будет выполнена в T12, поэтому Issue T10 пока открыт.
+10.10.2026: реализованы A05/A06, включая Peak/no_explore; APIv1 сохранён. DAE и Peak/with_age относятся к T11. Baseline core прошёл CI 38049061396; actual HTTP trace observer equivalence выполнена в [T12](t12-verification.md). Issue закрывается после hosted CI этой интеграции.
 
 ## Источник и семантика
 
@@ -19,4 +19,4 @@ Finagle service acquisition/close lifecycle не воспроизводится:
 
 Первоначальные public tests FAIL на New с неинтегрированной policy; после реализации проходят. Source scalar fixtures: cold, 10 ms→3.6787944117144233 ms→2.6175939500232425 ms, same-time immediate 20 ms, zero sample, underflow; это вычисленные тестовые значения. Проверены m0/m1/pair, единый clock capture, uniform no-read, Snapshot state/RNG invariance, все terminal kinds, zero-duration floor distinction, epoch reset с live token, late feedback, clock failure cleanup и concurrent lifecycle.
 
-Windows: `go test ./...`, `go vet ./...`, `go build ./...`. Linux: полный `go test -race ./...` и отдельный consumer race suite. CLI принимает публичные `p2c_ewma`/`p2c_peak_ewma`; canceled-startup tests проходят. Hosted CI фиксируется в PROJECT_STATUS/Issue после получения conclusion. Raw decision traces, observation overhead, Compose/runner, calibration и научные результаты ещё не готовы.
+Windows: `go test ./...`, `go vet ./...`, `go build ./...`. Linux: полный `go test -race ./...` и отдельный consumer race suite. CLI принимает публичные `p2c_ewma`/`p2c_peak_ewma`; canceled-startup tests проходят. Raw decision traces и observer invariance проверены в T12. Observation overhead, Compose/runner, calibration и научные результаты ещё не готовы.

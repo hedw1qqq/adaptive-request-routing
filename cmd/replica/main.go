@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/command"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/eventlog"
+	"github.com/hedw1qqq/adaptive-request-routing/internal/observability"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/replica"
+	"github.com/hedw1qqq/adaptive-request-routing/routing"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -60,13 +63,27 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	if err != nil {
 		return err
 	}
-	p, err := replica.New(c, replica.Options{OnTerminal: func(event replica.Event) { writer.Submit(event) }})
+	var metrics *observability.Metrics
+	p, err := replica.New(c, replica.Options{OnTerminal: func(event replica.Event) {
+		writer.Submit(event)
+		if metrics != nil {
+			metrics.RecordReplica(event)
+		}
+	}})
 	if err != nil {
 		_ = writer.Close(context.Background())
 		return err
 	}
+	metrics, err = observability.NewReplicaMetrics(p, routing.ReplicaID(c.ID), writer)
+	if err != nil {
+		_ = p.Close(context.Background()) // no requests served yet
+		return errors.Join(err, writer.Close(context.Background()))
+	}
 	_, _ = fmt.Fprintf(logs, "replica id=%s run=%s workers=%d queue=%d profile=%s seed=%d\n", c.ID, c.RunID, c.Workers, c.QueueCapacity, w.Profile, w.Seed)
-	err = command.ServePair(ctx, *data, *admin, replica.DataHandler(p), replica.AdminHandler(p), logs)
+	adminHandler := http.NewServeMux()
+	adminHandler.Handle("GET /metrics", metrics.Handler())
+	adminHandler.Handle("/", replica.AdminHandler(p))
+	err = command.ServePair(ctx, *data, *admin, replica.DataHandler(p), adminHandler, logs)
 	closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	poolErr := p.Close(closeCtx)

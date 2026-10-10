@@ -37,8 +37,8 @@ flowchart LR
 ## Как продолжить
 
 1. Прочитать handoff, AGENTS и канонические контракты.
-2. Выполнить T01: подтвердить оборудование, scope и требования университета.
-3. Перейти к schemas/version lock, затем корректному MVP и baselines.
+2. Проверить фактический прогресс T01–T12 и открытые вопросы оборудования/кафедры в PROJECT_STATUS.
+3. Продолжить T13: генератор и два клиентских измерителя, затем T14 runner/Compose.
 4. До main runs завершить calibration, pilot и preregistration.
 
 Проверенные команды (Go1.27.2, Python≥3.10):
@@ -68,7 +68,7 @@ go run ./cmd/replica --id replica-1 --run-id manual --workers 4 --queue 64
 go run ./cmd/router --run-id manual --replica replica-1=http://127.0.0.1:8081 --replica-admin replica-1=http://127.0.0.1:9081
 ```
 
-Work request: POST `http://127.0.0.1:8080/v1/work`, Content-Type application/json, body `{"schema_version":1,"run_id":"manual","request_id":"manual:0","work_index":0,"work_class":"short"}`. Другие цели задаются повторением `--replica ID=URL` и `--replica-admin ID=URL`; `--policy random` выбирает Random (исследовательский ID A02). CLI использует публичные PolicyID, YAML research ID будет разрешать runner. Также реализованы `p2c_ewma`, `p2c_peak_ewma`, `p2c_dae`; DAE допускает `--variant no_age`, `single`, `no_explore`, Peak — `with_age` и `no_explore`. Health использует readyz probes и passive failures: 3 failures→DOWN, cooldown2s, затем 2 successful probes→UP. Probe transport отдельный, без использования worker slots. Router JSONL и metrics добавляются в T12. Compose/runner — T14.
+Work request: POST `http://127.0.0.1:8080/v1/work`, Content-Type application/json, body `{"schema_version":1,"run_id":"manual","request_id":"manual:0","work_index":0,"work_class":"short"}`. Другие цели задаются повторением `--replica ID=URL` и `--replica-admin ID=URL`; `--policy random` выбирает Random (исследовательский ID A02). CLI использует публичные PolicyID, YAML research ID будет разрешать runner. Также реализованы `p2c_ewma`, `p2c_peak_ewma`, `p2c_dae`; DAE допускает `--variant no_age`, `single`, `no_explore`, Peak — `with_age` и `no_explore`. Health использует readyz probes и passive failures: 3 failures→DOWN, cooldown2s, затем 2 successful probes→UP. Probe transport отдельный, без использования worker slots. Router JSONL пишется в stdout; `/metrics` доступен на admin порту router/replica. Pair traces и health events включаются `--trace-file <new-path> --trace-rate .01 --observation-seed 1 --health-file <new-path>`. Эти файлы создаются эксклюзивно; используйте разные новые пути. Compose/runner и Grafana runtime — T14; [подробности наблюдаемости](observability/README.md).
 
 ## Честность и воспроизводимость
 

@@ -39,7 +39,7 @@ DAE — экспериментальная комбинация известны
 
 MVP — правильный public lifecycle и RR/Random HTTP path. Не начинать с DAE, оставляя reserve/cancel/complete непроверенными.
 
-Точка продолжения 10.10.2026: T01–T09 core приняты; estimator gate T07 проверен на всех latency variants в T11. A05/A06 core прошёл CI 38049061396; T10 Issue открыт до actual trace observer gate T12. T11 локально прошёл formula/negative/config/race/consumer gates; hosted CI — PROJECT_STATUS. Все семь policies/variants доступны в routing/CLI. PR29 слит после исправления недетерминированных timing tests. Далее T12: bounded raw/metrics/decision diagnostics, затем runner/config/analysis. Не повторять выполненную реализацию. Для custom targets обязательны отдельные `--replica-admin ID=URL`; CPU checksum offline остаётся T15. [T10 evidence](docs/development/t10-verification.md), [T11 evidence](docs/development/t11-verification.md), [ADR0003](docs/adr/0003-estimator-integration.md).
+Точка продолжения 10.10.2026: T01–T11 реализованы; estimator gate T07 проверен на всех latency variants в T11. T12 реализует bounded raw/metrics/immutable decision diagnostics; actual HTTP logging equivalence EWMA/Peak/DAE закрывает локальный trace gate T10. Hosted CI/Issue status — PROJECT_STATUS. Все семь policies/variants доступны в routing/CLI. PR29 слит после исправления недетерминированных timing tests. Следующий этап T13, затем T14 runner/Compose, включая реальный Grafana import/rendering. Не повторять выполненную реализацию. Для custom targets обязательны отдельные `--replica-admin ID=URL`; CPU checksum offline остаётся T15. [T10 evidence](docs/development/t10-verification.md), [T11 evidence](docs/development/t11-verification.md), [T12 evidence](docs/development/t12-verification.md), [ADR0004](docs/adr/0004-immutable-decision-observations.md).
 
 ## 5. Обязательства по algorithms и причинности
 
@@ -71,7 +71,7 @@ Fixtures маркируются synthetic_test_fixture и не использу�
 
 ## 8. Приёмка задач и документация
 
-Для каждого T-ID выполнить все поля «Приёмка» и «Проверка», приложить evidence, затем закрывать Issue. В этой документационной ревизии ни один T-ID не закрывается. Общие gates — AC01–AC15, включая public API и measurement precision. Tests/run нельзя объявлять успешными по одному start/toast.
+Для каждого T-ID выполнить все поля «Приёмка» и «Проверка», приложить evidence, затем закрывать Issue. Текущее фактическое выполнение отражено PROJECT_STATUS и Issues. Общие gates — AC01–AC15, включая public API и measurement precision. Tests/run нельзя объявлять успешными по одному start/toast.
 
 Commit содержит T-ID; docs/config/schema/implementation меняются согласованно. PROJECT_STATUS отражает completed/pending/checked/limits; README содержит runnable команды только после фактической проверки. GitHub Issues зеркалируют tasks.md, без устаревшего бюджетного или baseline текста.
 
@@ -85,9 +85,7 @@ O01 host/resources; O02 вузовские нормы/календарь; O03 pi
 
 ## 11. Первая конкретная задача
 
-После поручения на программную разработку начать **T01**: прочитать ADR/API/гипотезы, проверить workspace и remote, собрать host inventory, записать подтверждённые ресурсы и неизвестные требования кафедры. Никаких benchmark claims и автоматического согласования руководителем. При неизвестных вузовских нормах оставить их предварительными, технически независимую часть T02 готовить после фиксации host.
-
-Первый программный этап T02/T03 — machine-readable contracts, module и public API surface; затем T06 проверяет lifecycle до HTTP integration. До этого документационная база уже исправлена, повторный бесконечный аудит вместо T01 не требуется.
+Продолжить **T13**: прочитать client-event schema, interfaces/configurations/metrics и закреплённый k6 source; спроектировать arrivals/work_index, оба client timings и raw output. Сначала failing conversion/identity fixtures, затем минимальная functional проверка fast endpoint. Не заявлять δ_native по числу знаков после запятой; сохранить source evidence и precision report для T16. Техническое продолжение не требует повторного согласования T01–T12 или многосуточного main budget.
 
 ## 12. Завершение ВКР
 

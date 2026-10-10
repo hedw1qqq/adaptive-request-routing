@@ -25,8 +25,8 @@ Deadlock/утечки → contract/race/stress tests, no network under lock. Hid
 - [x] T02 schemas и invalid fixtures покрывают keys/ranges/variants/intervals.
 - [x] T03 сборка, CI, внешний consumer проверены.
 - [x] T06 lifecycle/epochs/clock/Close/race приняты до HTTP.
-- [ ] T04/T05/T07/T08 functional MVP принят.
-- [ ] T09–T11 все policies/variants и математические traces приняты.
+- [x] T04/T05/T07/T08 functional MVP принят.
+- [x] T09–T11 все policies/variants и математические traces проверены; T10 trace integration evidence — T12.
 - [ ] T12–T18 raw/runner/analysis correctness и limited pilot приняты.
 - [ ] T19 prerequisites, hardware/time/storage budget подготовлены; main отдельно разрешён автором.
 
