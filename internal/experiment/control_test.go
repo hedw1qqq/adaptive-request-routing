@@ -1,6 +1,7 @@
 package experiment
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -555,5 +556,33 @@ func TestTimelineTimestampContractMatchesPython(t *testing.T) {
 	}
 	if !validUTC("2026-10-10T12:00:00.123456789Z") || !validUTC("2026-10-10T12:00:00+00:00") {
 		t.Fatal("valid UTC rejected")
+	}
+}
+
+func TestControllerRejectsInvalidUTF8Ack(t *testing.T) {
+	targets := controlTargets(t, func(w http.ResponseWriter, r *http.Request) {
+		var s contracts.AdminState
+		_ = json.NewDecoder(r.Body).Decode(&s)
+		body, _ := json.Marshal(contracts.AdminResponse{EventID: s.EventID, State: s, AppliedAtUTC: time.Now().UTC().Format(time.RFC3339Nano), ReplicaOffsetNS: 0})
+		// encoding/json would silently replace this invalid byte with U+FFFD,
+		// making the foreign wire value appear to match the legitimate run ID.
+		body = bytes.ReplaceAll(body, []byte("\uFFFD"), []byte{0xff})
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	})
+	c, err := NewController("test-\uFFFD", targets, ControlOptions{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	rows, err := c.Initialize(context.Background(), controlConfig(t))
+	if err == nil || len(rows) != 4 {
+		t.Fatal("malformed UTF8 matched after silent replacement", err, rows)
+	}
+	for _, e := range rows {
+		assertTimeline(t, e)
+		if e.Outcome != "failed" || e.ActualLowerOffsetNS != nil {
+			t.Fatal(e)
+		}
 	}
 }

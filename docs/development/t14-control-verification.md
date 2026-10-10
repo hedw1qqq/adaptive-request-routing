@@ -21,7 +21,7 @@ ProcessControl — проверяемый адаптер stop/start, реали�
 - Windows `go test ./...`, `go vet ./...`, `go build ./...` и внешний consumer; Linux WSL `go test -race ./...`; Python18unittest. После корректировок ревью проверки повторены успешно; focused Controller/timestamp suite дополнительно прошёл5повторов.
 - Go exports **19 synthetic JSONL fixtures /76rows**, Python strict timeline schema и relational validator принимают их. CI повторяет эту связку из checkout. В fixtures нет исследовательских latency estimates или pilot precision evidence.
 
-Ревью по pr-review-expert: область влияния — новый internal executor и ещё не использовавшаяся writer схема timeline1. Public routing/HTTP/admin v1, policy formulas, jobs/order и workload не изменены; новые зависимости не добавлены. Исправлены late process ACK и несовпадение Go/Python UTC parsing. Открытых блокирующих замечаний к этому milestone не обнаружено; это локальное ревью, не независимое внешнее заключение.
+Ревью по pr-review-expert: область влияния — новый internal executor и ещё не использовавшаяся writer схема timeline1. Public routing/HTTP/admin v1, policy formulas, jobs/order и workload не изменены; новые зависимости не добавлены. Исправлены late process ACK, несовпадение Go/Python UTC parsing и silent replacement invalid UTF8 в ACK (негативный тест с legitimate U+FFFD run ID). Открытых блокирующих замечаний к этому milestone не обнаружено; это локальное ревью, не независимое внешнее заключение.
 
 ## Что остаётся
 

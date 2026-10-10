@@ -325,7 +325,7 @@ func (c *Controller) execute(ctx context.Context, cmd controlCommand, phase stri
 		media, _, mimeErr := mime.ParseMediaType(response.Header.Get("Content-Type"))
 		value, parseErr := strictJSON(body)
 		var reply contracts.AdminResponse
-		if mimeErr != nil || media != "application/json" || parseErr != nil || schemas.Validate("admin-response", value) != nil || contracts.DecodeStrict(body, &reply) != nil || reply.EventID != cmd.eventID || reply.State != adminState(c.runID, cmd.eventID, *cmd.state) || !validUTC(reply.AppliedAtUTC) {
+		if mimeErr != nil || media != "application/json" || !utf8.Valid(body) || parseErr != nil || schemas.Validate("admin-response", value) != nil || contracts.DecodeStrict(body, &reply) != nil || reply.EventID != cmd.eventID || reply.State != adminState(c.runID, cmd.eventID, *cmd.state) || !validUTC(reply.AppliedAtUTC) {
 			setFailure(&e, "invalid_ack")
 			return e
 		}
