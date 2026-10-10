@@ -39,7 +39,7 @@ DAE — экспериментальная комбинация известны
 
 MVP — правильный public lifecycle и RR/Random HTTP path. Не начинать с DAE, оставляя reserve/cancel/complete непроверенными.
 
-Точка продолжения 10.10.2026: T01–T11 реализованы; estimator gate T07 проверен на всех latency variants в T11. T12 реализует bounded raw/metrics/immutable decision diagnostics; actual HTTP logging equivalence EWMA/Peak/DAE закрывает локальный trace gate T10. Hosted CI/Issue status — PROJECT_STATUS. Все семь policies/variants доступны в routing/CLI. PR29 слит после исправления недетерминированных timing tests. Следующий этап T13, затем T14 runner/Compose, включая реальный Grafana import/rendering. Не повторять выполненную реализацию. Для custom targets обязательны отдельные `--replica-admin ID=URL`; CPU checksum offline остаётся T15. [T10 evidence](docs/development/t10-verification.md), [T11 evidence](docs/development/t11-verification.md), [T12 evidence](docs/development/t12-verification.md), [ADR0004](docs/adr/0004-immutable-decision-observations.md).
+Точка продолжения 10.10.2026: T01–T13 реализованы и имеют hosted CI evidence; estimator gate T07 проверен на всех latency variants в T11. T12 сохраняет bounded raw/metrics/immutable decision diagnostics; actual HTTP logging equivalence EWMA/Peak/DAE закрывает trace gate T10. T13 реализует k6 arrivals и оба client timings; precision bound ещё не установлен. T14 pure planner проверяет468/738jobs и общий paired order; следующий этап — strict config resolution и runtime runner/Compose, включая реальный Grafana import/rendering. CI/Issue status — PROJECT_STATUS. PR29 слит после исправления недетерминированных timing tests. Не повторять выполненную реализацию. Для custom targets обязательны отдельные `--replica-admin ID=URL`; CPU checksum offline остаётся T15. Evidence — docs/development/t10–t14 verification; ADR0004–0006 сохраняют принятые границы.
 
 ## 5. Обязательства по algorithms и причинности
 
@@ -85,7 +85,7 @@ O01 host/resources; O02 вузовские нормы/календарь; O03 pi
 
 ## 11. Первая конкретная задача
 
-Продолжить **T14**: strict config resolution, validate/plan/run/collect, Compose isolation и общий warmup/measurement timeline. Сначала проверить plan counts/budget и resolved generator stages (ramp против zero-stage jumps), затем minimal stack functional run с raw reconciliation и Grafana import. T13 уже реализован: [evidence](docs/development/t13-verification.md), [source/precision](load/precision-report.md); native bound не установлен. Техническое продолжение не требует повторного согласования T01–T13 или многосуточного main budget.
+Продолжить **runtime T14**: strict config resolution, validate/run/collect, Compose isolation и общий warmup/measurement timeline. Pure plan counts/budget/order уже проверены; теперь нужны resolved generator stages (ramp против zero-stage jumps), minimal stack functional run с raw reconciliation и Grafana import. T13 уже реализован: [evidence](docs/development/t13-verification.md), [source/precision](load/precision-report.md); native bound не установлен. Техническое продолжение не требует повторного согласования T01–T13 или многосуточного main budget.
 
 ## 12. Завершение ВКР
 

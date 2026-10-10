@@ -52,7 +52,9 @@ python -m pip install -r requirements/schema.lock
 python -m unittest discover -s tests -p test_contracts.py
 ```
 
-Отдельный consumer: из `tests/consumer` выполнить `go test ./...`. Linux correctness gate дополнительно выполняет `go test -race ./...`; shared CI не измеряет научную эффективность. Experiment пока предоставляет только `--version`.
+Отдельный consumer: из `tests/consumer` выполнить `go test ./...`. Linux correctness gate дополнительно выполняет `go test -race ./...`; shared CI не измеряет научную эффективность.
+
+Проверенный расчёт protocol2: `go run ./cmd/experiment plan --primary-blocks 10` (468 unique jobs) или `--primary-blocks 20` (738). JSON содержит paired order, budgets и неизвестные costs/prerequisites. Это план, не запуск серии; execution/Compose остаётся T14. [Planner evidence](docs/development/t14-planner-verification.md).
 
 Самостоятельная реплика (данные 8081, admin/readiness 9081, JSONL в stdout):
 

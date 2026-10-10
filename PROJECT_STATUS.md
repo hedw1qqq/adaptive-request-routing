@@ -18,8 +18,9 @@
 | T10 | Выполнено | 7114223 core, 7cc1a51 trace integration; [проверка](docs/development/t10-verification.md); hosted CI 38051882456 success |
 | T11 | Выполнено | aab99f1 DAE/all variants; hosted CI 38049440038 success; [проверка](docs/development/t11-verification.md) |
 | T12 | Выполнено | e21b4c0 receipt, 7cc1a51 raw/trace/health/metrics/dashboard artifacts; hosted CI 38051882456 success; [проверка](docs/development/t12-verification.md); Grafana runtime gate — T14 |
-| T13 | Реализовано; hosted CI ожидается | load generator, 47 k6 assertions, functional HTTP/drop/backpressure, 201 client events strict schema validation; [проверка](docs/development/t13-verification.md); precision bound не установлен |
-| T14–T28 | Не выполнено | Runner, analysis, calibration/pilot и научная часть |
+| T13 | Выполнено | 559138b; hosted CI 38052664739 success, включая k6 functional/schema checks; [проверка](docs/development/t13-verification.md); precision bound не установлен |
+| T14 | В работе: planner локально проверен | 468/738 unique jobs и бюджеты, balanced paired order; [проверка](docs/development/t14-planner-verification.md); runtime ещё не реализован |
+| T15–T28 | Не выполнено | Artifacts, analysis, calibration/pilot и научная часть |
 
 [ADR0002](docs/adr/0002-clock-and-epoch-implementation.md) уточняет H2 precision reference по matched DAE/no_age и подтверждает all-live pending в старых epochs. Формула/primary contrasts не изменены. Схемные fixtures — synthetic_test_fixture, не calibration/results.
 
@@ -33,4 +34,4 @@ Private [repository](https://github.com/hedw1qqq/adaptive-request-routing), main
 
 Router и replica проверены как отдельные Linux-процессы с HTTP success/failure и SIGTERM drain. Compose стенд и исследовательские результаты ещё не готовы. Native precision gate, H1 sample/timeline gate, C_ref/VU/n/warmup, resource isolation и storage не подтверждены. Нормы кафедры/календарь/основной экспериментальный бюджет требует автора; независимый технический путь продолжается.
 
-Следующий критический шаг — T14. T07/T10/T11/T12 Issues закрыты с hosted CI evidence; T13 ожидает hosted runtime checks. T14 запускает Compose и проверяет Grafana rendering; T15 добавляет artifact completeness/hashes. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.
+Следующий критический шаг — runtime T14; pure plan уже локально проверен. T07/T10/T11/T12/T13 Issues закрыты с hosted CI evidence. T14 должен запустить Compose и проверить Grafana rendering; T15 добавляет artifact completeness/hashes. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.
