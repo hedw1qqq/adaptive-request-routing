@@ -2,6 +2,8 @@
 
 10.10.2026. Второй pure Go этап научного runner после planner/registration и functional Compose. [ADR0009](../adr/0009-config-load-resolution.md). T14 остаётся в работе.
 
+Реализация4c5c58e, коррекция прогрева ecc7eb7; [CI38079651528 success](https://github.com/hedw1qqq/adaptive-request-routing/actions/runs/38079651528): Go/vet/build/race/consumer, schemas/k6 и container-functional из clean Linux checkout.
+
 ## Реализовано
 
 `experiment validate --config path.json|yaml` и `resolve --config … --run-id … --endpoint …` работают без Docker, сети и изменения входов. Loader ограничен1MiB/depth64, сохраняет uint64 seeds, отклоняет duplicate/escaped-duplicate/case/unknown/missing/null keys, YAML anchors/aliases/merges/nonstring keys/multiple documents и nonfinite values. JSON Schema встроена в binary; загрузка внешних schemas запрещена. Policy/workload проверяются существующими routing/replica contracts. Нельзя передать настройки чужого алгоритма через typed Config.
