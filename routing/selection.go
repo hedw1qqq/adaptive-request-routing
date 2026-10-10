@@ -41,7 +41,7 @@ func (b *Balancer) selectLocked(now time.Time) *replicaState {
 		index := b.cursor % len(b.healthy)
 		b.cursor = (index + 1) % len(b.healthy)
 		return b.healthy[index]
-	case P2CEWMA, P2CPeakEWMA:
+	case P2CEWMA, P2CPeakEWMA, P2CDAE:
 		return b.selectLatencyLocked(now)
 	default:
 		return nil

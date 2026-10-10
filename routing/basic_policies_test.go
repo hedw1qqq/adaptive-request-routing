@@ -71,7 +71,7 @@ func TestRandomSeedReplayAndFixedDistribution(t *testing.T) {
 	}
 }
 func TestBasicPoliciesEmptySingletonAndMembershipChanges(t *testing.T) {
-	for _, policy := range []routing.PolicyID{routing.RoundRobin, routing.Random, routing.LeastInflight, routing.P2CLIF, routing.P2CEWMA, routing.P2CPeakEWMA} {
+	for _, policy := range []routing.PolicyID{routing.RoundRobin, routing.Random, routing.LeastInflight, routing.P2CLIF, routing.P2CEWMA, routing.P2CPeakEWMA, routing.P2CDAE} {
 		t.Run(string(policy), func(t *testing.T) {
 			b := basic(t, policy, 2024)
 			for _, id := range []routing.ReplicaID{"b", "c", "d"} {

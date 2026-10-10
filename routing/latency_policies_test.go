@@ -136,7 +136,7 @@ func TestPeakColdOccupiedAndExplorationNoRead(t *testing.T) {
 }
 
 func TestLatencyEpochResetAndLateFeedback(t *testing.T) {
-	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA} {
+	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA, routing.P2CDAE} {
 		t.Run(string(policy), func(t *testing.T) {
 			c := routing.DefaultConfig(policy)
 			b, clock := newLatencyPolicy(t, c, []routing.Replica{{ID: "a", InitiallyAvailable: true}})
@@ -154,6 +154,9 @@ func TestLatencyEpochResetAndLateFeedback(t *testing.T) {
 			}
 			if policy == routing.P2CEWMA {
 				near(t, reset.EWMASeconds, .010)
+			} else if policy == routing.P2CDAE {
+				near(t, reset.FastSeconds, .010)
+				near(t, reset.SlowSeconds, .010)
 			} else if reset.PeakInitialized || reset.PeakSeconds != 0 {
 				t.Fatal(reset)
 			}
@@ -163,7 +166,7 @@ func TestLatencyEpochResetAndLateFeedback(t *testing.T) {
 				t.Fatal("old epoch learned")
 			}
 			after := b.Snapshot().Replicas[0]
-			if after.EWMASeconds != reset.EWMASeconds || after.PeakSeconds != reset.PeakSeconds || after.PeakInitialized != reset.PeakInitialized || !after.EstimatorUpdatedAt.Equal(reset.EstimatorUpdatedAt) || after.Inflight != 0 {
+			if after.EWMASeconds != reset.EWMASeconds || after.FastSeconds != reset.FastSeconds || after.SlowSeconds != reset.SlowSeconds || after.PeakSeconds != reset.PeakSeconds || after.PeakInitialized != reset.PeakInitialized || !after.EstimatorUpdatedAt.Equal(reset.EstimatorUpdatedAt) || after.Inflight != 0 {
 				t.Fatal(after)
 			}
 		})
@@ -171,15 +174,19 @@ func TestLatencyEpochResetAndLateFeedback(t *testing.T) {
 }
 
 func TestLatencyPenaltyAndIneligibleFeedback(t *testing.T) {
-	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA} {
+	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA, routing.P2CDAE} {
 		for _, kind := range []routing.OutcomeKind{routing.Success, routing.UpstreamFailure, routing.QueueFull, routing.TransportError, routing.Deadline, routing.InvalidResponse, routing.ClientCancel, routing.NotSent} {
 			t.Run(string(policy)+"/"+string(kind), func(t *testing.T) {
 				c := routing.DefaultConfig(policy)
 				if c.EWMA != nil {
 					c.EWMA.Tau = 10 * time.Millisecond
 					c.EWMA.Epsilon = 1
-				} else {
+				} else if c.Peak != nil {
 					c.Peak.Epsilon = 1
+				} else {
+					c.DAE.TauFast = 10 * time.Millisecond
+					c.DAE.TauSlow = 10 * time.Millisecond
+					c.DAE.Epsilon = 1
 				}
 				b, clock := newLatencyPolicy(t, c, []routing.Replica{{ID: "a", InitiallyAvailable: true}})
 				lease := mustPick(t, b)
@@ -191,7 +198,7 @@ func TestLatencyPenaltyAndIneligibleFeedback(t *testing.T) {
 					t.Fatal(after)
 				}
 				if kind == routing.ClientCancel || kind == routing.NotSent {
-					if receipt.Eligible || after.EWMASeconds != before.EWMASeconds || after.PeakSeconds != before.PeakSeconds || after.PeakInitialized != before.PeakInitialized || !after.EstimatorUpdatedAt.Equal(before.EstimatorUpdatedAt) {
+					if receipt.Eligible || after.EWMASeconds != before.EWMASeconds || after.FastSeconds != before.FastSeconds || after.SlowSeconds != before.SlowSeconds || after.PeakSeconds != before.PeakSeconds || after.PeakInitialized != before.PeakInitialized || !after.EstimatorUpdatedAt.Equal(before.EstimatorUpdatedAt) {
 						t.Fatal("ineligible feedback learned", receipt, after)
 					}
 				} else {
@@ -202,11 +209,16 @@ func TestLatencyPenaltyAndIneligibleFeedback(t *testing.T) {
 					if kind == routing.Success {
 						want = .010
 					}
-					if policy == routing.P2CEWMA {
+					if policy != routing.P2CPeakEWMA {
 						if kind != routing.Success {
 							want = 1.2679199120688296
 						}
-						near(t, after.EWMASeconds, want)
+						if policy == routing.P2CEWMA {
+							near(t, after.EWMASeconds, want)
+						} else {
+							near(t, after.FastSeconds, want)
+							near(t, after.SlowSeconds, want)
+						}
 					} else {
 						near(t, after.PeakSeconds, want)
 					}
@@ -216,13 +228,16 @@ func TestLatencyPenaltyAndIneligibleFeedback(t *testing.T) {
 	}
 }
 
-func TestLatencySuccessFloorOnlyForEWMA(t *testing.T) {
-	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA} {
+func TestLatencySuccessFloorExcludesPeak(t *testing.T) {
+	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA, routing.P2CDAE} {
 		c := routing.DefaultConfig(policy)
 		if c.Peak != nil {
 			c.Peak.Epsilon = 1
-		} else {
+		} else if c.EWMA != nil {
 			c.EWMA.Epsilon = 1
+		} else {
+			c.DAE.Epsilon = 1
+			c.DAE.TauFast, c.DAE.TauSlow = 2*time.Second, 2*time.Second
 		}
 		b, clock := newLatencyPolicy(t, c, []routing.Replica{{ID: "a", InitiallyAvailable: true}})
 		clock.add(2 * time.Second)
@@ -236,14 +251,17 @@ func TestLatencySuccessFloorOnlyForEWMA(t *testing.T) {
 			if s.PeakSeconds != 0 || !s.PeakInitialized {
 				t.Fatal(s)
 			}
-		} else {
+		} else if policy == routing.P2CEWMA {
 			near(t, s.EWMASeconds, .003679426532273252)
+		} else {
+			near(t, s.FastSeconds, .003679426532273252)
+			near(t, s.SlowSeconds, .003679426532273252)
 		}
 	}
 }
 
 func TestLatencySnapshotPreservesDecisions(t *testing.T) {
-	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA} {
+	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA, routing.P2CDAE} {
 		c := routing.DefaultConfig(policy)
 		replicas := []routing.Replica{{ID: "a", InitiallyAvailable: true}, {ID: "b", InitiallyAvailable: true}, {ID: "c", InitiallyAvailable: true}}
 		a, ac := newLatencyPolicy(t, c, replicas)
@@ -273,7 +291,7 @@ func TestLatencySnapshotPreservesDecisions(t *testing.T) {
 }
 
 func TestLatencyClockFailureReleasesWithoutLearning(t *testing.T) {
-	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA} {
+	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA, routing.P2CDAE} {
 		b, clock := newLatencyPolicy(t, routing.DefaultConfig(policy), []routing.Replica{{ID: "a", InitiallyAvailable: true}})
 		lease := mustPick(t, b)
 		before := b.Snapshot().Replicas[0]
@@ -283,14 +301,14 @@ func TestLatencyClockFailureReleasesWithoutLearning(t *testing.T) {
 			t.Fatal(receipt, err)
 		}
 		after := b.Snapshot().Replicas[0]
-		if after.Inflight != 0 || after.EWMASeconds != before.EWMASeconds || after.PeakSeconds != before.PeakSeconds || !after.EstimatorUpdatedAt.Equal(before.EstimatorUpdatedAt) {
+		if after.Inflight != 0 || after.EWMASeconds != before.EWMASeconds || after.FastSeconds != before.FastSeconds || after.SlowSeconds != before.SlowSeconds || after.PeakSeconds != before.PeakSeconds || !after.EstimatorUpdatedAt.Equal(before.EstimatorUpdatedAt) {
 			t.Fatal(after)
 		}
 	}
 }
 
 func TestLatencyConcurrentLifecycle(t *testing.T) {
-	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA} {
+	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA, routing.P2CDAE} {
 		t.Run(string(policy), func(t *testing.T) {
 			b, clock := newLatencyPolicy(t, routing.DefaultConfig(policy), []routing.Replica{{ID: "a", InitiallyAvailable: true}, {ID: "b", InitiallyAvailable: true}})
 			var wg sync.WaitGroup

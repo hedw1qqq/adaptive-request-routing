@@ -2,7 +2,7 @@
 
 Исследовательский проект ВКР: **«Разработка и экспериментальное исследование методов адаптивной маршрутизации запросов в реплицированном сервисе при изменяющейся нагрузке»**.
 
-**Идёт инженерная реализация.** Добавлены схемы/strict validator, публичный lifecycle routing (RR/Random/LIF/P2C-LIF), внешний consumer, CI и самостоятельная HTTP-реплика с bounded workers/FIFO и admin API. Полный стенд и научные эксперименты ещё не готовы. Начать с [HANDOFF_TO_SOL.md](HANDOFF_TO_SOL.md); фактическое состояние — [PROJECT_STATUS.md](PROJECT_STATUS.md).
+**Идёт инженерная реализация.** Реализованы все семь политик routing и абляции, публичный lifecycle, внешний consumer, single-attempt HTTP-router, common health, bounded HTTP-реплики и схемы/CI. Полный экспериментальный pipeline и научные результаты ещё не готовы. Начать с [HANDOFF_TO_SOL.md](HANDOFF_TO_SOL.md); фактическое состояние — [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## Что исследуем
 
@@ -68,7 +68,7 @@ go run ./cmd/replica --id replica-1 --run-id manual --workers 4 --queue 64
 go run ./cmd/router --run-id manual --replica replica-1=http://127.0.0.1:8081 --replica-admin replica-1=http://127.0.0.1:9081
 ```
 
-Work request: POST `http://127.0.0.1:8080/v1/work`, Content-Type application/json, body `{"schema_version":1,"run_id":"manual","request_id":"manual:0","work_index":0,"work_class":"short"}`. Другие цели задаются повторением `--replica ID=URL` и `--replica-admin ID=URL`; `--policy random` выбирает Random (исследовательский ID A02). CLI использует публичные PolicyID, YAML research ID будет разрешать runner. Также реализованы `p2c_ewma` и `p2c_peak_ewma`; DAE появится в T11. Health использует readyz probes и passive failures: 3 failures→DOWN, cooldown2s, затем 2 successful probes→UP. Probe transport отдельный, без использования worker slots. Router JSONL и metrics добавляются в T12. Compose/runner — T14.
+Work request: POST `http://127.0.0.1:8080/v1/work`, Content-Type application/json, body `{"schema_version":1,"run_id":"manual","request_id":"manual:0","work_index":0,"work_class":"short"}`. Другие цели задаются повторением `--replica ID=URL` и `--replica-admin ID=URL`; `--policy random` выбирает Random (исследовательский ID A02). CLI использует публичные PolicyID, YAML research ID будет разрешать runner. Также реализованы `p2c_ewma`, `p2c_peak_ewma`, `p2c_dae`; DAE допускает `--variant no_age`, `single`, `no_explore`, Peak — `with_age` и `no_explore`. Health использует readyz probes и passive failures: 3 failures→DOWN, cooldown2s, затем 2 successful probes→UP. Probe transport отдельный, без использования worker slots. Router JSONL и metrics добавляются в T12. Compose/runner — T14.
 
 ## Честность и воспроизводимость
 

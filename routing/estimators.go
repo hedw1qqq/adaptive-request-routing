@@ -10,9 +10,9 @@ import (
 const peakColdPenaltySeconds = float64(int64(1<<63-1)>>16) / float64(time.Second)
 
 type estimatorState struct {
-	ewma, peak      float64
-	updatedAt       time.Time
-	peakInitialized bool
+	ewma, peak, fast, slow float64
+	updatedAt              time.Time
+	peakInitialized        bool
 }
 
 func (b *Balancer) resetEstimatorLocked(s *replicaState, now time.Time) {
@@ -22,6 +22,10 @@ func (b *Balancer) resetEstimatorLocked(s *replicaState, now time.Time) {
 		s.estimator.ewma = b.config.EWMA.Prior.Seconds()
 		s.estimator.updatedAt = now
 	case P2CPeakEWMA:
+		s.estimator.updatedAt = now
+	case P2CDAE:
+		s.estimator.fast = b.config.DAE.Prior.Seconds()
+		s.estimator.slow = s.estimator.fast
 		s.estimator.updatedAt = now
 	}
 }
@@ -58,6 +62,14 @@ func (b *Balancer) learnLocked(s *replicaState, outcome Outcome, duration time.D
 		e.updatedAt = now
 	case P2CPeakEWMA:
 		e.observePeak(sample, now, b.config.Peak.Tau)
+	case P2CDAE:
+		if outcome.Kind == Success {
+			sample = math.Max(b.config.DAE.Min.Seconds(), sample)
+		}
+		delta := now.Sub(e.updatedAt)
+		e.fast = weighted(e.fast, sample, delta, b.config.DAE.TauFast)
+		e.slow = weighted(e.slow, sample, delta, b.config.DAE.TauSlow)
+		e.updatedAt = now
 	}
 }
 
@@ -66,19 +78,41 @@ func (b *Balancer) latencyScoreLocked(s *replicaState, now time.Time) float64 {
 	if b.config.PolicyID == P2CEWMA {
 		return float64(s.inflight+1) * math.Max(b.config.EWMA.Min.Seconds(), s.estimator.ewma)
 	}
-	s.estimator.observePeak(0, now, b.config.Peak.Tau)
-	if s.estimator.peak == 0 && s.inflight != 0 {
-		return peakColdPenaltySeconds + float64(s.inflight)*1e-9
+	if b.config.PolicyID == P2CDAE {
+		base := math.Max(b.config.DAE.Min.Seconds(), math.Max(s.estimator.fast, s.estimator.slow))
+		age := b.ageScoreLocked(s, now, b.config.DAE.Beta)
+		return float64(s.inflight+1) * math.Max(base, age)
 	}
-	return float64(s.inflight+1) * s.estimator.peak
+	s.estimator.observePeak(0, now, b.config.Peak.Tau)
+	score := float64(s.inflight+1) * s.estimator.peak
+	if s.estimator.peak == 0 && s.inflight != 0 {
+		score = peakColdPenaltySeconds + float64(s.inflight)*1e-9
+	}
+	if b.config.Peak.Beta > 0 {
+		score = math.Max(score, float64(s.inflight+1)*b.ageScoreLocked(s, now, b.config.Peak.Beta))
+	}
+	return score
+}
+
+func (b *Balancer) ageScoreLocked(s *replicaState, now time.Time, beta float64) float64 {
+	if s.head == nil || beta == 0 {
+		return 0
+	}
+	age := now.Sub(s.head.lease.reservedAt)
+	if age > b.config.FeedbackPenalty {
+		age = b.config.FeedbackPenalty
+	}
+	return beta * age.Seconds()
 }
 
 func (b *Balancer) selectLatencyLocked(now time.Time) *replicaState {
 	epsilon := 0.0
 	if b.config.PolicyID == P2CEWMA {
 		epsilon = b.config.EWMA.Epsilon
-	} else {
+	} else if b.config.PolicyID == P2CPeakEWMA {
 		epsilon = b.config.Peak.Epsilon
+	} else {
+		epsilon = b.config.DAE.Epsilon
 	}
 	if epsilon > 0 && b.rng.Float64() < epsilon {
 		return b.healthy[b.rng.IntN(len(b.healthy))]

@@ -64,14 +64,10 @@ type Balancer struct {
 	drainSignaled bool
 }
 
-// New checks all input before publishing an independent state. DAE and
-// Peak-with-age are integrated at the next policy milestone.
+// New checks all input before publishing an independent policy state.
 func New(config Config, replicas []Replica, options Options) (*Balancer, error) {
 	if err := config.Validate(); err != nil {
 		return nil, err
-	}
-	if config.PolicyID == P2CDAE || (config.PolicyID == P2CPeakEWMA && config.Variant == WithAge) {
-		return nil, bad("policy implementation not integrated yet")
 	}
 	if len(replicas) == 0 {
 		return nil, bad("empty replica set")
@@ -262,6 +258,8 @@ func (b *Balancer) Snapshot() Snapshot {
 	for i, s := range b.replicas {
 		row := ReplicaSnapshot{ID: s.id, Available: s.available, Epoch: s.epoch, Inflight: s.inflight}
 		row.EWMASeconds = s.estimator.ewma
+		row.FastSeconds = s.estimator.fast
+		row.SlowSeconds = s.estimator.slow
 		row.PeakSeconds = s.estimator.peak
 		row.PeakInitialized = s.estimator.peakInitialized
 		row.EstimatorUpdatedAt = s.estimator.updatedAt

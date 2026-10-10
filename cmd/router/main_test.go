@@ -57,3 +57,18 @@ func TestLatencyPolicyCLIUsesPublicIdentifier(t *testing.T) {
 		}
 	}
 }
+
+func TestRegisteredVariantsCLI(t *testing.T) {
+	cases := []struct{ policy, variant string }{
+		{"p2c_dae", "default"}, {"p2c_dae", "no_age"}, {"p2c_dae", "single"}, {"p2c_dae", "no_explore"},
+		{"p2c_peak_ewma", "with_age"}, {"p2c_peak_ewma", "no_explore"},
+	}
+	for _, test := range cases {
+		var output, logs bytes.Buffer
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if err := run(ctx, []string{"--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--policy", test.policy, "--variant", test.variant}, &output, &logs); err != nil {
+			t.Fatal(test, err)
+		}
+	}
+}

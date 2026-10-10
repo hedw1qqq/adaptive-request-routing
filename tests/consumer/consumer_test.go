@@ -62,3 +62,33 @@ func TestExternalLatencyPolicies(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalRegisteredVariants(t *testing.T) {
+	cases := []struct {
+		policy  routing.PolicyID
+		variant routing.Variant
+	}{
+		{routing.P2CDAE, routing.Default}, {routing.P2CDAE, routing.NoAge}, {routing.P2CDAE, routing.Single}, {routing.P2CDAE, routing.NoExplore},
+		{routing.P2CPeakEWMA, routing.WithAge}, {routing.P2CPeakEWMA, routing.NoExplore},
+	}
+	for _, test := range cases {
+		config, err := routing.ConfigFor(test.policy, test.variant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := routing.New(config, []routing.Replica{{ID: "a", InitiallyAvailable: true}}, routing.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lease, err := b.Pick()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = b.Complete(lease, routing.Outcome{Attempted: true, Kind: routing.Success}); err != nil {
+			t.Fatal(err)
+		}
+		if err = b.Close(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
