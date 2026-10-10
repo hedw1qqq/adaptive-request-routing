@@ -1,6 +1,6 @@
 // Runs unchanged under Node (optional) and the pinned k6 runtime (required).
 import { parseStrictJSON, validatePlan, buildOptions, plannedIterations, mix64,
-  workIdentity, nativeTiming, clientEvent, summarize } from './core.mjs';
+  workIdentity, nativeTiming, clientEvent, summarize, producerAnchor, validateClockEndpoint, clockProbeAck } from './core.mjs';
 
 export const options = { vus: 1, iterations: 1 };
 
@@ -23,6 +23,28 @@ export function runSelfTests() {
     start_rate_rps: 10, stages: [{ duration_ms: 1000, target_rate_rps: 10 }],
     preallocated_vus: 4, max_vus: 4, client_deadline_ms: 2500, graceful_stop_ms: 5000 };
   equal(validatePlan(p), p);
+  const probes = [0, 1, 2].map(i => ({ probe_id: `p${i}`, sent_unix_ms: 1000 + i * 2, received_unix_ms: 1002 + i * 2 }));
+  equal(producerAnchor(p, 'work', 0, 1010, 1011, probes), {
+    schema_version: 1, protocol_version: 2, kind: 'producer_anchor', run_id: p.run_id,
+    scenario: 'work', iteration_index: 0, scenario_start_unix_ms: 1010, observed_unix_ms: 1011, clock_probes: probes });
+  equal(producerAnchor(p, 'work', 0, 1010, 1011, []).clock_probes, []);
+  rejects(() => producerAnchor(p, 'other', 0, 1010, 1011, probes));
+  rejects(() => producerAnchor(p, 'work', 1, 1010, 1011, probes));
+  rejects(() => producerAnchor(p, 'work', 0, 1010, 1009, probes));
+  rejects(() => producerAnchor(p, 'work', 0, 1010, Number.MAX_SAFE_INTEGER, probes));
+  rejects(() => producerAnchor(p, 'work', 0, 1005, 1011, probes));
+  rejects(() => producerAnchor(p, 'work', 0, 1010, 1011, [probes[0]]));
+  rejects(() => producerAnchor(p, 'work', 0, 1010, 1011, [probes[0], probes[0], probes[2]]));
+  rejects(() => producerAnchor(p, 'work', 0, 1010, 1011, [{ ...probes[0], extra: 1 }, ...probes.slice(1)]));
+  equal(validateClockEndpoint('http://127.0.0.1:1234/clock/v1/probe'), 'http://127.0.0.1:1234/clock/v1/probe');
+  for (const url of ['https://x/clock/v1/probe', 'http://u:p@x/clock/v1/probe', 'http://x/clock/v1/probe?secret=1', 'http://x/clock/v1/probe#x', 'http://x/wrong']) rejects(() => validateClockEndpoint(url));
+  const probeRequest = { schema_version: 1, protocol_version: 2, run_id: p.run_id, probe_id: 'p0', sent_unix_ms: 1000 };
+  const ack = { ...probeRequest, acknowledged: true };
+  equal(clockProbeAck(probeRequest, { status: 200, body: JSON.stringify(ack) }, 1002), probes[0]);
+  rejects(() => clockProbeAck(probeRequest, { status: 409, body: JSON.stringify(ack) }, 1002));
+  rejects(() => clockProbeAck(probeRequest, { status: 200, body: JSON.stringify({ ...ack, run_id: 'foreign' }) }, 1002));
+  rejects(() => clockProbeAck(probeRequest, { status: 200, body: JSON.stringify({ ...ack, acknowledged: false }) }, 1002));
+  rejects(() => clockProbeAck(probeRequest, { status: 200, body: JSON.stringify(ack) }, 999));
   rejects(() => validatePlan({ ...p, unknown: 1 }));
   rejects(() => validatePlan({ ...p, workload_seed: '18446744073709551616' }));
   rejects(() => validatePlan({ ...p, max_vus: 5 }));

@@ -99,7 +99,7 @@ def run_case(binary, root, name, mode, rate=20, vus=8, delay=0, deadline=500, st
     (case / 'k6.stdout').write_bytes(out)
     (case / 'k6.stderr').write_bytes(err)
     assert code == 0, (name, code, err.decode(errors='replace'))
-    events, summaries = [], []
+    events, summaries, anchors = [], [], []
     for line in out.decode().splitlines():
         if line.startswith('ARR_SUMMARY '):
             summaries.append(load_document(line[len('ARR_SUMMARY '):]))
@@ -108,11 +108,16 @@ def run_case(binary, root, name, mode, rate=20, vus=8, delay=0, deadline=500, st
             msg = record.get('msg', '')
             if msg.startswith('ARR_EVENT '):
                 events.append(load_document(msg[len('ARR_EVENT '):]))
+            if msg.startswith('ARR_ANCHOR '):
+                assert record.get('source') == 'console'
+                anchors.append(load_document(msg[len('ARR_ANCHOR '):]))
             assert record.get('level') != 'error', record
     assert len(summaries) == 1, (name, out)
+    assert len(anchors) == 1 and anchors[0]['run_id'] == plan['run_id'] and anchors[0]['clock_probes'] == [], (name, anchors)
     summary = summaries[0]
     if validate_document:
         validate_document('generator-summary', summary)
+        validate_document('producer-anchor', anchors[0])
         for event in events:
             validate_document('client-event', event)
     expected = {'success': 'success', 'invalid': 'invalid_response', 'queue': 'queue_full',

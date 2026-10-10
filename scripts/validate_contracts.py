@@ -143,6 +143,41 @@ def validate_document(name, document):
             require((event['type'] == 'state') == (event['state'] is not None), 'event state/type mismatch')
             previous = event['offset_s']
             event_ids.add(event['event_id'])
+    elif name == 'producer-anchor':
+        d = document
+        require(d['run_id'].strip(), 'blank producer identity')
+        origin, observed = d['scenario_start_unix_ms'], d['observed_unix_ms']
+        require(0 <= observed-origin <= 9_007_199_254, 'backward/unsafe producer offsets')
+        probes = d['clock_probes']
+        require(len(probes) in (0, 3), 'incomplete producer probes')
+        previous = 0
+        for i, p in enumerate(probes):
+            require(p['probe_id'] == f'p{i}' and previous <= p['sent_unix_ms'] <= p['received_unix_ms'] <= origin,
+                    'unordered/duplicate producer probes')
+            require(observed-p['sent_unix_ms'] <= 9_007_199_254, 'unsafe probe span')
+            previous = p['received_unix_ms']
+    elif name == 'producer-binding':
+        d = document
+        validate_document('producer-anchor', d['producer'])
+        require(len(d['producer']['clock_probes']) == 3, 'passive origin cannot bind clocks')
+        lower, upper = 0, d['host_receipt_offset_ns']
+        source = d['producer']
+        upper = min(upper, d['host_receipt_offset_ns'] + 2_000_000 -
+                    (source['observed_unix_ms']-source['scenario_start_unix_ms'])*1_000_000)
+        for i, (host, p) in enumerate(zip(d['host_probes'], source['clock_probes'])):
+            require(host['probe_id'] == p['probe_id'] == f'p{i}' and host['sent_unix_ms'] == p['sent_unix_ms'], 'probe ownership mismatch')
+            require(host['received_offset_ns'] <= host['sending_offset_ns'] <= d['host_receipt_offset_ns'], 'host probe order mismatch')
+            lower = max(lower, host['sending_offset_ns'] + (source['scenario_start_unix_ms']-p['received_unix_ms'])*1_000_000-2_000_000)
+            upper = min(upper, host['received_offset_ns'] + (source['scenario_start_unix_ms']-p['sent_unix_ms'])*1_000_000+2_000_000)
+        require(lower <= upper and d['conditional_lower_ns'] == lower and d['conditional_upper_ns'] == upper and
+                d['conditional_interval_width_ns'] == upper-lower, 'conditional clock projection mismatch')
+        require(d['host_receipt_offset_ns']+d['warmup_ns'] <= 9_007_199_254_740_991, 'unsafe phase offsets')
+        for k in ('host_launch_utc', 'host_receipt_utc', 'estimated_scenario_origin_utc', 'estimated_measurement_origin_utc'):
+            value = d[k]
+            require(re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})', value), 'binding requires RFC3339 UTC')
+            parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+            require(parsed.year >= 1 and parsed.utcoffset() == timedelta(0), 'invalid binding UTC')
+        # UTC values are diagnostic; wall steps never replace monotonic arithmetic.
     elif name == 'timeline':
         d = document
         require(all(d[k].strip() for k in ('run_id', 'event_id', 'target')), 'blank control identity')

@@ -11,6 +11,45 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContractTests(unittest.TestCase):
+    def test_producer_anchor_contract(self):
+        anchor = dict(schema_version=1, protocol_version=2, kind='producer_anchor',
+                      run_id='synthetic_test_fixture', scenario='work', iteration_index=0,
+                      scenario_start_unix_ms=1010, observed_unix_ms=1011,
+                      clock_probes=[dict(probe_id=f'p{i}', sent_unix_ms=1000+i*2, received_unix_ms=1002+i*2) for i in range(3)])
+        validate_document('producer-anchor', anchor)
+        validate_document('producer-anchor', anchor | {'clock_probes': []})
+        for update in ({'iteration_index': 1}, {'observed_unix_ms': 1009}, {'scenario_start_unix_ms': 1005},
+                       {'clock_probes': anchor['clock_probes'][:1]}, {'clock_probes': [anchor['clock_probes'][0]]*3},
+                       {'observed_unix_ms': 9_007_199_254_740_991}, {'run_id': ' '}):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                validate_document('producer-anchor', anchor | update)
+
+    def test_producer_binding_conditional_bounds(self):
+        anchor = dict(schema_version=1, protocol_version=2, kind='producer_anchor',
+                      run_id='synthetic_test_fixture', scenario='work', iteration_index=0,
+                      scenario_start_unix_ms=1010, observed_unix_ms=1011,
+                      clock_probes=[dict(probe_id=f'p{i}', sent_unix_ms=1000+i*2, received_unix_ms=1002+i*2) for i in range(3)])
+        binding = dict(schema_version=1, protocol_version=2, kind='producer_clock_binding', producer=anchor,
+                       host_probes=[dict(probe_id=f'p{i}', sent_unix_ms=1000+i*2, received_offset_ns=i*2_000_000,
+                                        sending_offset_ns=i*2_000_000+1_000_000) for i in range(3)],
+                       host_launch_utc='2026-10-10T00:00:00Z', host_receipt_utc='2026-10-10T00:00:01Z',
+                       host_receipt_offset_ns=1_000_000_000, estimated_scenario_origin_utc='2026-10-10T00:00:00.0095Z',
+                       estimated_measurement_origin_utc='2026-10-10T00:01:30.0095Z', warmup_ns=90_000_000_000,
+                       conditional_lower_ns=7_000_000, conditional_upper_ns=12_000_000,
+                       conditional_interval_width_ns=5_000_000, clock_error_bound_ns=None, h1_eligible=False, h2_eligible=False)
+        validate_document('producer-binding', binding)
+        for update in ({'conditional_lower_ns': 6_000_000}, {'conditional_interval_width_ns': 1},
+                       {'host_receipt_offset_ns': 1}, {'clock_error_bound_ns': 1}, {'h1_eligible': True},
+                       {'h2_eligible': True}, {'producer': anchor | {'clock_probes': []}},
+                       {'host_launch_utc': '2026-10-10T00:00:00+01:00'}, {'host_launch_utc': 'invalid'},
+                       {'warmup_ns': 9_007_199_254_740_991}):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                validate_document('producer-binding', binding | update)
+        forged = copy.deepcopy(binding)
+        forged['host_probes'][1]['sent_unix_ms'] += 1
+        with self.assertRaises(ValueError):
+            validate_document('producer-binding', forged)
+
     def test_timeline_relational_contract(self):
         base = dict(schema_version=1, protocol_version=2, run_id='synthetic_test_fixture',
                     event_id='degrade', target='replica-4', phase='measurement', action='state',

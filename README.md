@@ -4,6 +4,8 @@
 
 **Идёт инженерная реализация.** Реализованы все семь политик routing и абляции, публичный lifecycle, внешний consumer, single-attempt HTTP-router, common health, bounded HTTP-реплики и схемы/CI. Полный экспериментальный pipeline и научные результаты ещё не готовы. Начать с [HANDOFF_TO_SOL.md](HANDOFF_TO_SOL.md); фактическое состояние — [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
+T14: owned Docker stop/start/readiness и [actual producer clock protocol](docs/development/t14-producer-clock-verification.md) проверены; точность часов и полный run/collect остаются открытыми.
+
 ## Что исследуем
 
 Выбор одной из stateless HTTP-реплик при изменении нагрузки, скорости и доступности. Базовые политики: Round Robin, Random, Least In-Flight, P2C-LIF, P2C-EWMA, P2C-Peak-EWMA. Исследуемая модификация P2C-DAE сочетает две временные шкалы RTT и возраст незавершённых запросов. Её эффективность и научная новизна **не доказаны**; предусмотрены source-pinned Peak baseline, matched DAE/no_age и отрицательные случаи. H1/H2 изолируют age, H3 сравнивает полные политики. Близкий научный предшественник — Hellemans–Van Houdt (R17).

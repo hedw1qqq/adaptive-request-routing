@@ -85,6 +85,33 @@ export function plannedIterations(p) {
   return Math.floor(area); // pinned executor schedules arrivals at integral area crossings
 }
 
+export function validateClockEndpoint(url) {
+  requireValue(typeof url === 'string' && url.length <= 2048 && /^http:\/\/[a-zA-Z0-9.\-\[\]:]+\/clock\/v1\/probe$/.test(url), 'invalid private clock endpoint');
+  return url;
+}
+
+export function clockProbeAck(request, response, receivedMS) {
+  requireValue(response && response.status === 200 && integer(receivedMS) && receivedMS >= request.sent_unix_ms && integer((receivedMS - request.sent_unix_ms) * 1000000), 'failed/backward clock probe');
+  const ack = parseStrictJSON(response.body);
+  keys(ack, ['schema_version', 'protocol_version', 'run_id', 'probe_id', 'sent_unix_ms', 'acknowledged']);
+  requireValue(ack.acknowledged === true && Object.keys(request).every(k => ack[k] === request[k]), 'mismatched clock probe ACK');
+  return { probe_id: request.probe_id, sent_unix_ms: request.sent_unix_ms, received_unix_ms: receivedMS };
+}
+
+export function producerAnchor(p, scenario, iteration, originMS, observedMS, probes) {
+  requireValue(scenario === 'work' && iteration === 0 && integer(originMS) && integer(observedMS) && observedMS >= originMS && integer((observedMS - originMS) * 1000000), 'invalid producer origin');
+  requireValue(Array.isArray(probes) && (probes.length === 0 || probes.length === 3), 'incomplete clock probes');
+  let previous = 0;
+  for (let i = 0; i < probes.length; i++) {
+    const q = probes[i];
+    keys(q, ['probe_id', 'sent_unix_ms', 'received_unix_ms']);
+    requireValue(q.probe_id === `p${i}` && integer(q.sent_unix_ms) && integer(q.received_unix_ms) && q.sent_unix_ms >= previous && q.received_unix_ms >= q.sent_unix_ms && q.received_unix_ms <= originMS && integer((observedMS - q.sent_unix_ms) * 1000000), 'invalid clock probe order');
+    previous = q.received_unix_ms;
+  }
+  return { schema_version: 1, protocol_version: 2, kind: 'producer_anchor', run_id: p.run_id,
+    scenario, iteration_index: iteration, scenario_start_unix_ms: originMS, observed_unix_ms: observedMS, clock_probes: probes };
+}
+
 export function buildOptions(p) {
   validatePlan(p);
   return { discardResponseBodies: false, maxRedirects: 0, throw: false, noConnectionReuse: false,
