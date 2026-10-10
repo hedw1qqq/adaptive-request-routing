@@ -24,6 +24,10 @@
 
 [ADR0002](docs/adr/0002-clock-and-epoch-implementation.md) уточняет H2 precision reference по matched DAE/no_age и подтверждает all-live pending в старых epochs. Формула/primary contrasts не изменены. Схемные fixtures — synthetic_test_fixture, не calibration/results.
 
+Ревью 10.10.2026: [ADR0007](docs/adr/0007-plan-registration-and-error-status.md) и исправления T13/T14. HTTP status↔error_code проверяется до классификации; 140 pinned k6 assertions и9 functional scenarios проходят, включая418/queue_full. E09 configurable; budget preliminary отделён от registered parameters, для которых проверены phases/n/seed/rates и pilot evidence hashes. Python suite10 tests/22 schemas, Windows Go test/vet/build и Linux race прошли. Новые fixtures не являются pilot data; main protocol не заморожен. Hosted evidence публикуется после CI этого изменения.
+
+Открытый P1: native absolute error bound не установлен; h2_eligible=false. До T16 precision evidence и matched pilot reference, затем T19, вывод H2 о5% non-inferiority запрещён. Registered planner precision_gate не закрывает. T14 остаётся In Progress до runtime acceptance.
+
 PR #29 проверен, scheduling-dependent regression tests исправлены, CI 38048572086 success. Merge `d2ae0b1` содержит корректные replica admission/service-end timestamps. [ADR0003](docs/adr/0003-estimator-integration.md) устраняет неоднозначность общего success floor относительно специального A06.
 
 ## Окружение и GitHub

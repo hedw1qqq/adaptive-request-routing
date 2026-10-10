@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:plan-registration",
+  "title": "plan-registration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "protocol_version": {"const": 2},
+    "kind": {"const": "protocol2_plan_registration"},
+    "primary_blocks": {"enum": [10, 20]},
+    "warmup_seconds": {"enum": [90, 180]},
+    "drain_seconds": {"const": 5},
+    "cooldown_seconds": {"const": 30},
+    "schedule_order_seed": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+    "e09_rates": {"$ref": "#/$defs/rates"},
+    "e09_source": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/reference"}]}
+  },
+  "required": ["schema_version", "protocol_version", "kind", "primary_blocks", "warmup_seconds", "drain_seconds", "cooldown_seconds", "schedule_order_seed", "e09_rates", "e09_source"],
+  "if": {"properties": {"e09_source": {"type": "null"}}},
+  "then": {"properties": {"e09_rates": {"const": [0.8, 1, 1.2]}}},
+  "$defs": {
+    "rates": {"type": "array", "minItems": 3, "maxItems": 3, "uniqueItems": true, "items": {"type": "number", "exclusiveMinimum": 0}},
+    "reference": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      },
+      "required": ["path", "sha256"]
+    }
+  }
+}

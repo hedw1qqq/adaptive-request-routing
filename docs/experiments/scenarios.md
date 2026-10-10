@@ -56,6 +56,8 @@ E06a/all-down/cancellation обязательны как функциональ�
 
 До main pilot проверяет E09: если сетка .8/1/1.2 не охватывает onset насыщения (plateau goodput или error>5% на двух проверенных соседних pilot rates), расширить **pilot sweep**, затем выбрать три main rates вокруг установленной границы и зафиксировать их до freeze. Не выдавать α=1 за физическую capacity. Если граница недостижима из-за генератора, ограничить выводы и пересогласовать E09 до main.
 
+Окончательная сетка передаётся planner через registered config, с pilot selection record и проверенными SHA256 исходных файлов по [configurations](configurations.md). Предварительный budget override не регистрирует rates. Замена трёх значений сохраняет45 jobs S3 и общие468/738 jobs; rates входят в cell/plan keys и frozen artifacts T19. Выбор onset отдельно проверяется по данным T16.
+
 Для S1–S7 при n=10 measurement=41.5833 h. При 90 s warmup+5 s drain+30 s cooldown на каждый из 468 runs добавляется 16.25 h: **57.8333 h** (57 h 50 min), без startup, invalid repeats, pilot/calibration и E10. При n=20: measurement=64.9167 h, дополнительные фазы=25.625 h, всего **90.5417 h**. Это арифметический план, не замер runtime; runner проверяет его независимо. E10 fast HTTP добавляет 0.5 h measurement плюс свои warmup/startup; benchmark timings задаются до запуска.
 
 Основной профиль default-only. Ресурсы, storage, pilot/calibration/E10 budget отдельно выводятся runner plan в T19; отсутствие числа для непроведённой калибровки не означает нулевую стоимость. Нельзя выбирать сокращения по итоговому ranking.

@@ -37,5 +37,6 @@ jobs:
           curl -fsSL https://github.com/grafana/k6/releases/download/v2.3.0/k6-v2.3.0-linux-amd64.tar.gz -o "$RUNNER_TEMP/k6.tar.gz"
           echo "39c3117b6af817592dcd0ce4242105c0a7af10948c2a425306f0be8f7a8a8ab1  $RUNNER_TEMP/k6.tar.gz" | sha256sum --check --strict
           tar -xzf "$RUNNER_TEMP/k6.tar.gz" -C "$RUNNER_TEMP"
-          "$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" run --quiet --no-usage-report --summary-mode disabled load/selftest.mjs
+          "$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" run --quiet --no-usage-report --summary-mode disabled load/selftest.mjs 2>&1 | tee "$RUNNER_TEMP/k6-selftest.log"
+          grep -Eq 'ARR_SELFTEST [0-9]+ passed' "$RUNNER_TEMP/k6-selftest.log"
           python tests/generator_check.py --k6 "$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" --output tmp

@@ -2,6 +2,8 @@
 
 T12 добавил `health-event`: отдельный stream availability transitions с event_type=health_transition и process-local offset. Router-event enum дополнен internal_error для invalid accounting runs; см. ADR0004. T13 добавил internal resolved `load-plan` (теперь20 schemas), safe integer/uint64 seed string/fixed VU checks. Первоначальные18 schemas T02 остаются историческим milestone.
 
+Ревью T14 добавило `plan-registration` и `e09-pilot-selection` — теперь22 schemas. Они фиксируют final E09 rates/phases и структуру provenance по ADR0007. Go LoadRegistration дополнительно проверяет filesystem/hash/escape; schema validation не доказывает существование evidence или научную корректность pilot selection. `registration-synthetic.json` — исключительно contract fixture, не настоящий protocol freeze.
+
 JSON Schema Draft 2020-12 в `v1/`; YAML resolved config валидируется после strict parsing в тот же data model. Все поля config обязательны, policy-поля зависят от algorithm, неприменимые/unknown keys отклоняются. `routing-config` — сериализованная спецификация Go Config, не JSON wire API библиотеки; его поля в ms преобразуются адаптером в time.Duration. Stable error IDs и attempted/outcome правила закреплены отдельно.
 
 Проверены команды из корня (Python≥3.10):

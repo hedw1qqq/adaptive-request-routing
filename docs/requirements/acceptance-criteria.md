@@ -8,17 +8,17 @@
 | AC04 Replica | Workers/FIFO/queue cap исполняются | Наблюдаемые queue/service times и cancellation tests | F03, F07 |
 | AC05 Policies | A01–A07/variants соответствуют protocol2; Peak pinned, matched no_age | Source-trace/cold/idle/Get/Snapshot tests, β-only config diff, negative fixtures | F04 |
 | AC06 Concurrency | Нет race, double complete, отрицательных n | Race/stress и after-drain reconciliation | NF01, NF04 |
-| AC07 Observation | Raw complete, bounded labels, CPU/queue видимы | Два interval_name, native precision evidence, raw/age counts, observer invariance | F09, NF03 |
+| AC07 Observation | Raw complete, bounded labels, CPU/queue видимы; HTTP status/code согласованы | Два interval_name, native precision evidence, raw/age counts, observer invariance; negative mismatched HTTP fixtures | F09, NF03 |
 | AC08 Runner | Interrupted и invalid runs не теряются | Dry-run, failure injection, manifest/checksum audit | F10, NF11 |
 | AC09 Calibration | Generator/router/replicas измерены отдельно | Curves, VU/rate validation, C_ref definition | NF05 |
-| AC10 Protocol | Default-only, precision, H1/H2/H3 windows, n и durations frozen | Frozen commit/tag и preregistration record | F12 |
+| AC10 Protocol | Default-only, precision, H1/H2/H3 windows, n/phases/E09 rates frozen с provenance | Frozen commit/tag и preregistration record; registered planner rejects mismatch, проверяет pilot source hashes | F12 |
 | AC11 Study | Матрица S1–S7 и E10 protocol2 выполнена либо отклонение заранее согласовано | Run index, invalid log, coverage matrix | F11, NF09 |
 | AC12 Statistics | H1/H2 DAE/no_age, H3 DAE/Peak; правильные intervals/windows, guards, block CI | Fixtures, analysis review, effect tables | NF12 |
 | AC13 Reproduction | Другой clean checkout восстанавливает analysis и выбранные runs | Reproduction report и hashes | F13, NF02 |
 | AC15 Library | Внешний consumer импортирует routing без internal; lifecycle безопасен | Foreign/duplicate/invalid/Close/race tests и clean consumer reproduction | F15 |
 | AC14 Thesis | Выводы следуют из данных, ограничения включены | Traceability claim→figure→artifact | NF10 |
 
-Для текущего документационного этапа проверяется AC01 и подготовленность AC02–AC15; их выполнение не заявляется. Дополнительные gate-specific условия и способы проверки указаны в каждой T-задаче.
+Фактическое выполнение инженерных задач отражает PROJECT_STATUS.md; эта таблица задаёт полные gates системы и исследования, не объявляет их закрытыми. Дополнительные gate-specific условия и способы проверки указаны в каждой T-задаче. Budget plan с нулевыми фазами не проходит AC10; registered planner проверяет только параметры/происхождение файлов, все научные и budget prerequisites проверяются отдельно.
 
 Блокирующие дефекты: скрытые retries, подмена неотправленного запроса успешным, потеря events, смешение training/main, алгоритм с доступом к fault ground truth, неверная единица latency. Косметические недостатки dashboards не равны провалу научной части, но фиксируются в handoff.
 

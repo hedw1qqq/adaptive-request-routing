@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"math"
 	"math/rand/v2"
 	"sort"
 	"strconv"
@@ -16,7 +17,17 @@ import (
 type PlanOptions struct {
 	PrimaryBlocks, WarmupSeconds, DrainSeconds, CooldownSeconds int
 	OrderSeed                                                   uint64
+	E09Rates                                                    []float64
+	Mode                                                        PlanMode
+	Registration                                                *VerifiedRegistration
 }
+type PlanMode string
+
+const (
+	Budget     PlanMode = "budget"
+	Registered PlanMode = "registered"
+)
+
 type Seeds struct {
 	Workload uint64 `json:"workload"`
 	Routing  uint64 `json:"routing"`
@@ -51,6 +62,10 @@ type Plan struct {
 	SchemaVersion         int                `json:"schema_version"`
 	ProtocolVersion       int                `json:"protocol_version"`
 	Kind                  string             `json:"kind"`
+	Preliminary           bool               `json:"preliminary"`
+	E09Rates              []float64          `json:"e09_rates"`
+	E09Source             *ArtifactReference `json:"e09_source"`
+	RegistrationSHA256    string             `json:"registration_sha256"`
 	PrimaryBlocks         int                `json:"primary_blocks"`
 	WarmupSeconds         int                `json:"warmup_seconds"`
 	DrainSeconds          int                `json:"drain_seconds"`
@@ -76,8 +91,27 @@ type method struct {
 func (m method) key() string { return string(m.id) + "/" + string(m.v) }
 
 func BuildPlan(c PlanOptions) (Plan, error) {
+	if c.Mode == "" {
+		c.Mode = Budget
+	}
+	if c.Mode != Budget && c.Mode != Registered {
+		return Plan{}, errors.New("unknown plan mode")
+	}
+	if c.Mode == Registered {
+		if c.Registration == nil || !c.Registration.matches(c) {
+			return Plan{}, errors.New("registered plan requires verified, matching frozen parameters")
+		}
+	} else if c.Registration != nil {
+		return Plan{}, errors.New("registration cannot be used in budget mode")
+	}
+	if c.E09Rates == nil {
+		c.E09Rates = []float64{.8, 1, 1.2}
+	}
+	if err := validateRates(c.E09Rates); err != nil {
+		return Plan{}, err
+	}
 	if c.PrimaryBlocks != 10 && c.PrimaryBlocks != 20 {
-		return Plan{}, errors.New("primary blocks must be preregistered 10 or 20")
+		return Plan{}, errors.New("primary blocks must be 10 or 20")
 	}
 	for _, seconds := range []int{c.WarmupSeconds, c.DrainSeconds, c.CooldownSeconds} {
 		if seconds < 0 || seconds > 86400 {
@@ -85,11 +119,20 @@ func BuildPlan(c PlanOptions) (Plan, error) {
 		}
 	}
 	p := Plan{SchemaVersion: 1, ProtocolVersion: 2, Kind: "protocol2_budget_plan", PrimaryBlocks: c.PrimaryBlocks,
+		Preliminary: true, E09Rates: append([]float64(nil), c.E09Rates...),
 		WarmupSeconds: c.WarmupSeconds, DrainSeconds: c.DrainSeconds, CooldownSeconds: c.CooldownSeconds, OrderSeed: c.OrderSeed,
 		OrderAlgorithm: "stratified-cyclic-PCG-FNV1a-v1", SeriesCounts: make(map[string]int),
 		E10: E10Budget{180, 60, 1800}, Reproduction: ReproductionBudget{36, 11520},
 		ExcludedCosts: []string{"startup", "invalid_repeats", "pilot", "calibration", "E10_micro_duration", "E10_phases", "reproduction_phases", "storage"},
 		Prerequisites: []string{"main_budget_authorization", "frozen_commit_configs_seeds_n", "C_ref", "generator_VU_feasibility", "precision_gate", "resource_isolation", "artifact_backup"}}
+	if c.Mode == Registered {
+		p.Kind, p.Preliminary, p.RegistrationSHA256 = "protocol2_registered_plan", false, c.Registration.hash
+		if source := c.Registration.config.E09Source; source != nil {
+			copy := *source
+			p.E09Source = &copy
+			p.Prerequisites = append(p.Prerequisites, "pilot_selection_scientific_review")
+		}
+	}
 	g3 := []method{{routing.P2CLIF, routing.Default}, {routing.P2CPeakEWMA, routing.Default}, {routing.P2CDAE, routing.Default}}
 	g4 := append(append([]method(nil), g3...), method{routing.P2CDAE, routing.NoAge})
 	seen := map[string]bool{}
@@ -129,7 +172,7 @@ func BuildPlan(c PlanOptions) (Plan, error) {
 	var err error
 	err = errors.Join(err, add("S1", "delay", []string{"E01", "E03", "E04", "E05a", "E07", "E11"}, g4, c.PrimaryBlocks, nil))
 	err = errors.Join(err, add("S2", "delay", []string{"E02", "E08", "E05b", "E06b"}, g3, 5, nil))
-	for _, alpha := range []float64{.8, 1, 1.2} {
+	for _, alpha := range p.E09Rates {
 		err = errors.Join(err, add("S3", "delay", []string{"E09"}, g3, 5, &alpha))
 	}
 	err = errors.Join(err, add("S4a", "delay", []string{"E05a", "E07", "E11"}, []method{{routing.P2CPeakEWMA, routing.WithAge}}, c.PrimaryBlocks, nil))
@@ -147,6 +190,18 @@ func BuildPlan(c PlanOptions) (Plan, error) {
 	p.WorkloadBudgetSeconds = p.MeasurementSeconds + p.PhaseSeconds
 	p.Jobs = pairedOrder(p.Jobs, c.OrderSeed)
 	return p, nil
+}
+
+func validateRates(rates []float64) error {
+	if len(rates) != 3 {
+		return errors.New("E09 requires exactly three rates")
+	}
+	for i, rate := range rates {
+		if math.IsNaN(rate) || math.IsInf(rate, 0) || rate <= 0 || (i > 0 && rate <= rates[i-1]) {
+			return errors.New("E09 rates must be finite, positive and strictly increasing")
+		}
+	}
+	return nil
 }
 
 // All methods of a cell/block remain contiguous. Different method-set strata

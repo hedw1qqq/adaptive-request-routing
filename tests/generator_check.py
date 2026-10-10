@@ -45,8 +45,8 @@ def run_case(binary, root, name, mode, rate=20, vus=8, delay=0, deadline=500, st
             status = 200
             if mode == 'invalid':
                 reply['request_id'] = 'wrong_id'
-            elif mode == 'queue':
-                status = 503
+            elif mode in ('queue', 'contradictory'):
+                status = 503 if mode == 'queue' else 418
                 reply = dict(schema_version=1, request_id=request['request_id'], replica_id='a', error_code='queue_full')
             elif mode == 'redirect':
                 status = 302
@@ -116,7 +116,7 @@ def run_case(binary, root, name, mode, rate=20, vus=8, delay=0, deadline=500, st
         for event in events:
             validate_document('client-event', event)
     expected = {'success': 'success', 'invalid': 'invalid_response', 'queue': 'queue_full',
-                'redirect': 'invalid_response', 'reset': 'transport_error'}
+                'redirect': 'invalid_response', 'reset': 'transport_error', 'contradictory': 'invalid_response'}
     if name == 'deadline':
         expected['success'] = 'deadline'
     assert events and all(e['outcome'] == expected[mode] for e in events), (name, events)
@@ -153,7 +153,7 @@ def main():
         raise ValueError('pinned k6 v2.3.0 required')
     args.output.mkdir(parents=True, exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix='t13-synthetic_test_fixture-', dir=args.output.resolve()))
-    for mode in ('success', 'invalid', 'queue', 'redirect', 'reset'):
+    for mode in ('success', 'invalid', 'queue', 'redirect', 'reset', 'contradictory'):
         run_case(args.k6.resolve(), root, mode, mode)
     run_case(args.k6.resolve(), root, 'deadline', 'success', delay=.15, deadline=50)
     run_case(args.k6.resolve(), root, 'drops', 'success', rate=100, vus=1, delay=.1)

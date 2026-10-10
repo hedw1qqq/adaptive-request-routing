@@ -73,6 +73,25 @@ export function runSelfTests() {
   equal(clientEvent(p, identity, { status: 302, body: '' }, 1000, 1002, 900).outcome, 'invalid_response');
   const queue = { status: 503, body: JSON.stringify({ schema_version: 1, error_code: 'queue_full', request_id: identity.request_id, replica_id: 'a' }) };
   equal(clientEvent(p, identity, queue, 1000, 1002, 900).outcome, 'queue_full');
+  // Literal HTTP v1 contract, independent of the implementation's lookup.
+  for (const [code, status, expected] of [
+    ['invalid_request', 400, 'invalid_request'], ['request_too_large', 413, 'request_too_large'],
+    ['queue_full', 503, 'queue_full'], ['router_overload', 503, 'router_overload'],
+    ['no_healthy', 503, 'no_healthy'], ['unavailable', 503, 'upstream_failure'],
+    ['upstream_5xx', 500, 'upstream_failure'], ['deadline', 504, 'deadline'],
+    ['transport_error', 502, 'transport_error'], ['invalid_response', 502, 'invalid_response'],
+    ['client_cancel', 502, 'client_cancel'], ['not_sent', 502, 'not_sent'],
+    ['internal_error', 502, 'upstream_failure']]) {
+    const body = JSON.stringify({ schema_version: 1, error_code: code, request_id: identity.request_id, replica_id: 'a' });
+    equal(clientEvent(p, identity, { status, body }, 1000, 1002, 900).outcome, expected);
+    for (const wrongStatus of [200, 400, 418, 500, 502, 503, 504]) {
+      if (wrongStatus === status) continue;
+      const invalid = clientEvent(p, identity, { status: wrongStatus, body }, 1000, 1002, 900);
+      equal([invalid.outcome, invalid.error_code, invalid.replica_id, invalid.status],
+        ['invalid_response', 'invalid_response', null, wrongStatus]);
+    }
+  }
+  equal(clientEvent(p, identity, { ...queue, body: queue.body.replace('queue_full', 'upstream_failure') }, 1000, 1002, 900).outcome, 'invalid_response');
   rejects(() => clientEvent(p, identity, res, 1000, 999, 900));
   rejects(() => clientEvent(p, identity, res, 1000, 1002, 1001));
   const summary = summarize(p, { metrics: { arr_started: { values: { count: 9 } }, arr_terminal: { values: { count: 9 } },

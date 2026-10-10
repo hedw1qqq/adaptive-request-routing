@@ -41,6 +41,8 @@ MVP — правильный public lifecycle и RR/Random HTTP path. Не на�
 
 Точка продолжения 10.10.2026: T01–T13 реализованы и имеют hosted CI evidence; estimator gate T07 проверен на всех latency variants в T11. T12 сохраняет bounded raw/metrics/immutable decision diagnostics; actual HTTP logging equivalence EWMA/Peak/DAE закрывает trace gate T10. T13 реализует k6 arrivals и оба client timings; precision bound ещё не установлен. T14 pure planner проверяет468/738jobs и общий paired order; следующий этап — strict config resolution и runtime runner/Compose, включая реальный Grafana import/rendering. CI/Issue status — PROJECT_STATUS. PR29 слит после исправления недетерминированных timing tests. Не повторять выполненную реализацию. Для custom targets обязательны отдельные `--replica-admin ID=URL`; CPU checksum offline остаётся T15. Evidence — docs/development/t10–t14 verification; ADR0004–0006 сохраняют принятые границы.
 
+Ревью T13/T14 учтено в [ADR0007](docs/adr/0007-plan-registration-and-error-status.md): clientEvent проверяет таблицу HTTP status/error_code, включая503/unavailable; несовпадения дают invalid_response. Planner имеет budget/preliminary и registered режимы. Для registered использовать LoadRegistration→Options→BuildPlan или CLI `plan --mode registered --registration <path.json>`; n/phases/seed/rates берутся из strict файла, любые budget flags запрещены. Не восстанавливать E09 defaults в будущем resolver: final e09_rates, registration_sha256 и e09_source должны попасть в frozen config и T15 manifest. Нестандартная сетка требует hashed pilot selection+inputs; schema validation не проверяет существование/хеши и не подтверждает научную корректность выбора. T15/T19 обязаны повторно проверить evidence hashes. Registered plan не означает scientific freeze, разрешение main или precision gate passed.
+
 ## 5. Обязательства по algorithms и причинности
 
 Все A01–A07 реализуются, но не образуют полное произведение со всеми сценариями. Каноническая пара IDs (algorithm,variant) задаёт default/no_age/single/no_explore/with_age.
@@ -54,6 +56,8 @@ H1/H2: DAE против no_age, один и тот же config кроме β и 
 ## 6. Измерения и экспериментальная матрица
 
 Полный Date.now client call — SLO/errors/H1/H3 с ±1 ms sensitivity. Native k6 Response.timings.duration — success p99 H2, без DNS/connect. Сохранить оба и не писать end-to-end non-inferiority по native результату. T13/T16 обязаны обосновать δ_native; float или ns storage сами по себе не доказательство точности. При gate failure H2=measurement-limited, не заменять на router spans.
+
+Открытый P1 до T19: сейчас δ_native неизвестна и h2_eligible=false. Нельзя делать вывод о5% границе ухудшения H2 до bound относительно matched DAE/no_age pilot p99 по ADR0002/metrics и проверки положительного main denominator. Функциональные k6 fixtures и зарегистрированные длительности этот gate не закрывают.
 
 H1: E05a первые5 s, DAE/no_age; H2: E01α.5 весь measurement, та же пара; H3: E05a первые60 s, DAE/Peak. Полные thresholds/guards и family rules — hypotheses/statistical-analysis. H1 требует pilot sample/timeline gates. Непройденная гипотеза не разрешает сменить окно после данных.
 

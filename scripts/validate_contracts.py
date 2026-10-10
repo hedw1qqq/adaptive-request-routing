@@ -117,6 +117,16 @@ def validate_document(name, document):
             require((event['type'] == 'state') == (event['state'] is not None), 'event state/type mismatch')
             previous = event['offset_s']
             event_ids.add(event['event_id'])
+    elif name in ('plan-registration', 'e09-pilot-selection'):
+        rates = document['e09_rates']
+        require(all(a < b for a, b in zip(rates, rates[1:])), 'E09 rates must be strictly increasing')
+        references = document['inputs'] if name == 'e09-pilot-selection' else ([document['e09_source']] if document['e09_source'] else [])
+        paths = [r['path'] for r in references]
+        require(len(set(paths)) == len(paths), 'duplicate pilot input')
+        for path in paths:
+            require('\\' not in path and not path.startswith('/') and ':' not in path
+                    and all(part not in ('', '.', '..') for part in path.split('/')), 'unsafe artifact path')
+        # Filesystem/hash checks are performed by Go LoadRegistration, not schema validation.
     elif name == 'routing-config':
         key = {'p2c_ewma':'ewma','p2c_peak_ewma':'peak','p2c_dae':'dae'}.get(document['policy_id'])
         validate_policy(document['policy_id'], document['variant'], document.get(key, {}))

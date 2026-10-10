@@ -1,5 +1,11 @@
 # T13 — arrivals и два client измерителя
 
+## Дополнение по ревью 10.10.2026
+
+До исправления negative k6 fixture классифицировала HTTP418/invalid_request как invalid_request вместо invalid_response. Теперь140 assertions проверяют literal HTTP v1 table: positive mappings, несовместимые статусы для каждого кода, неизвестный wire code и503/unavailable→upstream_failure. Реальная controlled HTTP418/queue_full fixture также даёт invalid_response. Все9 functional cases сохраняют physical request/terminal/counter reconciliation; новое ignored artifact root tmp/t13-synthetic_test_fixture-iw1anpqk. Native precision gate остаётся открытым P1 для T16/T19, не закрыт исправлением классификации.
+
+Обнаружено, что k6 возвращает exit0 при обычной exception итерации selftest. CI теперь дополнительно требует marker ARR_SELFTEST N passed, который появляется только после всех assertions; один process exit0 не считается доказательством. Это защита самой проверки. Исторические47 assertions/8 cases ниже относятся к первоначальному T13 milestone.
+
 10.10.2026. Реализованы load/core.mjs, thin k6 adapter, strict load-plan schema, functional checks и source report. [ADR0005](../adr/0005-k6-generator-boundaries.md), [precision report](../../load/precision-report.md).
 
 ## Проверки

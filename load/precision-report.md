@@ -24,4 +24,6 @@ Request.go создаёт GetBody; [Go1.26.8 transport.go](https://github.com/go
 
 `native_error_bound_ns=null`, `native_resolution_ns=null`, `h2_eligible=false`. T16 должен измерить platform/chain и обосновать bound по ADR0002 и matched pilot p99; minimum-positive delta либо float digits сами по себе insufficient. Непройденный gate означает H2 measurement-limited, не failure научной честности.
 
+Ревью 10.10.2026: это **открытый P1 gate до T19**, а не исправленная калибровка. Без δ_native≤min(0.05ms,.005·min(q99_DAE,pilot,q99_noage,pilot)) по трём валидным matched E01 α=.5 pilot blocks нельзя подтверждать5% H2 non-inferiority. При missing/nonpositive reference либо unknown absolute bound зависимое confirmatory H2 не допускается; не заменять его router spans и не объявлять precision подтверждённой по успешным functional fixtures. Проверенный registered plan ADR0007 оставляет precision_gate unverified.
+
 Fixture .1234567ms→123457ns и все unit vectors вычисленные. Backward wall clock fixture отклоняется, missing/invalid native сохраняется null+reason даже у HTTP success. Functional observations не выдаются за timer calibration или исследовательские percentiles.

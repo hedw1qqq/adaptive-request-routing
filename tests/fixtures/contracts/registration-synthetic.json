@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "protocol_version": 2,
+  "kind": "protocol2_plan_registration",
+  "primary_blocks": 10,
+  "warmup_seconds": 90,
+  "drain_seconds": 5,
+  "cooldown_seconds": 30,
+  "schedule_order_seed": 300000,
+  "e09_rates": [0.8, 1, 1.2],
+  "e09_source": null
+}

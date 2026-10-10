@@ -144,7 +144,7 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T02, T05.
 - **Приоритет / сложность:** P0 / M.
 - **Изменения:** load scenarios, JSON terminal events через stdout/runner, index/seed validation и plan generator; clock source/resolution в manifest.
-- **Приёмка:** одна iteration→одна attempt; full-call для SLO, native без DNS/connect для H2; float ms не округляются до integer ms; null/missing native у success не скрывается; clock sources и conversion tested.
+- **Приёмка:** одна iteration→одна attempt; full-call для SLO, native без DNS/connect для H2; float ms не округляются до integer ms; null/missing native у success не скрывается; clock sources и conversion tested; допустимые HTTP status↔error_code по interfaces, несовпадения/unknown дают invalid_response.
 - **Проверка:** source review закреплённого k6, unit conversion/clock fixtures, fast endpoint rate/drop/backpressure, классы неизменны между policies; precision report для T16.
 
 ## T14 — Реализовать runner и fault timeline
@@ -155,8 +155,8 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T04, T07, T12, T13.
 - **Приоритет / сложность:** P0 / L.
 - **Изменения:** runner, S1–S7 и E10 plan, все variants в общем paired order; protocol/version, clock/timeline records.
-- **Приёмка:** план даёт 468 workload runs при n10 либо738 при n20 плюс E10/pilot/calibration/reproduction отдельно; reused comparators не дублируются; interruption/cleanup безопасны.
-- **Проверка:** plan counts и duration arithmetic, failure injection, event uncertainty≤10ms для H1, two-invalid-attempt stop и новый run_id при repeat.
+- **Приёмка:** план даёт 468 workload runs при n10 либо738 при n20 плюс E10/pilot/calibration/reproduction отдельно; reused comparators не дублируются; budget и registered режимы разделены; зарегистрированные n/phases/seed/E09 rates совпадают с файлом, нестандартные rates требуют проверенных pilot source/input hashes; interruption/cleanup безопасны.
+- **Проверка:** plan counts/duration/order; override E09 и provenance corruption/missing/escape; zero phases только в budget, registered mismatch rejected; failure injection, event uncertainty≤10ms для H1, two-invalid-attempt stop и новый run_id при repeat.
 
 ## T15 — Реализовать артефакты и архивирование
 
@@ -177,7 +177,7 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T11, T15, T18.
 - **Приоритет / сложность:** P0 / L плюс машинное время.
 - **Изменения:** pilot artifacts/precision evidence, C_ref, VU/resources, fixed n/warmup/rates и бюджет.
-- **Приёмка:** C_ref policy-independent; headroom генератора; δ_native обоснована и проходит gate либо H2 measurement-limited; H1≥1000 отправок/5s; условия main freeze явно оценены.
+- **Приёмка:** C_ref policy-independent; headroom генератора; δ_native обоснована независимо от формата ns и проходит min(0.05ms,.005·min pilot p99 DAE/no_age) E01 α=.5 по ADR0002 либо H2 measurement-limited; при unknown bound нельзя делать вывод о5% non-inferiority; H1≥1000 отправок/5s; выбор E09 записан с hash provenance; условия main freeze явно оценены.
 - **Проверка:** capacity/clock/raw review, rate/drops/visit counts, seed separation; CI precision assessment по contrasts, не выбор победившей формулы.
 
 ## T17 — Реализовать проверяемую аналитику
@@ -210,7 +210,7 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T16, T17.
 - **Приоритет / сложность:** P0 / S.
 - **Изменения:** preregistration document, frozen configs и git tag; experiment_id.
-- **Приёмка:** O04/O07 решены: main H2 допускается только при precision gate; H1 sample/timeline gate; S1–S7 counts и E10 отдельны; H1/H2/H3 boundaries и guards однозначны; все variants включены в order schedule.
+- **Приёмка:** O04/O07 решены: main H2 допускается только при precision gate; H1 sample/timeline gate; S1–S7 counts и E10 отдельны; H1/H2/H3 boundaries и guards однозначны; все variants включены в order schedule; final E09 rates/source и registration SHA256 включены в frozen configs/manifest, hashes перепроверены; n/warmup90или180/drain5/cooldown30 совпадают с registered plan. Registered kind сам по себе не закрывает AC10.
 - **Проверка:** checklist API/baseline/measurement/causality; config-diff и runner plan; timestamp/tag до main.
 
 ## T20 — Выполнить основную сравнительную серию

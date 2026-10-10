@@ -119,7 +119,12 @@ export function nativeTiming(timings) {
 }
 
 function optionalTiming(value) { return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null; }
-const errors = new Set(['upstream_failure', 'queue_full', 'transport_error', 'deadline', 'client_cancel', 'invalid_response', 'not_sent', 'router_overload', 'no_healthy', 'invalid_request', 'request_too_large']);
+// HTTP v1 /v1/work responses, not the broader public Outcome/admin enums.
+const errorStatus = Object.freeze({ invalid_request: 400, request_too_large: 413,
+  queue_full: 503, router_overload: 503, no_healthy: 503, unavailable: 503,
+  upstream_5xx: 500, deadline: 504, transport_error: 502, client_cancel: 502,
+  invalid_response: 502, not_sent: 502, internal_error: 502 });
+const upstreamErrors = new Set(['upstream_5xx', 'unavailable', 'internal_error']);
 
 export function clientEvent(p, request, response, beforeMS, afterMS, originMS) {
   requireValue(integer(beforeMS) && integer(afterMS) && integer(originMS) && afterMS >= beforeMS && beforeMS >= originMS, 'invalid/backward client clock');
@@ -145,8 +150,9 @@ export function clientEvent(p, request, response, beforeMS, afterMS, originMS) {
     try {
       keys(body, ['schema_version', 'error_code', 'request_id', 'replica_id']);
       requireValue(body.schema_version === 1 && identifier(body.error_code, 128) && (body.request_id === null || body.request_id === request.request_id) && (body.replica_id === null || identifier(body.replica_id, 64)), 'invalid error envelope');
+      requireValue(Object.prototype.hasOwnProperty.call(errorStatus, body.error_code) && errorStatus[body.error_code] === status, 'inconsistent HTTP status/error_code');
       error = body.error_code; replica = body.replica_id;
-      outcome = errors.has(error) ? error : (error === 'upstream_5xx' || error === 'internal_error' ? 'upstream_failure' : 'invalid_response');
+      outcome = upstreamErrors.has(error) ? 'upstream_failure' : error;
     } catch (_) { /* retain invalid_response */ }
   }
   return { schema_version: 1, protocol_version: 2, run_id: p.run_id, request_id: request.request_id,

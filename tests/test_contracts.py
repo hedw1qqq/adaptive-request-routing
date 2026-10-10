@@ -11,6 +11,26 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContractTests(unittest.TestCase):
+    def test_plan_registration_and_selection(self):
+        valid = json.loads((ROOT / 'tests/fixtures/contracts/registration-synthetic.json').read_text('utf-8'))
+        validate_document('plan-registration', valid)
+        for update in ({'warmup_seconds': 0}, {'drain_seconds': 0}, {'cooldown_seconds': 0},
+                       {'e09_rates': [.6, .8, 1]}, {'e09_rates': [.8, .8, 1.2]}):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                validate_document('plan-registration', valid | update)
+        reference = {'path': 'synthetic_test_fixture.jsonl', 'sha256': 'a' * 64}
+        selected = valid | {'e09_rates': [.65, .85, 1.05], 'e09_source': reference}
+        validate_document('plan-registration', selected)
+        with self.assertRaises(ValueError):
+            validate_document('plan-registration', selected | {'e09_rates': [1.05, .85, .65]})
+        selection = {'schema_version': 1, 'protocol_version': 2, 'kind': 'e09_pilot_selection',
+                     'pilot_block_ids': [1001, 1002, 1003], 'e09_rates': [.65, .85, 1.05], 'inputs': [reference]}
+        validate_document('e09-pilot-selection', selection)
+        for update in ({'inputs': []}, {'pilot_block_ids': [2001, 2002, 2003]},
+                       {'e09_rates': [1.05, .85, .65]}, {'inputs': [reference, reference]}):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                validate_document('e09-pilot-selection', selection | update)
+
     def test_load_plan_boundaries(self):
         valid = json.loads((ROOT / 'load/functional-plan.json').read_text('utf-8'))
         validate_document('load-plan', valid)
@@ -30,7 +50,8 @@ class ContractTests(unittest.TestCase):
         for name in ('config', 'work-request', 'work-response', 'admin-state', 'client-event',
                      'router-event', 'replica-event', 'health-event', 'policy-trace', 'timeline', 'manifest',
                      'generator-summary', 'load-plan', 'resource-sample', 'routing-config', 'routing-outcome',
-                     'routing-completion', 'routing-error', 'error-response', 'admin-response'):
+                     'routing-completion', 'routing-error', 'error-response', 'admin-response',
+                     'plan-registration', 'e09-pilot-selection'):
             with self.subTest(name=name):
                 self.schema(name)
 
