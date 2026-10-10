@@ -2,6 +2,8 @@
 
 10.10.2026. [ADR0011](../adr/0011-control-timeline.md). Реализован отдельный `internal/experiment.Controller`; полного научного runner пока нет.
 
+Commits e22e779/61946fc; [CI38082769842 success](https://github.com/hedw1qqq/adaptive-request-routing/actions/runs/38082769842) по всем3jobs: Go/vet/build/race/consumer, schemas/Go→Python control fixtures/k6 и container-functional. В logs подтверждены76timeline rows,140k6assertions и72CLI/Python/k6job fixtures.
+
 ## Реализованное поведение
 
 `NewController(runID, []AdminTarget, ControlOptions)` сохраняет собственную карту уникальных HTTP admin origins. `Initialize(ctx, Config)` проверяет и копирует весь config, применяет полный `initial_states` параллельно и разрешает measurement только после всех корректных ACK и успешного recorder. `RunEvents(ctx, TimeAnchor)` использует этот неизменяемый snapshot, ожидает фактический host phase origin и параллельно отправляет targets одного события. Каждый batch разрешён один раз; заранее проверяются collisions `(target,event_id)` и лимит4096commands. Ошибки preflight ничего не отправляют. Новая попытка требует fresh процессов и нового controller/run_id.
