@@ -23,4 +23,6 @@ Unit tests: foreign/run/service/role/oneoff/image/admin identity, state/restart 
 
 ## Открытые gates
 
+Hosted [CI38084514672](https://github.com/hedw1qqq/adaptive-request-routing/actions/runs/38084514672) для commit b0f74cc завершился success во всех трёх jobs: go, schemas и container-functional. Последний запускает свежий Linux Compose fixture с `--control-check`, включая реальные stop/start, generation/readiness и последующий k6/raw/metrics/drain/cleanup; текущая форма control report со schema/protocol проверена. Это functional evidence, не исследовательские данные.
+
 CLI intervals включают ownership/pre/post checks и не подтверждают H1≤10ms. Anchor uncertainty в fixture неизвестна; H2 native bound не установлен. Generation marker не заменяет raw boot correlation: restart был до traffic, active kill completeness/O08 пока не проверены. Actual producer anchor, warmup/barrier/run/collect, resources, repeats/interruption и T15 seal обязательны. T14/AC08/AC10 не закрыты.
