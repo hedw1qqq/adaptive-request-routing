@@ -16,6 +16,8 @@ python scripts/validate_contracts.py config tests/fixtures/contracts/config-vali
 
 Validator проверяет и schema, и межполе́вые инварианты: unique IDs, endpoint/count, ordered event times, equal fixed VUs, deadline ordering, variant coefficients, scales, native conversion и full-call alias. JSON/YAML duplicate keys и nonfinite values запрещены. Manifest/checksum completeness выполняет будущий T15; schema validation сама по себе не доказывает valid run.
 
+Go loader T14 использует embedded schemas офлайн (`schemas/validate.go`), без Python subprocess. YAML anchors/aliases/merges/nonstring keys запрещены обоими loader. Config arrival fields start_rate_rps и stages.transition добавлены совместимо; resolved output сохраняет их явно. Runtime дополнительно требует представимость durations, целые ms для k6 и offsets событий внутри measurement. Семантика и boundaries — [ADR0009](../docs/adr/0009-config-load-resolution.md), [проверка](../docs/development/t14-config-verification.md).
+
 Все timestamps/elapsed/artifact intervals — integer ns; score и estimator — float seconds; исходный native HTTP duration — float ms. Nullable stage/timing поля означают отсутствие измерения, не ноль. `schema_version=1`, `protocol_version=2` обязательны у raw records и manifest; HTTP/admin имеют свои v1 contracts. Timestamp UTC — строка; runtime дополнительно проверяет формат/clock bounds при записи.
 
 `tests/fixtures/contracts/*` — **synthetic_test_fixture**. Пример C_ref=1000, VU/CPU sets и любые времена проверяют только контракт, не являются калибровкой/рекомендацией оборудования. В resolved experiment config эти числа заменяются подтверждёнными pilot/calibration значениями. Runtime configs без калибровки не объявляются confirmatory-ready.

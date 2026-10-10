@@ -27,7 +27,7 @@
 | workload.distribution | deterministic в core; mixture в E11 |
 | workload.long_fraction / short_ms / long_ms | E11: .05/5/105; E11b: .05/6/86, обе mean10 ms |
 | arrivals.reference_capacity_rps | Из frozen calibration manifest, не выдумывать |
-| arrivals.stages | Длительности и rates в requests/s, рассчитанные из αC_ref; после округления сохранить числа |
+| arrivals.start_rate_rps / stages | Начальная целая rate; duration_s в целых ms, целые rate_rps≤10^9 и transition=hold/ramp. αC_ref округляется и сохраняется до execution |
 | arrivals.preallocated_vus / max_vus | Из калибровки генератора; в серии фиксированы и равны для исключения динамического allocation |
 | deadlines.router_ms / client_ms / dial_ms | 2000 / 2500 / 200 |
 | router.max_inflight / request_limit_bytes | 4096 / 4096 |

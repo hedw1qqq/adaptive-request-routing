@@ -11,6 +11,24 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContractTests(unittest.TestCase):
+    def test_arrival_stage_contract(self):
+        valid = json.loads((ROOT / 'tests/fixtures/contracts/config-valid.json').read_text('utf-8'))
+        valid['arrivals']['start_rate_rps'] = 200
+        valid['arrivals']['stages'] = [{'duration_s': 420, 'rate_rps': 1100, 'transition': 'ramp'}]
+        validate_document('config', valid)
+        for change in ('transition', 'rate', 'duration', 'event_end'):
+            d = copy.deepcopy(valid)
+            if change == 'transition':
+                d['arrivals']['stages'][0]['transition'] = 'guess'
+            elif change == 'rate':
+                d['arrivals']['stages'][0]['rate_rps'] = 500.5
+            elif change == 'duration':
+                d['arrivals']['stages'][0]['duration_s'] = .0001
+            else:
+                d['events'] = [dict(offset_s=420, event_id='after_end', replica_ids=['replica-1'], type='stop', state=None)]
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate_document('config', d)
+
     def test_plan_registration_and_selection(self):
         valid = json.loads((ROOT / 'tests/fixtures/contracts/registration-synthetic.json').read_text('utf-8'))
         validate_document('plan-registration', valid)
@@ -129,7 +147,8 @@ class ContractTests(unittest.TestCase):
 
     def test_duplicate_keys_and_nonfinite_are_rejected(self):
         for body, suffix in (('{"a":1,"a":2}', '.json'), ('{"a":NaN}', '.json'),
-                             ('a: 1\na: 2\n', '.yaml')):
+                             ('a: 1\na: 2\n', '.yaml'), ('a: &x 1\nb: *x', '.yaml'),
+                             ('1: value', '.yaml'), ('a: {<<: {b: 1}}', '.yaml')):
             with self.subTest(body=body), self.assertRaises(ValueError):
                 load_document(body, suffix)
 

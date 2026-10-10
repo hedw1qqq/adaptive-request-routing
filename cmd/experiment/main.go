@@ -25,8 +25,11 @@ func run(args []string, output io.Writer) error {
 	if len(args) != 0 && args[0] == "--version" {
 		return command.VersionOnly("experiment", args, output)
 	}
+	if len(args) != 0 && (args[0] == "validate" || args[0] == "resolve") {
+		return configCommand(args, output)
+	}
 	if len(args) == 0 || args[0] != "plan" {
-		return errors.New("experiment: use plan or --version; execution is not implemented yet")
+		return errors.New("experiment: use validate, resolve, plan or --version; execution is not implemented yet")
 	}
 	flags := flag.NewFlagSet("experiment plan", flag.ContinueOnError)
 	flags.SetOutput(output)
@@ -88,4 +91,42 @@ func run(args []string, output io.Writer) error {
 	encoder := json.NewEncoder(output)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(p)
+}
+
+func configCommand(args []string, output io.Writer) error {
+	f := flag.NewFlagSet("experiment "+args[0], flag.ContinueOnError)
+	f.SetOutput(output)
+	path := f.String("config", "", "strict JSON or YAML configuration")
+	var runID, endpoint *string
+	var warmup, drain *int
+	if args[0] == "resolve" {
+		runID = f.String("run-id", "", "new execution identity")
+		endpoint = f.String("endpoint", "", "generator HTTP /v1/work endpoint")
+		warmup = f.Int("warmup-seconds", 90, "preliminary warmup duration")
+		drain = f.Int("drain-seconds", 5, "graceful stop duration")
+	}
+	if err := f.Parse(args[1:]); err != nil {
+		return err
+	}
+	if *path == "" || f.NArg() != 0 {
+		return errors.New("config path required; no positional arguments")
+	}
+	c, err := experiment.LoadConfig(*path)
+	if err != nil {
+		return err
+	}
+	encoder := json.NewEncoder(output)
+	encoder.SetIndent("", "  ")
+	if args[0] == "validate" {
+		return encoder.Encode(struct {
+			Kind            string            `json:"kind"`
+			ResearchResults bool              `json:"research_results"`
+			Config          experiment.Config `json:"config"`
+		}{Kind: "protocol2_config_validation", Config: c})
+	}
+	r, err := experiment.ResolveLoad(c, experiment.ResolveOptions{RunID: *runID, Endpoint: *endpoint, WarmupSeconds: *warmup, DrainSeconds: *drain})
+	if err != nil {
+		return err
+	}
+	return encoder.Encode(r)
 }

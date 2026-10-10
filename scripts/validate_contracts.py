@@ -21,13 +21,20 @@ def unique_pairs(pairs):
 
 
 class StrictLoader(yaml.SafeLoader):
-    pass
+    def compose_node(self, parent, index):
+        event = self.peek_event()
+        if isinstance(event, yaml.events.AliasEvent) or getattr(event, 'anchor', None):
+            raise ValueError('YAML anchors and aliases forbidden')
+        return super().compose_node(parent, index)
 
 
 def yaml_mapping(loader, node):
     # Merge keys introduce hidden settings; resolved configs must be explicit.
-    return unique_pairs((loader.construct_object(k, deep=True),
-                         loader.construct_object(v, deep=True)) for k, v in node.value)
+    pairs = []
+    for k, v in node.value:
+        require(k.tag == 'tag:yaml.org,2002:str', 'YAML string keys required')
+        pairs.append((loader.construct_object(k, deep=True), loader.construct_object(v, deep=True)))
+    return unique_pairs(pairs)
 
 
 StrictLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, yaml_mapping)
@@ -108,10 +115,14 @@ def validate_document(name, document):
             mean = (1-workload['long_fraction'])*workload['short_ms'] + workload['long_fraction']*workload['long_ms']
             require(math.isclose(mean, workload['mean_service_ms'], rel_tol=1e-10), 'mixture mean mismatch')
         previous = -1
+        total = sum(s['duration_s'] for s in d['arrivals']['stages'])
+        require(all(s['duration_s']*1000 == math.trunc(s['duration_s']*1000)
+                    for s in d['arrivals']['stages']), 'stage requires whole milliseconds')
         event_ids = set()
         replica_ids = {e['id'] for e in endpoints}
         for event in d['events']:
             require(event['offset_s'] > previous, 'event times must strictly increase')
+            require(event['offset_s'] < total and event['offset_s']*1000 == math.trunc(event['offset_s']*1000), 'event outside measurement or submillisecond')
             require(event['event_id'] not in event_ids, 'duplicate event ID')
             require(set(event['replica_ids']) <= replica_ids and len(set(event['replica_ids'])) == len(event['replica_ids']), 'invalid event replica targets')
             require((event['type'] == 'state') == (event['state'] is not None), 'event state/type mismatch')

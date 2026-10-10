@@ -155,8 +155,8 @@ P0 — блокирует достоверный результат; P1 — об
 - **Зависимости:** T04, T07, T12, T13.
 - **Приоритет / сложность:** P0 / L.
 - **Изменения:** runner, S1–S7 и E10 plan, все variants в общем paired order; protocol/version, clock/timeline records.
-- **Приёмка:** план даёт 468 workload runs при n10 либо738 при n20 плюс E10/pilot/calibration/reproduction отдельно; reused comparators не дублируются; budget и registered режимы разделены; зарегистрированные n/phases/seed/E09 rates совпадают с файлом, нестандартные rates требуют проверенных pilot source/input hashes; interruption/cleanup безопасны.
-- **Проверка:** plan counts/duration/order; override E09 и provenance corruption/missing/escape; zero phases только в budget, registered mismatch rejected; failure injection, event uncertainty≤10ms для H1, two-invalid-attempt stop и новый run_id при repeat.
+- **Приёмка:** план даёт 468 workload runs при n10 либо738 при n20 плюс E10/pilot/calibration/reproduction отдельно; reused comparators не дублируются; budget и registered режимы разделены; зарегистрированные n/phases/seed/E09 rates совпадают с файлом, нестандартные rates требуют проверенных pilot source/input hashes; validate/resolve сохраняют seeds и policy zeros, hold/ramp имеют однозначный смысл; interruption/cleanup безопасны.
+- **Проверка:** strict JSON/YAML negatives и uint64 boundary, roundtrip policy zeros, независимые E02/E03/E08 load timelines и output schema/k6 validation; plan counts/duration/order; override E09 и provenance corruption/missing/escape; zero phases только в budget, registered mismatch rejected; failure injection, event uncertainty≤10ms для H1, two-invalid-attempt stop и новый run_id при repeat.
 
 ## T15 — Реализовать артефакты и архивирование
 

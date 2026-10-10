@@ -15,6 +15,9 @@
   "docker_client_observed": "28.3.2",
   "compose_observed": "2.38.2-desktop.1",
   "go_yaml": "gopkg.in/yaml.v3@v3.0.1",
+  "go_jsonschema": "github.com/santhosh-tekuri/jsonschema/v6@v6.0.3",
+  "go_jsonschema_source_commit": "b0fc661f4939578bc429f408c18202573dbafcc4",
+  "go_jsonschema_verified_at": "2026-10-10",
   "prometheus_client_golang": "v1.25.0",
   "prometheus_client_verified_at": "2026-10-10",
   "image_digest_status": "pinned_functional_runtime_verified_main_runner_pending",
@@ -25,6 +28,7 @@
     "prometheus": "https://api.github.com/repos/prometheus/prometheus/releases/tags/v3.15.0",
     "grafana": "https://api.github.com/repos/grafana/grafana/releases/tags/v13.2.3",
     "yaml": "https://proxy.golang.org/gopkg.in/yaml.v3/@v/v3.0.1.info",
+    "go_jsonschema": "https://github.com/santhosh-tekuri/jsonschema/tree/v6.0.3",
     "prometheus_client_golang": "https://github.com/prometheus/client_golang/releases/tag/v1.25.0"
   }
 }

@@ -9,7 +9,7 @@
 | AC05 Policies | A01–A07/variants соответствуют protocol2; Peak pinned, matched no_age | Source-trace/cold/idle/Get/Snapshot tests, β-only config diff, negative fixtures | F04 |
 | AC06 Concurrency | Нет race, double complete, отрицательных n | Race/stress и after-drain reconciliation | NF01, NF04 |
 | AC07 Observation | Raw complete, bounded labels, CPU/queue видимы; HTTP status/code согласованы | Два interval_name, native precision evidence, raw/age counts, observer invariance; negative mismatched HTTP fixtures | F09, NF03 |
-| AC08 Runner | Interrupted и invalid runs не теряются | Dry-run, failure injection, manifest/checksum audit | F10, NF11 |
+| AC08 Runner | Strict config и однозначные hold/ramp; interrupted и invalid runs не теряются | JSON/YAML negatives, exact seeds/zeros, load-plan timelines; dry-run, failure injection, manifest/checksum audit | F10, NF11 |
 | AC09 Calibration | Generator/router/replicas измерены отдельно | Curves, VU/rate validation, C_ref definition | NF05 |
 | AC10 Protocol | Default-only, precision, H1/H2/H3 windows, n/phases/E09 rates frozen с provenance | Frozen commit/tag и preregistration record; registered planner rejects mismatch, проверяет pilot source hashes | F12 |
 | AC11 Study | Матрица S1–S7 и E10 protocol2 выполнена либо отклонение заранее согласовано | Run index, invalid log, coverage matrix | F11, NF09 |

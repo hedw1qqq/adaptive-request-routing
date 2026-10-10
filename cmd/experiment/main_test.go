@@ -11,6 +11,25 @@ import (
 	"github.com/hedw1qqq/adaptive-request-routing/internal/experiment"
 )
 
+func TestConfigCLIValidationAndResolution(t *testing.T) {
+	path := "../../tests/fixtures/contracts/config-valid.json"
+	for _, args := range [][]string{{"validate", "--config", path}, {"resolve", "--config", path, "--run-id", "synthetic_cli", "--endpoint", "http://router:8080/v1/work"}} {
+		var out bytes.Buffer
+		if err := run(args, &out); err != nil {
+			t.Fatal(args, err)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(out.Bytes(), &doc); err != nil || doc["research_results"] != false {
+			t.Fatal("machine readable output", out.String(), err)
+		}
+	}
+	for _, args := range [][]string{{"validate"}, {"validate", "--config", path, "extra"}, {"resolve", "--config", path}, {"resolve", "--config", path, "--run-id", "x", "--endpoint", "http://router/v1/work", "--drain-seconds", "0"}} {
+		if err := run(args, &bytes.Buffer{}); err == nil {
+			t.Fatal("invalid CLI accepted", args)
+		}
+	}
+}
+
 func TestPlanCLIBudgetRatesAndModes(t *testing.T) {
 	var out bytes.Buffer
 	if err := run([]string{"plan", "--e09-rates", "0.65,0.85,1.05", "--warmup-seconds", "0"}, &out); err != nil {

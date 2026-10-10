@@ -196,6 +196,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "start_rate_rps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000
+        },
         "reference_capacity_rps": {
           "type": "number",
           "exclusiveMinimum": 0
@@ -211,8 +216,12 @@
                 "exclusiveMinimum": 0
               },
               "rate_rps": {
-                "type": "number",
-                "exclusiveMinimum": 0
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 1000000000
+              },
+              "transition": {
+                "enum": ["hold", "ramp"]
               }
             },
             "required": [
@@ -220,7 +229,8 @@
               "rate_rps"
             ]
           },
-          "minItems": 1
+          "minItems": 1,
+          "maxItems": 2048
         },
         "preallocated_vus": {
           "type": "integer",
