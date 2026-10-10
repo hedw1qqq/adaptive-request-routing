@@ -1,0 +1,33 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+)
+
+func TestVersionAndInvalidRouterFlags(t *testing.T) {
+	var output, logs bytes.Buffer
+	if err := run(context.Background(), []string{"--version"}, &output, &logs); err != nil || !strings.Contains(output.String(), "router") {
+		t.Fatal(output.String(), logs.String(), err)
+	}
+	for _, args := range [][]string{{"--replica", "bad"}, {"--replica", "a=http://user:secret@localhost:8081"}, {"--policy", "unknown"}, {"--variant", "no_age"}, {"--deadline", "0s"}, {"--listen", "bad address"}, {"--unexpected"}, {"positional"}} {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if err := run(ctx, args, &output, &logs); err == nil {
+			t.Fatal("invalid flags accepted", args)
+		}
+	}
+}
+func TestRouterCanceledStartupDrains(t *testing.T) {
+	var output, logs bytes.Buffer
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := run(ctx, []string{"--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--replica", "a=http://127.0.0.1:1"}, &output, &logs); err != nil {
+		t.Fatal(err)
+	}
+	if output.Len() != 0 {
+		t.Fatal("unstructured stdout")
+	}
+}

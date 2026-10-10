@@ -52,7 +52,7 @@ python -m pip install -r requirements/schema.lock
 python -m unittest discover -s tests -p test_contracts.py
 ```
 
-Отдельный consumer: из `tests/consumer` выполнить `go test ./...`. Linux correctness gate дополнительно выполняет `go test -race ./...`; shared CI не измеряет научную эффективность. Router и experiment пока предоставляют только `--version`.
+Отдельный consumer: из `tests/consumer` выполнить `go test ./...`. Linux correctness gate дополнительно выполняет `go test -race ./...`; shared CI не измеряет научную эффективность. Experiment пока предоставляет только `--version`.
 
 Самостоятельная реплика (данные 8081, admin/readiness 9081, JSONL в stdout):
 
@@ -60,7 +60,15 @@ python -m unittest discover -s tests -p test_contracts.py
 go run ./cmd/replica --id replica-1 --run-id manual --workers 4 --queue 64
 ```
 
-По умолчанию delay 10 ms и 256 символов результата; CLI имеет явные flags для workload/seed и listener. CPU-профиль требует `--profile cpu --cpu-iterations <фиксированное число>`, число определяется поздней калибровкой. Инструкции полного стенда появятся после T05/T14.
+По умолчанию delay 10 ms и 256 символов результата; CLI имеет явные flags для workload/seed и listener. CPU-профиль требует `--profile cpu --cpu-iterations <фиксированное число>`, число определяется поздней калибровкой.
+
+Во втором терминале маршрутизатор (данные 8080, health 9080):
+
+```text
+go run ./cmd/router --run-id manual --replica replica-1=http://127.0.0.1:8081
+```
+
+Work request: POST `http://127.0.0.1:8080/v1/work`, Content-Type application/json, body `{"schema_version":1,"run_id":"manual","request_id":"manual:0","work_index":0,"work_class":"short"}`. Другие цели задаются повторением `--replica ID=URL`; `--policy A02` выбирает Random. Остальные политики появятся в T09–T11. Active/passive health ещё не подключён (T07); readiness router отражает текущую библиотечную availability. Router JSONL и metrics добавляются в T12. Compose/runner — T14.
 
 ## Честность и воспроизводимость
 

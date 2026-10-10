@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"reflect"
 	"strings"
 	"unicode/utf8"
 )
@@ -92,6 +93,9 @@ func DecodeStrict(data []byte, destination any) error {
 	if bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
 		return errors.New("null document")
 	}
+	if err := exactFields(data, reflect.TypeOf(destination)); err != nil {
+		return err
+	}
 	if required, ok := destination.(interface{ RequiredKeys() []string }); ok {
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal(data, &fields); err != nil {
@@ -107,6 +111,49 @@ func DecodeStrict(data []byte, destination any) error {
 	decoder = json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	return decoder.Decode(destination)
+}
+
+// encoding/json accepts case-insensitive aliases even with DisallowUnknownFields.
+// v1 schemas use exact keys. Check struct names before the permissive decoder.
+func exactFields(data []byte, target reflect.Type) error {
+	if target == nil {
+		return errors.New("nil destination")
+	}
+	for target.Kind() == reflect.Pointer {
+		target = target.Elem()
+	}
+	if target.Kind() != reflect.Struct || bytes.Equal(bytes.TrimSpace(data), []byte("null")) {
+		return nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	names := make(map[string]reflect.Type, target.NumField())
+	for i := 0; i < target.NumField(); i++ {
+		field := target.Field(i)
+		if !field.IsExported() {
+			continue
+		}
+		name := strings.Split(field.Tag.Get("json"), ",")[0]
+		if name == "-" {
+			continue
+		}
+		if name == "" {
+			name = field.Name
+		}
+		names[name] = field.Type
+	}
+	for key, value := range fields {
+		field, exists := names[key]
+		if !exists {
+			return fmt.Errorf("unknown JSON field %s", key)
+		}
+		if err := exactFields(value, field); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func scanValue(decoder *json.Decoder) error {

@@ -22,10 +22,18 @@ Deadlock/утечки → contract/race/stress tests, no network under lock. Hid
 
 ## Checklist исполнения
 
-- [ ] T02 schemas и invalid fixtures покрывают keys/ranges/variants/intervals.
-- [ ] T03 сборка, CI, внешний consumer проверены.
-- [ ] T06 lifecycle/epochs/clock/Close/race приняты до HTTP.
+- [x] T02 schemas и invalid fixtures покрывают keys/ranges/variants/intervals.
+- [x] T03 сборка, CI, внешний consumer проверены.
+- [x] T06 lifecycle/epochs/clock/Close/race приняты до HTTP.
 - [ ] T04/T05/T07/T08 functional MVP принят.
 - [ ] T09–T11 все policies/variants и математические traces приняты.
 - [ ] T12–T18 raw/runner/analysis correctness и limited pilot приняты.
 - [ ] T19 prerequisites, hardware/time/storage budget подготовлены; main отдельно разрешён автором.
+
+## Уточнение T05 — HTTP adapter (10.10.2026)
+
+`internal/router` принимает immutable endpoint map и внутренний Accounting adapter с теми же публичными Pick/Complete/Snapshot types; основной экземпляр — routing.Balancer. Это позволяет T07 сериализовать health transitions с Complete без второго policy API. Запрос валидируется и ограничивается 4096 bytes до Pick. Deadline стартует после validation; каждому успешному Pick соответствует deferred Complete до клиентской записи. NotSent применяется, если context уже завершён после reserve, но RoundTrip ещё не начался.
+
+Один общий HTTP/1.1 Transport: без proxy/compression, MaxConnsPerHost ограничен admission cap, dial входит в общий deadline. Используется непосредственно RoundTrip: redirect не выполняется; POST body nonempty, GetBody=nil, нет idempotency header. Это запрещает transport replay; physical counters проверяются на reused connection/reset. Response body ограничен 32768 bytes, читается полностью до terminal/Complete. Success требует совпадения IDs и result: для delay — заданное число x; CPU — 16 lowercase hex, семантическая проверка checksum требует captured_multiplier и выполняется offline/генератором, policy этих данных не получает.
+
+Внутренний terminal receipt для T07/T12 содержит Outcome, Completion, attempted и upstream elapsed, но не выдаёт выдуманные score/age diagnostics. Canonical router JSONL/decision counters добавляются в T12. CLI T05 использует явные flags и replica ID=URL; runner T14 разрешит общий YAML в эти настройки. Transport IO и callbacks вне library lock. Проверки: strict bodies, mismatched/oversized/truncated upstream, redirects, 5xx/queue_full, router deadline, client disconnect, overload/all-down, no-replay, not_sent, accounting drain.

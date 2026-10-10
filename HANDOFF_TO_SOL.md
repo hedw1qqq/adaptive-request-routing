@@ -39,6 +39,8 @@ DAE — экспериментальная комбинация известны
 
 MVP — правильный public lifecycle и RR/Random HTTP path. Не начинать с DAE, оставляя reserve/cancel/complete непроверенными.
 
+Точка продолжения 10.10.2026: T01/T02/T03/T06/T04 приняты; T05 имеет локальные tests/race и process proof, hosted CI сверяется по PROJECT_STATUS. `cmd/replica` и `cmd/router` запускаются с явными flags; `internal/router.Accounting` использует публичные lifecycle types для будущей сериализации health. Далее T07, затем T08. HTTP adapter проверяет delay result точно, CPU result по формату; checksum с captured multiplier проверяется отдельно. Raw router diagnostics и полный config loader ещё не реализованы. [T05 evidence](docs/development/t05-verification.md).
+
 ## 5. Обязательства по algorithms и причинности
 
 Все A01–A07 реализуются, но не образуют полное произведение со всеми сценариями. Каноническая пара IDs (algorithm,variant) задаёт default/no_age/single/no_explore/with_age.
