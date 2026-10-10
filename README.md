@@ -38,7 +38,7 @@ flowchart LR
 
 1. Прочитать handoff, AGENTS и канонические контракты.
 2. Проверить фактический прогресс T01–T13 и открытые вопросы оборудования/кафедры в PROJECT_STATUS.
-3. Продолжить T14 runner/Compose; [генератор и timing source report](load/README.md) уже реализованы, precision gate ещё не пройден.
+3. Продолжить T14 owned runtime/phase anchor/collection; [генератор](load/README.md) и [control executor](docs/development/t14-control-verification.md) реализованы, precision gates ещё не пройдены.
 4. До main runs завершить calibration, pilot и preregistration.
 
 Проверенные команды (Go1.27.2, Python≥3.10):

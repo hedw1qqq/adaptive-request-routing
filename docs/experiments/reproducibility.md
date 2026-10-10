@@ -18,7 +18,7 @@
 | router-events.jsonl | request_id, reserve/terminal offsets, token_id nullable, replica_id nullable, epoch, selected_reason (policy/explore/reject), n_before, score nullable, decision_wait_ns, decision_compute_ns, feedback_duration_ns, upstream_duration_ns nullable, attempted, outcome, penalty_sample_ns nullable, estimator_eligible, age_active, age_changes_winner |
 | policy-traces.jsonl | Отдельный observation-seed sample 1%: request_id, pair IDs, n_before, ages, estimator state, actual/hypothetical scores и winners; exact fields по metrics; фиксировать число sampled/lost |
 | replica-events.jsonl | request_id, replica_id, admit/start/end offsets, queue_duration_ns, service_duration_ns, captured_multiplier, work_class, outcome; поля непройденных стадий null |
-| timeline.jsonl | event_id, target, planned_offset, sent_utc, ack_utc, acknowledged state, outcome; actual uncertainty interval |
+| timeline.jsonl | Phase/action/origin, event/target/planned_offset, attempted, nullable sent/ack/actual bounds/anchor uncertainty/server reports/failure; [ADR0011](../adr/0011-control-timeline.md), strict timeline schema1 |
 | generator-summary.json | P/A/C, dropped_iterations, iterations, VU settings, achieved rates, k6 version |
 | resource-samples.jsonl | UTC/offset, component, CPU seconds, RSS bytes, throttling, host load; unavailable counters null |
 | logs/ | stderr/stdout и lifecycle errors, sans secrets |

@@ -2,6 +2,8 @@
 import argparse
 import json
 import math
+import re
+from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -141,6 +143,22 @@ def validate_document(name, document):
             require((event['type'] == 'state') == (event['state'] is not None), 'event state/type mismatch')
             previous = event['offset_s']
             event_ids.add(event['event_id'])
+    elif name == 'timeline':
+        d = document
+        require(all(d[k].strip() for k in ('run_id', 'event_id', 'target')), 'blank control identity')
+        for key in ('origin_utc', 'sent_utc', 'ack_utc', 'reported_applied_utc'):
+            value = d[key]
+            if value is not None:
+                require(re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})', value), 'timeline requires RFC3339 UTC')
+                try:
+                    parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+                except ValueError as exc:
+                    raise ValueError('invalid timeline timestamp') from exc
+                require(parsed.utcoffset() == timedelta(0), 'timeline timestamp must be UTC')
+        if d['outcome'] == 'applied':
+            require(d['actual_lower_offset_ns'] <= d['actual_upper_offset_ns'], 'reversed application bounds')
+        # JSON schema enforces attempt/ACK/outcome/state/report nullability.
+        # Server timestamps are not compared with the host's unsynchronized UTC.
     elif name == 'job-resolution':
         d = document
         c, j, p, load = d['config'], d['job'], d['plan'], d['load_plan']

@@ -11,6 +11,36 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContractTests(unittest.TestCase):
+    def test_timeline_relational_contract(self):
+        base = dict(schema_version=1, protocol_version=2, run_id='synthetic_test_fixture',
+                    event_id='degrade', target='replica-4', phase='measurement', action='state',
+                    origin_utc='2026-10-10T12:00:00Z', planned_offset_ns=1_000_000_000,
+                    attempted=True, sent_utc='2026-10-10T12:00:01Z', ack_utc='2026-10-10T12:00:01.003Z',
+                    state=dict(service_multiplier=5, available=True, fail_probability=0), outcome='applied',
+                    actual_lower_offset_ns=1_000_000_000, actual_upper_offset_ns=1_003_000_000,
+                    anchor_uncertainty_ns=None, reported_applied_utc='2026-10-10T13:00:00Z',
+                    reported_replica_offset_ns=5, failure_reason=None)
+        validate_document('timeline', base)
+        # Unsynchronized server UTC is diagnostic, never used to order host bounds.
+        failed = base | dict(outcome='failed', failure_reason='deadline', ack_utc=None,
+                             actual_lower_offset_ns=None, actual_upper_offset_ns=None,
+                             reported_applied_utc=None, reported_replica_offset_ns=None)
+        validate_document('timeline', failed)
+        validate_document('timeline', failed | dict(attempted=False, sent_utc=None, failure_reason='canceled'))
+        validate_document('timeline', base | dict(action='stop', state=None,
+                                                 reported_applied_utc=None, reported_replica_offset_ns=None))
+        for updates in ({'actual_upper_offset_ns': 1}, {'origin_utc': 'untrusted'},
+                        {'sent_utc': '2026-10-10T12:00:00+03:00'}, {'target': ' '},
+                        {'attempted': False}, {'reported_replica_offset_ns': None},
+                        {'anchor_uncertainty_ns': -1}, {'phase': 'initialization'},
+                        {'action': 'stop'}, {'failure_reason': 'deadline'}):
+            with self.subTest(updates=updates), self.assertRaises(ValueError):
+                validate_document('timeline', base | updates)
+        for updates in ({'actual_lower_offset_ns': 0}, {'failure_reason': None},
+                        {'reported_applied_utc': base['reported_applied_utc']}):
+            with self.subTest(updates=updates), self.assertRaises(ValueError):
+                validate_document('timeline', failed | updates)
+
     def test_initial_states_contract(self):
         base = json.loads((ROOT / 'tests/fixtures/contracts/config-valid.json').read_text('utf-8'))
         base['initial_states'] = [dict(replica_id=e['id'], state=dict(service_multiplier=1, available=True, fail_probability=0)) for e in base['replicas']['endpoints']]

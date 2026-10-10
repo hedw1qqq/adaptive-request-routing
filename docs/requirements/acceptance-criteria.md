@@ -9,7 +9,7 @@
 | AC05 Policies | A01–A07/variants соответствуют protocol2; Peak pinned, matched no_age | Source-trace/cold/idle/Get/Snapshot tests, β-only config diff, negative fixtures | F04 |
 | AC06 Concurrency | Нет race, double complete, отрицательных n | Race/stress и after-drain reconciliation | NF01, NF04 |
 | AC07 Observation | Raw complete, bounded labels, CPU/queue видимы; HTTP status/code согласованы | Два interval_name, native precision evidence, raw/age counts, observer invariance; negative mismatched HTTP fixtures | F09, NF03 |
-| AC08 Runner | Strict config, canonical jobs и однозначные hold/ramp/initial states; interrupted и invalid runs не теряются | JSON/YAML negatives, exact seeds/zeros, full DAE/no_age equality и schema binding; load-plan/init ACK timelines; dry-run, failure injection, manifest/checksum audit | F10, NF11 |
+| AC08 Runner | Strict config/canonical jobs, initial ACK до warmup; phase origins и confirmed/unknown/not attempted events различимы; interrupted/invalid runs не теряются | Config/job negatives, matched DAE/no_age, parallel targets, ACK echo/timeout/cancel/recorder/ledger tests; owned process faults и actual anchor, lifecycle, manifest/checksum audit | F10, NF11 |
 | AC09 Calibration | Generator/router/replicas измерены отдельно | Curves, VU/rate validation, C_ref definition | NF05 |
 | AC10 Protocol | Default-only, precision, H1/H2/H3 windows, n/phases/E09 rates frozen с provenance | Frozen commit/tag и preregistration record; registered planner rejects mismatch, проверяет pilot source hashes | F12 |
 | AC11 Study | Матрица S1–S7 и E10 protocol2 выполнена либо отклонение заранее согласовано | Run index, invalid log, coverage matrix | F11, NF09 |
@@ -22,4 +22,4 @@
 
 Блокирующие дефекты: скрытые retries, подмена неотправленного запроса успешным, потеря events, смешение training/main, алгоритм с доступом к fault ground truth, неверная единица latency. Косметические недостатки dashboards не равны провалу научной части, но фиксируются в handoff.
 
-До AC10: H1≥1000 отправок за5s в pilot, actual fault interval≤10ms; native H2 bound проходит metrics gate с evidence. Если нет — не запускать зависимое confirmatory сравнение, не ослаблять критерий после main. E11 intrinsic floor и E11b обязательны к интерпретации. Документационная проверка не подтверждает эти будущие измерительные gates.
+До AC10: H1≥1000 отправок за5s в pilot, uncertainty actual fault interval≤10ms с учётом anchor error; nullable неизвестный bound не проходит gate. Native H2 bound проходит metrics gate с evidence. Если нет — не запускать зависимое confirmatory сравнение, не ослаблять критерий после main. E11 intrinsic floor и E11b обязательны к интерпретации. Документационная проверка не подтверждает эти будущие измерительные gates.

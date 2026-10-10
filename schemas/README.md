@@ -22,6 +22,8 @@ Go loader T14 использует embedded schemas офлайн (`schemas/valid
 
 Все timestamps/elapsed/artifact intervals — integer ns; score и estimator — float seconds; исходный native HTTP duration — float ms. Nullable stage/timing поля означают отсутствие измерения, не ноль. `schema_version=1`, `protocol_version=2` обязательны у raw records и manifest; HTTP/admin имеют свои v1 contracts. Timestamp UTC — строка; runtime дополнительно проверяет формат/clock bounds при записи.
 
+`timeline` уточнена по [ADR0011](../docs/adr/0011-control-timeline.md) до первого real writer; всего23schemas. Phase/action/attempted/origin и nullable anchor uncertainty/report/failure обязательны. Applied требует ACK и ordered host bounds; failed не может утверждать application time; not attempted имеет null sent/ack. Go TimelineEvent.Validate и Python validate_document проверяют межполевые инварианты и RFC3339 UTC≤9fraction digits. Server UTC не сравнивается с host UTC. [Go→Python76synthetic rows](../docs/development/t14-control-verification.md) проверяются в CI; это не precision evidence.
+
 `tests/fixtures/contracts/*` — **synthetic_test_fixture**. Пример C_ref=1000, VU/CPU sets и любые времена проверяют только контракт, не являются калибровкой/рекомендацией оборудования. В resolved experiment config эти числа заменяются подтверждёнными pilot/calibration значениями. Runtime configs без калибровки не объявляются confirmatory-ready.
 
 Defaults policy: RR/Random/LIF/P2C-LIF без estimator; EWMA τ2000/prior10/min.001ms/ε.02; Peak τ5000ms/ε.02/β0 (with_age β.5); DAE fast500/slow5000/prior10/min.001ms/ε.02/β.5; no_age β0; single slow500; no_explore ε0. Default path заполняется явным constructor и сохраняется в resolved-config; validator не подставляет значения молча.

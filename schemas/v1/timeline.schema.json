@@ -1,9 +1,61 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:adaptive-request-routing:schema:1:timeline",
-  "title": "timeline",
+  "title": "Observed control timeline (ADR0011)",
   "type": "object",
   "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "utc": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "nullableUTC": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/utc"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "nullableNS": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "service_multiplier": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "fail_probability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "service_multiplier",
+        "available",
+        "fail_probability"
+      ]
+    }
+  },
   "properties": {
     "schema_version": {
       "const": 1
@@ -12,65 +64,47 @@
       "const": 2
     },
     "run_id": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64
+      "$ref": "#/$defs/id"
     },
     "event_id": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64
+      "$ref": "#/$defs/id"
     },
     "target": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64
+      "$ref": "#/$defs/id"
+    },
+    "phase": {
+      "enum": [
+        "initialization",
+        "measurement"
+      ]
+    },
+    "action": {
+      "enum": [
+        "state",
+        "stop",
+        "start"
+      ]
+    },
+    "origin_utc": {
+      "$ref": "#/$defs/utc"
     },
     "planned_offset_ns": {
       "type": "integer",
       "minimum": 0
     },
+    "attempted": {
+      "type": "boolean"
+    },
     "sent_utc": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64
+      "$ref": "#/$defs/nullableUTC"
     },
     "ack_utc": {
-      "anyOf": [
-        {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 64
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "$ref": "#/$defs/nullableUTC"
     },
     "state": {
       "anyOf": [
         {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "service_multiplier": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "available": {
-              "type": "boolean"
-            },
-            "fail_probability": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
-            }
-          },
-          "required": [
-            "service_multiplier",
-            "available",
-            "fail_probability"
-          ]
+          "$ref": "#/$defs/state"
         },
         {
           "type": "null"
@@ -84,25 +118,30 @@
       ]
     },
     "actual_lower_offset_ns": {
-      "anyOf": [
-        {
-          "type": "integer",
-          "minimum": 0
-        },
-        {
-          "type": "null"
-        }
-      ]
+      "$ref": "#/$defs/nullableNS"
     },
     "actual_upper_offset_ns": {
-      "anyOf": [
-        {
-          "type": "integer",
-          "minimum": 0
-        },
-        {
-          "type": "null"
-        }
+      "$ref": "#/$defs/nullableNS"
+    },
+    "anchor_uncertainty_ns": {
+      "$ref": "#/$defs/nullableNS"
+    },
+    "reported_applied_utc": {
+      "$ref": "#/$defs/nullableUTC"
+    },
+    "reported_replica_offset_ns": {
+      "$ref": "#/$defs/nullableNS"
+    },
+    "failure_reason": {
+      "enum": [
+        null,
+        "canceled",
+        "deadline",
+        "request_failed",
+        "unexpected_status",
+        "invalid_ack",
+        "process_failed",
+        "clock_error"
       ]
     }
   },
@@ -112,12 +151,170 @@
     "run_id",
     "event_id",
     "target",
+    "phase",
+    "action",
+    "origin_utc",
     "planned_offset_ns",
+    "attempted",
     "sent_utc",
     "ack_utc",
     "state",
     "outcome",
     "actual_lower_offset_ns",
-    "actual_upper_offset_ns"
+    "actual_upper_offset_ns",
+    "anchor_uncertainty_ns",
+    "reported_applied_utc",
+    "reported_replica_offset_ns",
+    "failure_reason"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "attempted": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sent_utc": {
+            "type": "null"
+          },
+          "ack_utc": {
+            "type": "null"
+          },
+          "outcome": {
+            "const": "failed"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "sent_utc": {
+            "$ref": "#/$defs/utc"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "applied"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "attempted": {
+            "const": true
+          },
+          "ack_utc": {
+            "$ref": "#/$defs/utc"
+          },
+          "actual_lower_offset_ns": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "actual_upper_offset_ns": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "failure_reason": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "actual_lower_offset_ns": {
+            "type": "null"
+          },
+          "actual_upper_offset_ns": {
+            "type": "null"
+          },
+          "failure_reason": {
+            "type": "string"
+          },
+          "reported_applied_utc": {
+            "type": "null"
+          },
+          "reported_replica_offset_ns": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "state"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "$ref": "#/$defs/state"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "outcome": {
+                  "const": "applied"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reported_applied_utc": {
+                  "$ref": "#/$defs/utc"
+                },
+                "reported_replica_offset_ns": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        ]
+      },
+      "else": {
+        "properties": {
+          "state": {
+            "type": "null"
+          },
+          "reported_applied_utc": {
+            "type": "null"
+          },
+          "reported_replica_offset_ns": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "phase": {
+            "const": "initialization"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "action": {
+            "const": "state"
+          },
+          "planned_offset_ns": {
+            "const": 0
+          }
+        }
+      }
+    }
   ]
 }
