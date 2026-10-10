@@ -14,7 +14,7 @@
 | T05 | Выполнено | e12ae44; single-attempt HTTP router и CLI; [проверка](docs/development/t05-verification.md); hosted CI 38045330585 success |
 | T07 | Core проверен; полная приёмка после estimator reset в T10/T11 | 27c08cb; общий active/passive health manager, epoch guard, cooldown/probes и CLI; [проверка](docs/development/t07-verification.md); hosted CI 38045967915 success; Issue открыт до reset gate |
 | T08 | Выполнено | 508307c; RR sequence/fairness, Random seed/Snapshot/distribution, m0/m1/membership; [проверка](docs/development/t08-verification.md); hosted CI 38046135740 success |
-| T09 | Локальные проверки выполнены; hosted CI ожидается | Least In-Flight и P2C-LIF; [проверка](docs/development/t09-verification.md) |
+| T09 | Выполнено | 9f88546; Least In-Flight и P2C-LIF; [проверка](docs/development/t09-verification.md); hosted CI 38046384555 success |
 | T10–T28 | Не выполнено | Latency policies, measurements, runner, analysis и pilot |
 
 [ADR0002](docs/adr/0002-clock-and-epoch-implementation.md) уточняет H2 precision reference по matched DAE/no_age и подтверждает all-live pending в старых epochs. Формула/primary contrasts не изменены. Схемные fixtures — synthetic_test_fixture, не calibration/results.
@@ -27,4 +27,4 @@ Private [repository](https://github.com/hedw1qqq/adaptive-request-routing), main
 
 Router и replica проверены как отдельные Linux-процессы с HTTP success/failure и SIGTERM drain. Compose стенд и исследовательские результаты ещё не готовы. Native precision gate, H1 sample/timeline gate, C_ref/VU/n/warmup, resource isolation и storage не подтверждены. Нормы кафедры/календарь/основной экспериментальный бюджет требует автора; независимый технический путь продолжается.
 
-Следующий критический шаг — hosted CI T09, затем T10→T11; T07 закрывается после проверки reset во всех estimators. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.
+Следующий критический шаг — T10→T11; T07 закрывается после проверки reset во всех estimators. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.

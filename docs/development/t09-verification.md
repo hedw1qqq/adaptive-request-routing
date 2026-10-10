@@ -8,4 +8,4 @@ Fixed state fixture n=[2,6,2,3]: LIF выбирает только a/c, fixed-se
 
 Benchmarks Pick+Complete(NotSent) для N2/16/256/4096 выполняются с fake clock. Короткая проверка10 iterations подтверждает исполняемость bench harness; численные значения не принимаются как scientific overhead. По исходникам LIF O(m), P2C O(1) сверх общего accounting; в P2C нет scan/retry-loop. Надёжные timing/CPU/alloc comparisons — будущий T22/E10.
 
-Focused tests/race и общий correctness gate фиксируются в PROJECT_STATUS/Issue. T10 добавит EWMA/Peak по каноническим формулам; T11 — DAE. Полного измерительного стенда и scientific results ещё нет.
+Windows tests/vet/build, полный Linux race и внешний consumer race прошли. Commit9f88546: hosted CI 38046384555 success (format/vet/tests/race/build/consumer/schemas). T10 добавит EWMA/Peak по каноническим формулам; T11 — DAE. Полного измерительного стенда и scientific results ещё нет.
