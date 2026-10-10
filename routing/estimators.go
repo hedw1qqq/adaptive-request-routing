@@ -105,7 +105,7 @@ func (b *Balancer) ageScoreLocked(s *replicaState, now time.Time, beta float64) 
 	return beta * age.Seconds()
 }
 
-func (b *Balancer) selectLatencyLocked(now time.Time) *replicaState {
+func (b *Balancer) selectLatencyLocked(now time.Time, d *Decision) *replicaState {
 	epsilon := 0.0
 	if b.config.PolicyID == P2CEWMA {
 		epsilon = b.config.EWMA.Epsilon
@@ -115,23 +115,45 @@ func (b *Balancer) selectLatencyLocked(now time.Time) *replicaState {
 		epsilon = b.config.DAE.Epsilon
 	}
 	if epsilon > 0 && b.rng.Float64() < epsilon {
+		d.Reason = ExplorationSelection
 		return b.healthy[b.rng.IntN(len(b.healthy))]
 	}
 	if len(b.healthy) == 1 {
 		s := b.healthy[0]
-		b.latencyScoreLocked(s, now)
+		d.ScoreSeconds = b.latencyScoreLocked(s, now)
+		d.ScoreKnown = true
 		return s
 	}
 	a, c := b.pairLocked()
 	aScore := b.latencyScoreLocked(a, now)
 	cScore := b.latencyScoreLocked(c, now)
-	if aScore < cScore {
-		return a
+	// One unconditional core coin serves actual and virtual winners. Turning
+	// observation on/off never changes draws or invokes another Peak Get.
+	tie := b.rng.IntN(2)
+	actual := pairWinner(aScore, cScore, tie)
+	aHyp, cHyp := aScore, cScore
+	if b.config.PolicyID == P2CDAE {
+		beta := b.config.DAE.Beta
+		if b.config.Variant == NoAge {
+			beta = .5
+		}
+		aBase := math.Max(b.config.DAE.Min.Seconds(), math.Max(a.estimator.fast, a.estimator.slow))
+		cBase := math.Max(b.config.DAE.Min.Seconds(), math.Max(c.estimator.fast, c.estimator.slow))
+		aAge, cAge := b.ageScoreLocked(a, now, beta), b.ageScoreLocked(c, now, beta)
+		d.AgeActive = aAge > aBase || cAge > cBase
+		if b.config.Variant == NoAge {
+			aHyp, cHyp = float64(a.inflight+1)*math.Max(aBase, aAge), float64(c.inflight+1)*math.Max(cBase, cAge)
+		} else {
+			aHyp, cHyp = float64(a.inflight+1)*aBase, float64(c.inflight+1)*cBase
+		}
 	}
-	if cScore < aScore {
-		return c
-	}
-	if b.rng.IntN(2) == 0 {
+	hypothetical := pairWinner(aHyp, cHyp, tie)
+	d.Candidates = [2]Candidate{candidate(a, now, aScore, aHyp), candidate(c, now, cScore, cHyp)}
+	d.CandidateCount, d.ScoreKnown = 2, true
+	d.ScoreSeconds = d.Candidates[actual].ScoreSeconds
+	d.HypotheticalWinner = d.Candidates[hypothetical].ReplicaID
+	d.AgeChangesWinner = b.config.PolicyID == P2CDAE && actual != hypothetical
+	if actual == 0 {
 		return a
 	}
 	return c

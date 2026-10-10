@@ -36,6 +36,7 @@ type Lease struct {
 	epoch      uint64
 	node       *pending
 	completed  bool
+	decision   Decision
 }
 
 // ReplicaID is immutable and can be read concurrently with Complete.
@@ -59,6 +60,7 @@ type Balancer struct {
 	rng           *rand.Rand
 	cursor        int
 	inflight      int
+	sequence      uint64
 	closed        bool
 	drained       chan struct{}
 	drainSignaled bool
@@ -127,8 +129,10 @@ func (b *Balancer) nowLocked() (time.Time, error) {
 
 // Pick atomically chooses and reserves a healthy replica before returning.
 func (b *Balancer) Pick() (*Lease, error) {
+	requestedAt := time.Now()
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	acquiredAt := time.Now()
 	if b.closed {
 		return nil, ErrClosed
 	}
@@ -138,14 +142,19 @@ func (b *Balancer) Pick() (*Lease, error) {
 	if b.inflight >= b.config.MaxInflight {
 		return nil, ErrOverloaded
 	}
+	if b.sequence == ^uint64(0) {
+		return nil, bad("reservation sequence exhausted")
+	}
 	now, err := b.nowLocked()
 	if err != nil {
 		return nil, err
 	}
-	s := b.selectLocked(now)
+	d := Decision{Sequence: b.sequence, At: now, WaitDuration: acquiredAt.Sub(requestedAt), PolicyID: b.config.PolicyID, Variant: b.config.Variant, Reason: PolicySelection}
+	s := b.selectLocked(now, &d)
 	if s == nil {
 		return nil, bad("policy implementation not integrated yet")
 	}
+	d.ReplicaID, d.Epoch, d.InflightBefore, d.OldestAge = s.id, s.epoch, s.inflight, oldestAge(s, now)
 	l := &Lease{owner: b, replica: s, reservedAt: now, epoch: s.epoch}
 	node := &pending{previous: s.tail, lease: l}
 	l.node = node
@@ -157,6 +166,9 @@ func (b *Balancer) Pick() (*Lease, error) {
 	s.tail = node
 	s.inflight++
 	b.inflight++
+	b.sequence++
+	d.ComputeDuration = time.Since(acquiredAt)
+	l.decision = d
 	return l, nil
 }
 

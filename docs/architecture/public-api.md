@@ -15,6 +15,8 @@
 | Outcome | Attempted bool, Kind enum: success/upstream_failure/queue_full/transport_error/deadline/client_cancel/invalid_response/not_sent; без HTTP status и пользовательских IDs |
 | Completion | ReplicaID, ReservationEpoch, CurrentEpoch, FeedbackDuration time.Duration, Eligible bool; immutable receipt для логирования и health-адаптера |
 | Snapshot | Копия доступности, epochs, n, oldest age и estimator state; bounded O(N), без live pointers |
+| Decision | Sequence/At, WaitDuration/ComputeDuration, ReplicaID/Epoch, PolicyID/Variant/Reason, InflightBefore/OldestAge, ScoreSeconds/ScoreKnown, fixed Candidates[2]/CandidateCount, HypotheticalWinner, AgeActive/AgeChangesWinner; immutable value, не содержит workload |
+| Candidate | ReplicaID/Epoch/Inflight/OldestAge, actual/hypothetical score и сохранённые EWMA/Fast/Slow/Peak values; meaningful только fields выбранной policy |
 | Error | Stable errors, различимые через errors.Is: ErrInvalidConfig, ErrNoHealthy, ErrOverloaded, ErrClosed, ErrUnknownReplica, ErrForeignLease, ErrAlreadyCompleted, ErrInvalidOutcome, ErrClock |
 
 Сигнатуры ниже — договорённость о форме API, не код продукта.
@@ -49,4 +51,4 @@ Close идемпотентен, context timeout не отменяет серве
 
 T03: отдельный consumer Go module с явной зависимостью на локально собранный модуль импортирует routing, без internal. T06: public API lifecycle, foreign/duplicate/invalid outcomes, concurrent Complete, Close timeout/drain и old epoch проходят contract/race tests. T10/T11: один и тот же API для всех policies, no-age отличается только β. T25: consumer воспроизводится из чистого checkout. Версии Go и фактические тесты появятся только при реализации.
 
-Расширение membership, weights, callback API и semver stability после v1 требуют отдельного ADR; сейчас не входят в обязательный продукт.
+Расширение membership, weights, callback API и semver stability после v1 требуют отдельного ADR; сейчас не входят в обязательный продукт. Совместимое addition Lease.Decision для обязательных T12 observations принято до freeze в [ADR0004](../adr/0004-immutable-decision-observations.md); accessor реализуется без callbacks/IO. WaitDuration — только mutex routing; ожидание внешнего health lock в него не входит. RR/Random/LIF/P2C-LIF и exploration имеют ScoreKnown=false: dimensionless n нельзя выдавать за score_seconds.

@@ -92,3 +92,27 @@ func TestExternalRegisteredVariants(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalImmutableDecision(t *testing.T) {
+	b, err := routing.New(routing.DefaultConfig(routing.P2CDAE), []routing.Replica{{ID: "a", InitiallyAvailable: true}, {ID: "b", InitiallyAvailable: true}}, routing.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := b.Pick()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := lease.Decision()
+	if d.ReplicaID != lease.ReplicaID() || d.InflightBefore != 0 || d.WaitDuration < 0 || d.ComputeDuration < 0 {
+		t.Fatal(d)
+	}
+	if _, err = b.Complete(lease, routing.Outcome{Kind: routing.NotSent}); err != nil {
+		t.Fatal(err)
+	}
+	if lease.Decision() != d {
+		t.Fatal("receipt not immutable")
+	}
+	if err = b.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}

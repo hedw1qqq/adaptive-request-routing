@@ -12,6 +12,8 @@ H — массив UP-реплик; m=|H|; n_i — все зарезервиро
 
 Для трёх RTT-политик `p2c_ewma`, `p2c_peak_ewma`, `p2c_dae` общий exploration wrapper: с вероятностью ε=0.02 выбрать равномерно из H, иначе обычный P2C по score. Это проектная модификация baselines, явно отражаемая в отчёте; не заявляется тождество конфигурации Finagle. Она позволяет сравнить estimators при одинаковой возможности повторного наблюдения. RR/Random/LIF/P2C-LIF не получают дополнительный wrapper.
 
+RTT P2C pair всегда получает один tie coin, даже при разных scores; actual/counterfactual winners используют один coin без добавочных draws. Это фиксирует порядок PRNG до freeze, сохраняя равномерные pairs/ties. Receipt сохраняет уже вычисленные candidate scores, повторное чтение для наблюдений не выполняется: [ADR0004](../adr/0004-immutable-decision-observations.md).
+
 ## A01 — `round_robin`
 
 Состояние: cursor. Выбор H[cursor mod m], затем cursor=(cursor+1) mod m. Обновление completion — только общий accounting/health. Вход — H; параметров кроме начального cursor=0 нет. Выбор O(1), собственная память O(1).
