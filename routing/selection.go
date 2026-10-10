@@ -1,7 +1,9 @@
 package routing
 
+import "time"
+
 // Caller holds b.mu and has already checked membership/admission/clock.
-func (b *Balancer) selectLocked() *replicaState {
+func (b *Balancer) selectLocked(now time.Time) *replicaState {
 	switch b.config.PolicyID {
 	case Random:
 		return b.healthy[b.rng.IntN(len(b.healthy))]
@@ -39,6 +41,8 @@ func (b *Balancer) selectLocked() *replicaState {
 		index := b.cursor % len(b.healthy)
 		b.cursor = (index + 1) % len(b.healthy)
 		return b.healthy[index]
+	case P2CEWMA, P2CPeakEWMA:
+		return b.selectLatencyLocked(now)
 	default:
 		return nil
 	}

@@ -43,3 +43,17 @@ func TestRandomPolicyCLIUsesPublicIdentifier(t *testing.T) {
 		t.Fatal(logs.String())
 	}
 }
+
+func TestLatencyPolicyCLIUsesPublicIdentifier(t *testing.T) {
+	for _, policy := range []string{"p2c_ewma", "p2c_peak_ewma"} {
+		var output, logs bytes.Buffer
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if err := run(ctx, []string{"--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--policy", policy}, &output, &logs); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(logs.String(), "policy="+policy) {
+			t.Fatal(logs.String())
+		}
+	}
+}

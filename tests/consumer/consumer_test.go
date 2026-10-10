@@ -40,3 +40,25 @@ func TestExternalLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestExternalLatencyPolicies(t *testing.T) {
+	for _, policy := range []routing.PolicyID{routing.P2CEWMA, routing.P2CPeakEWMA} {
+		b, err := routing.New(routing.DefaultConfig(policy), []routing.Replica{{ID: "service-a", InitiallyAvailable: true}}, routing.Options{RoutingSeed: 7})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lease, err := b.Pick()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = b.Complete(lease, routing.Outcome{Attempted: true, Kind: routing.Success}); err != nil {
+			t.Fatal(err)
+		}
+		if b.Snapshot().Inflight != 0 {
+			t.Fatal("reservation leaked")
+		}
+		if err = b.Close(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

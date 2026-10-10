@@ -15,9 +15,12 @@
 | T07 | Core проверен; полная приёмка после estimator reset в T10/T11 | 27c08cb; общий active/passive health manager, epoch guard, cooldown/probes и CLI; [проверка](docs/development/t07-verification.md); hosted CI 38045967915 success; Issue открыт до reset gate |
 | T08 | Выполнено | 508307c; RR sequence/fairness, Random seed/Snapshot/distribution, m0/m1/membership; [проверка](docs/development/t08-verification.md); hosted CI 38046135740 success |
 | T09 | Выполнено | 9f88546; Least In-Flight и P2C-LIF; [проверка](docs/development/t09-verification.md); hosted CI 38046384555 success |
-| T10–T28 | Не выполнено | Latency policies, measurements, runner, analysis и pilot |
+| T10 | Core проверен; trace gate после T12 | A05/A06/Peak-no_explore, source-pinned scalar vectors, epoch reset, observer invariance, CLI и consumer; [проверка](docs/development/t10-verification.md); Issue открыт до trace integration |
+| T11–T28 | Не выполнено | DAE/variants, measurements, runner, analysis и pilot |
 
 [ADR0002](docs/adr/0002-clock-and-epoch-implementation.md) уточняет H2 precision reference по matched DAE/no_age и подтверждает all-live pending в старых epochs. Формула/primary contrasts не изменены. Схемные fixtures — synthetic_test_fixture, не calibration/results.
+
+PR #29 проверен, scheduling-dependent regression tests исправлены, CI 38048572086 success. Merge `d2ae0b1` содержит корректные replica admission/service-end timestamps. [ADR0003](docs/adr/0003-estimator-integration.md) устраняет неоднозначность общего success floor относительно специального A06.
 
 ## Окружение и GitHub
 
@@ -27,4 +30,4 @@ Private [repository](https://github.com/hedw1qqq/adaptive-request-routing), main
 
 Router и replica проверены как отдельные Linux-процессы с HTTP success/failure и SIGTERM drain. Compose стенд и исследовательские результаты ещё не готовы. Native precision gate, H1 sample/timeline gate, C_ref/VU/n/warmup, resource isolation и storage не подтверждены. Нормы кафедры/календарь/основной экспериментальный бюджет требует автора; независимый технический путь продолжается.
 
-Следующий критический шаг — T10→T11; T07 закрывается после проверки reset во всех estimators. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.
+Следующий критический шаг — T11, затем T12; T07 закрывается после проверки reset во всех estimators, T10 — после trace observer gate. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.

@@ -19,6 +19,7 @@ type replicaState struct {
 	poolIndex  int
 	inflight   int
 	head, tail *pending
+	estimator  estimatorState
 }
 
 type pending struct {
@@ -63,13 +64,13 @@ type Balancer struct {
 	drainSignaled bool
 }
 
-// New checks all input before publishing an independent state. T09 includes
-// RR/Random/LIF/P2C-LIF; latency policy milestones extend selection.
+// New checks all input before publishing an independent state. DAE and
+// Peak-with-age are integrated at the next policy milestone.
 func New(config Config, replicas []Replica, options Options) (*Balancer, error) {
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
-	if config.PolicyID != RoundRobin && config.PolicyID != Random && config.PolicyID != LeastInflight && config.PolicyID != P2CLIF {
+	if config.PolicyID == P2CDAE || (config.PolicyID == P2CPeakEWMA && config.Variant == WithAge) {
 		return nil, bad("policy implementation not integrated yet")
 	}
 	if len(replicas) == 0 {
@@ -92,6 +93,7 @@ func New(config Config, replicas []Replica, options Options) (*Balancer, error) 
 			return nil, bad("duplicate replica ID")
 		}
 		s := &replicaState{id: r.ID, available: r.InitiallyAvailable, poolIndex: -1}
+		b.resetEstimatorLocked(s, now)
 		b.byID[r.ID] = s
 		b.replicas = append(b.replicas, s)
 		if s.available {
@@ -144,7 +146,7 @@ func (b *Balancer) Pick() (*Lease, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := b.selectLocked()
+	s := b.selectLocked(now)
 	if s == nil {
 		return nil, bad("policy implementation not integrated yet")
 	}
@@ -182,6 +184,9 @@ func (b *Balancer) Complete(l *Lease, outcome Outcome) (Completion, error) {
 	if clockErr == nil {
 		r.FeedbackDuration = now.Sub(l.reservedAt)
 		r.Eligible = l.epoch == s.epoch && outcome.Attempted && outcome.Kind != ClientCancel
+	}
+	if r.Eligible {
+		b.learnLocked(s, outcome, r.FeedbackDuration, now)
 	}
 	node := l.node
 	if node.previous == nil {
@@ -222,12 +227,14 @@ func (b *Balancer) SetAvailable(id ReplicaID, available bool) error {
 	if s.available == available {
 		return nil
 	}
-	if _, err := b.nowLocked(); err != nil {
+	now, err := b.nowLocked()
+	if err != nil {
 		return err
 	}
 	s.available = available
 	s.epoch++
 	if available {
+		b.resetEstimatorLocked(s, now)
 		s.poolIndex = len(b.healthy)
 		b.healthy = append(b.healthy, s)
 	} else {
@@ -254,6 +261,10 @@ func (b *Balancer) Snapshot() Snapshot {
 	snapshot := Snapshot{Closed: b.closed, Inflight: b.inflight, Replicas: make([]ReplicaSnapshot, len(b.replicas))}
 	for i, s := range b.replicas {
 		row := ReplicaSnapshot{ID: s.id, Available: s.available, Epoch: s.epoch, Inflight: s.inflight}
+		row.EWMASeconds = s.estimator.ewma
+		row.PeakSeconds = s.estimator.peak
+		row.PeakInitialized = s.estimator.peakInitialized
+		row.EstimatorUpdatedAt = s.estimator.updatedAt
 		if s.head != nil {
 			row.OldestAge = now.Sub(s.head.lease.reservedAt)
 		}
