@@ -12,10 +12,10 @@ Protocol 2, API v1. MUST — обязательно для приёмки; SHOUL
 | F06 MUST | Корректно отменять запросы | Нет double completion, leaked reservations и очередей | T04–T06 |
 | F07 MUST | Управлять delay/CPU workload и faults | Timeline применим/идемпотентен; фактическое применение записано | T04, T14 |
 | F08 MUST | Генерировать внешний arrival-rate | Plan/actual/drops видимы, классы детерминированы | T13 |
-| F09 MUST | Собирать raw и diagnostics | Полные request events, bounded labels, счётчики потерь | T12, T15 |
+| F09 MUST | Собирать raw и diagnostics | Полные request events, bounded labels, счётчики потерь; client HTTP status/code проверяются по interfaces | T12, T13, T15 |
 | F10 MUST | Запускать из immutable resolved config | Каждый run имеет уникальный ID, manifest и checksums | T14–T15 |
 | F11 MUST | Строить все зарегистрированные метрики | Данные и расчёт отделены; правильные cohorts и ошибки | T17 |
-| F12 MUST | Сохранить default-only и matched ablation profiles | Параметры protocol2 и матрица S1–S7 frozen; tuning не выполняется | T19, T21 |
+| F12 MUST | Сохранить default-only и matched ablation profiles | Параметры protocol2 и матрица S1–S7 frozen, final E09 rates с provenance и registered phases; tuning не выполняется | T14, T19, T21 |
 | F13 MUST | Повторить run и анализ на чистом checkout | Достаточно documented inputs, секреты не требуются | T25 |
 | F15 MUST | Предоставить публичную Go-библиотеку routing | Внешний consumer module, lease/Close lifecycle, typed errors по public-api | T03,T06,T25 |
 | F14 SHOULD | Наглядно наблюдать работу в Grafana | Ready/queue/rates/errors, одинаковые panels всех policies | T12 |
