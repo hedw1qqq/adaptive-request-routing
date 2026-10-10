@@ -26,6 +26,7 @@
 | (*Balancer).Complete(lease *Lease, outcome Outcome) (Completion, error) | Считает feedback от reserve до своего monotonic now, ровно один раз освобождает; caller не может подставить произвольный RTT |
 | (*Balancer).SetAvailable(id ReplicaID, available bool) error | Идемпотентное присваивание; epoch меняется только при фактическом переходе; reset estimator по A05–A07 на UP |
 | (*Balancer).Snapshot() Snapshot | Read-only проекция, не выполняет Peak observe(0), не меняет RNG/timestamps/state |
+| (*Lease).Decision() Decision | Immutable value receipt исходного Pick, bounded candidates[2], без clocks/Get/RNG; fields по ADR0004 |
 | (*Balancer).Close(ctx context.Context) error | Запрещает новые Pick сразу; ждёт n_total=0; уже выданные leases по-прежнему принимаются Complete |
 
 ## Жизненный цикл и ошибки

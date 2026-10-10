@@ -12,12 +12,13 @@
 | T06 | Выполнено | 609bfa9; [lifecycle verification](docs/development/t06-verification.md); hosted CI 37989564677 success |
 | T04 | Выполнено | 0e1fd80; bounded replica, HTTP/admin, cancel/FIFO, fixed CPU work, raw JSONL; [проверка](docs/development/t04-verification.md); hosted CI 38044017430 success |
 | T05 | Выполнено | e12ae44; single-attempt HTTP router и CLI; [проверка](docs/development/t05-verification.md); hosted CI 38045330585 success |
-| T07 | Полная локальная приёмка; CI reset gate ожидается | 27c08cb core CI 38045967915 success; T11 проверяет estimator recovery всех latency variants; [проверка](docs/development/t07-verification.md) |
+| T07 | Выполнено | 27c08cb core; aab99f1 estimator recovery всех latency variants, hosted CI 38049440038 success; [проверка](docs/development/t07-verification.md) |
 | T08 | Выполнено | 508307c; RR sequence/fairness, Random seed/Snapshot/distribution, m0/m1/membership; [проверка](docs/development/t08-verification.md); hosted CI 38046135740 success |
 | T09 | Выполнено | 9f88546; Least In-Flight и P2C-LIF; [проверка](docs/development/t09-verification.md); hosted CI 38046384555 success |
 | T10 | Core проверен; trace gate после T12 | 7114223; A05/A06/Peak-no_explore; [проверка](docs/development/t10-verification.md); hosted CI 38049061396 success; Issue открыт до trace integration |
-| T11 | Локальная приёмка выполнена; hosted CI ожидается | DAE/all variants, negative fixtures, beta-only config, epoch reset, CLI/consumer, race; [проверка](docs/development/t11-verification.md) |
-| T12–T28 | Не выполнено | Measurements, runner, analysis, calibration/pilot и научная часть |
+| T11 | Выполнено | aab99f1 DAE/all variants; hosted CI 38049440038 success; [проверка](docs/development/t11-verification.md) |
+| T12 | В работе | Scoped plan decision receipt/observations; реализация ещё не принята |
+| T13–T28 | Не выполнено | Generator, runner, analysis, calibration/pilot и научная часть |
 
 [ADR0002](docs/adr/0002-clock-and-epoch-implementation.md) уточняет H2 precision reference по matched DAE/no_age и подтверждает all-live pending в старых epochs. Формула/primary contrasts не изменены. Схемные fixtures — synthetic_test_fixture, не calibration/results.
 
@@ -31,4 +32,4 @@ Private [repository](https://github.com/hedw1qqq/adaptive-request-routing), main
 
 Router и replica проверены как отдельные Linux-процессы с HTTP success/failure и SIGTERM drain. Compose стенд и исследовательские результаты ещё не готовы. Native precision gate, H1 sample/timeline gate, C_ref/VU/n/warmup, resource isolation и storage не подтверждены. Нормы кафедры/календарь/основной экспериментальный бюджет требует автора; независимый технический путь продолжается.
 
-Следующий критический шаг — T12. T07/T11 Issues закрываются после hosted CI последнего policy milestone; T10 — после trace observer gate. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.
+Следующий критический шаг — T12. T07/T11 Issues закрыты с hosted CI evidence; T10 — после trace observer gate. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.

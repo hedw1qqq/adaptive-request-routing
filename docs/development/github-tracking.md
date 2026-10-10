@@ -1,5 +1,7 @@
 # GitHub: репозиторий и задачи
 
+Ниже исторический снимок создания 09.10.2026. Текущие статусы реализации — [PROJECT_STATUS](../../PROJECT_STATUS.md) и GitHub Issues/Project; таблица «на передачу» не отражает последующее закрытие инженерных задач.
+
 Проверено 09.10.2026. [Репозиторий adaptive-request-routing](https://github.com/hedw1qqq/adaptive-request-routing) создан в аккаунте hedw1qqq; GitHub API возвращает visibility=PRIVATE. Issues включены. Локальная ветка main, origin настроен на этот репозиторий. Начальный commit/push и финальная проверка фиксируются в documentation-audit.md.
 
 Созданы 28 открытых Issues с описанием, целью, предпосылками, зависимостями, приоритетом, ожидаемыми изменениями, приёмкой, проверкой и сложностью. В Issue используются стабильные T-ID; каноническая детализация — [tasks.md](tasks.md). Порядок и gates — [roadmap.md](roadmap.md), [milestones.md](milestones.md).
