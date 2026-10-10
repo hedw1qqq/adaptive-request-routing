@@ -91,11 +91,25 @@ func ResolveLoad(c Config, o ResolveOptions) (LoadResolution, error) {
 	}
 	p := LoadPlan{SchemaVersion: 1, ProtocolVersion: 2, RunID: o.RunID, Endpoint: o.Endpoint, WorkloadSeed: strconv.FormatUint(c.Seeds.Workload, 10), Profile: c.Workload.Profile, ResponseBytes: c.Workload.ResponseBytes, LongFraction: c.Workload.LongFraction, StartRateRPS: *c.Arrivals.StartRateRPS, PreallocatedVUs: c.Arrivals.PreallocatedVUs, MaxVUs: c.Arrivals.MaxVUs, ClientDeadlineMS: int64(c.Deadlines.ClientMS), GracefulStopMS: int64(o.DrainSeconds) * 1000, Stages: []LoadStage{}}
 	rate := p.StartRateRPS
+	area := 0.
 	if o.WarmupSeconds > 0 {
-		p.Stages = append(p.Stages, LoadStage{int64(o.WarmupSeconds) * 1000, rate})
+		connectionRate := math.Round(.3 * c.Arrivals.ReferenceCapacityRPS)
+		if connectionRate < 1 || connectionRate > 1e9 {
+			return LoadResolution{}, errors.New("connection warmup rate outside k6 integer range")
+		}
+		connectionSeconds := min(30, o.WarmupSeconds)
+		p.StartRateRPS = int(connectionRate)
+		p.Stages = append(p.Stages, LoadStage{int64(connectionSeconds) * 1000, p.StartRateRPS})
+		area = float64(connectionSeconds) * connectionRate
+		if p.StartRateRPS != rate {
+			p.Stages = append(p.Stages, LoadStage{0, rate})
+		}
+		if remaining := o.WarmupSeconds - connectionSeconds; remaining > 0 {
+			p.Stages = append(p.Stages, LoadStage{int64(remaining) * 1000, rate})
+			area += float64(remaining) * float64(rate)
+		}
 	}
 	total := int64(o.WarmupSeconds) * 1000
-	area := float64(total) * float64(rate) / 1000
 	for _, s := range c.Arrivals.Stages {
 		if s.Transition == "hold" && s.RateRPS != rate {
 			p.Stages = append(p.Stages, LoadStage{0, s.RateRPS})

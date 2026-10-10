@@ -6,13 +6,13 @@
 
 `experiment validate --config path.json|yaml` и `resolve --config … --run-id … --endpoint …` работают без Docker, сети и изменения входов. Loader ограничен1MiB/depth64, сохраняет uint64 seeds, отклоняет duplicate/escaped-duplicate/case/unknown/missing/null keys, YAML anchors/aliases/merges/nonstring keys/multiple documents и nonfinite values. JSON Schema встроена в binary; загрузка внешних schemas запрещена. Policy/workload проверяются существующими routing/replica contracts. Нельзя передать настройки чужого алгоритма через typed Config.
 
-Resolved config явно сохраняет начальную rate и переходы hold/ramp; policy serialization сохраняет нулевые beta/epsilon. Положительные durations представимы в ns; generator stages/event offsets — целые ms, rates — целые requests/s. CLI добавляет warmup на начальной rate, сохраняет непрерывный work index, вычисляет проектные measurement offsets и формирует pinned k6 load-plan с drain≥client deadline. Это предварительное преобразование, не registered execution.
+Resolved config явно сохраняет начальную rate и переходы hold/ramp; policy serialization сохраняет нулевые beta/epsilon. Положительные durations представимы в ns; generator stages/event offsets — целые ms, rates — целые requests/s. CLI добавляет30s connection warmup при α=.3, затем оставшийся warmup на начальной rate, сохраняет непрерывный work index, вычисляет проектные measurement offsets и формирует pinned k6 load-plan с drain≥client deadline. Это предварительное преобразование, не registered execution.
 
 ## Evidence и команды
 
 - Failing tests до реализации: Go undefined loader/resolver, CLI отклонил validate; Python schema отклонила новые arrival fields. Дополнительный regression test обнаружил скрытые irrelevant typed policy parameters; исправлено. Проверены правильное имя Peak `tau_ms` и roundtrip нулевых coefficients.
-- Go tests: strict input/boundaries, actual block YAML с seed2^64−1, semantic guards, политики default/no_age/no_explore, независимые буквальные E02/E03/periodic timelines. Общие Windows `go test ./...`, `go vet ./...` и Linux `go test -race ./...` прошли; Python contract/Compose suite16 tests прошла.
-- CLI synthetic resolution проверена Python config/load-plan validators. Закреплённый k6v2.3.0 принял output через actual `validatePlan/buildOptions/plannedIterations`; marker `ARR_RESOLVED_FIXTURE passed research_results=false`. Расчёт195000 planned iterations — арифметика fixture500rps×(90+300)s, нагрузка не запускалась.
+- Go tests: strict input/boundaries, actual block YAML с seed2^64−1, semantic guards, политики default/no_age/no_explore, независимые буквальные E02/E03/periodic timelines и warmup0/10/90/180s. Консистентность с methodology выявила и исправила ошибочный однофазный warmup до научных запусков. Общие Windows `go test ./...`, `go vet ./...` и Linux `go test -race ./...` прошли; Python contract/Compose suite16 tests прошла.
+- CLI synthetic resolution проверена Python config/load-plan validators. Закреплённый k6v2.3.0 принял output через actual `validatePlan/buildOptions/plannedIterations`; marker `ARR_RESOLVED_FIXTURE passed research_results=false`. Расчёт189000 planned iterations — арифметика fixture300rps×30s+500rps×(60+300)s, нагрузка не запускалась.
 
 Повторить из корня:
 

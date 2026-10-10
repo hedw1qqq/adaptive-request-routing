@@ -156,9 +156,9 @@ func TestLoadResolutionRampStepAndPeriodic(t *testing.T) {
 		want        []LoadStage
 		measurement int64
 	}{
-		{"ramp", 200, []ArrivalStage{{DurationS: 420, RateRPS: 1100, Transition: "ramp"}}, []LoadStage{{90000, 200}, {420000, 1100}}, 420000},
-		{"spike", 400, []ArrivalStage{{60, 400, "hold"}, {30, 1100, "hold"}, {210, 400, "hold"}}, []LoadStage{{90000, 400}, {60000, 400}, {0, 1100}, {30000, 1100}, {0, 400}, {210000, 400}}, 300000},
-		{"periodic", 300, []ArrivalStage{{30, 300, "hold"}, {30, 900, "hold"}, {30, 300, "hold"}}, []LoadStage{{90000, 300}, {30000, 300}, {0, 900}, {30000, 900}, {0, 300}, {30000, 300}}, 90000},
+		{"ramp", 200, []ArrivalStage{{DurationS: 420, RateRPS: 1100, Transition: "ramp"}}, []LoadStage{{30000, 300}, {0, 200}, {60000, 200}, {420000, 1100}}, 420000},
+		{"spike", 400, []ArrivalStage{{60, 400, "hold"}, {30, 1100, "hold"}, {210, 400, "hold"}}, []LoadStage{{30000, 300}, {0, 400}, {60000, 400}, {60000, 400}, {0, 1100}, {30000, 1100}, {0, 400}, {210000, 400}}, 300000},
+		{"periodic", 300, []ArrivalStage{{30, 300, "hold"}, {30, 900, "hold"}, {30, 300, "hold"}}, []LoadStage{{30000, 300}, {60000, 300}, {30000, 300}, {0, 900}, {30000, 900}, {0, 300}, {30000, 300}}, 90000},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := base
@@ -186,6 +186,32 @@ func TestLoadResolutionRampStepAndPeriodic(t *testing.T) {
 	} {
 		if _, err := ResolveLoad(base, opts); err == nil {
 			t.Fatal("invalid resolution accepted", opts)
+		}
+	}
+}
+
+func TestProtocolWarmupAndShortFunctionalWarmup(t *testing.T) {
+	c, err := DecodeConfig(fixtureConfig(t), ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		seconds int
+		want    []LoadStage
+	}{
+		{0, []LoadStage{{300000, 500}}},
+		{10, []LoadStage{{10000, 300}, {0, 500}, {300000, 500}}},
+		{90, []LoadStage{{30000, 300}, {0, 500}, {60000, 500}, {300000, 500}}},
+		{180, []LoadStage{{30000, 300}, {0, 500}, {150000, 500}, {300000, 500}}},
+	} {
+		r, err := ResolveLoad(c, ResolveOptions{RunID: "warmup_fixture", Endpoint: "http://router/v1/work", WarmupSeconds: tc.seconds, DrainSeconds: 5})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := json.Marshal(r.LoadPlan.Stages)
+		want, _ := json.Marshal(tc.want)
+		if !bytes.Equal(got, want) || r.MeasurementStartOffsetMS != int64(tc.seconds)*1000 {
+			t.Fatal(tc.seconds, string(got), string(want))
 		}
 	}
 }
