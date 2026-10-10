@@ -34,7 +34,7 @@ PR #29 проверен, scheduling-dependent regression tests исправле�
 
 Private [repository](https://github.com/hedw1qqq/adaptive-request-routing), main, private [Project №5](https://github.com/users/hedw1qqq/projects/5). Задачи обновляются только с evidence. Windows/WSL2 доступна; Go1.27.2 проверен Windows/amd64 и Linux/amd64. Исторический Docker inventory — docs/development/host-inventory.md; актуальное container evidence ниже. Локальные toolchain/venv не коммитятся.
 
-10.10.2026 engine доступен. Пять official images pulled и pinned по RepoDigests в infra/images.lock.json; actual DAE/Peak functional Compose runs прошли raw/counter/drain/owned cleanup checks. Prometheus5targets, Grafana11panels API import и browser rendering проверены. App nonroot/read-only; CPU/GOMAXPROCS/limits functional, не подтверждённая resource isolation. [ADR0008](docs/adr/0008-functional-compose-stack.md), [инструкция](infra/README.md). Новый CI container-functional ожидает hosted validation; scientific runs отсутствуют.
+10.10.2026 engine доступен. Commit0df607d; [CI38077805473 success](https://github.com/hedw1qqq/adaptive-request-routing/actions/runs/38077805473), включая новый container-functional job из clean Linux checkout. Пять official images pulled и pinned по RepoDigests в infra/images.lock.json; actual DAE/Peak functional Compose runs прошли raw/counter/drain/owned cleanup checks. Prometheus5targets, Grafana11panels API import и browser rendering проверены. App nonroot/read-only; CPU/GOMAXPROCS/limits functional, не подтверждённая resource isolation. [ADR0008](docs/adr/0008-functional-compose-stack.md), [инструкция](infra/README.md). Scientific runs отсутствуют.
 
 ## Ограничения и следующий шаг
 

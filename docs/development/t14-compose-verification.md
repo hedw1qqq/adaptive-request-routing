@@ -14,7 +14,7 @@ Prometheus пять targets UP и success counter89; Grafana import API верн
 
 После исправления отдельный Peak functional project `arr-functional-8b71dfa879af` прошёл тот же helper с автоматической полной cleanup. Он проверяет actual Docker+HTTP+k6 цепочку для сильного baseline; scientific сравнение с DAE не выполнялось. Native absolute bound остаётся неизвестным, H2 eligible=false.
 
-Unit suite включает5 helper tests: ownership/unknown oneoff, очистка stopped generator, hidden k6 exceptions/missing summary, terminal duplicates/loss/outcome/replica mismatch. Вместе со schema suite15 Python tests. CI container-functional запускает bounded fixture из clean checkout на Ubuntu24.04; его результат фиксируется отдельно после завершения.
+Unit suite включает5 helper tests: ownership/unknown oneoff, очистка stopped generator, hidden k6 exceptions/missing summary, terminal duplicates/loss/outcome/replica mismatch. Вместе со schema suite15 Python tests. Commit0df607d, [CI38077805473 success](https://github.com/hedw1qqq/adaptive-request-routing/actions/runs/38077805473): Go tests/vet/race/build/external consumer, Python/schema+k6, новый container-functional job. Последний повторил bounded fixture из clean checkout на Ubuntu24.04, включая Linux bind uid и полную cleanup. Это fresh-host functional evidence, не независимое воспроизведение научных результатов T25.
 
 ## Оставшаяся T14
 
