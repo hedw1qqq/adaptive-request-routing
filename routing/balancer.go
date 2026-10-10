@@ -63,13 +63,13 @@ type Balancer struct {
 	drainSignaled bool
 }
 
-// New checks all input before publishing an independent state. At the lifecycle
-// milestone RR/Random are implemented; later policy milestones extend selection.
+// New checks all input before publishing an independent state. T09 includes
+// RR/Random/LIF/P2C-LIF; latency policy milestones extend selection.
 func New(config Config, replicas []Replica, options Options) (*Balancer, error) {
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
-	if config.PolicyID != RoundRobin && config.PolicyID != Random {
+	if config.PolicyID != RoundRobin && config.PolicyID != Random && config.PolicyID != LeastInflight && config.PolicyID != P2CLIF {
 		return nil, bad("policy implementation not integrated yet")
 	}
 	if len(replicas) == 0 {
@@ -144,14 +144,10 @@ func (b *Balancer) Pick() (*Lease, error) {
 	if err != nil {
 		return nil, err
 	}
-	var index int
-	if b.config.PolicyID == Random {
-		index = b.rng.IntN(len(b.healthy))
-	} else {
-		index = b.cursor % len(b.healthy)
-		b.cursor = (index + 1) % len(b.healthy)
+	s := b.selectLocked()
+	if s == nil {
+		return nil, bad("policy implementation not integrated yet")
 	}
-	s := b.healthy[index]
 	l := &Lease{owner: b, replica: s, reservedAt: now, epoch: s.epoch}
 	node := &pending{previous: s.tail, lease: l}
 	l.node = node
