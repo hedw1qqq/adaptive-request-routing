@@ -10,12 +10,14 @@ x-app: &app
   cpus: 1
   mem_limit: 512m
   environment: {GOMAXPROCS: "1"}
+  labels: {"io.arr.run-id": "${ARR_RUN_ID:?required}", "io.arr.role": router}
   tmpfs: [/tmp]
   logging:
     driver: json-file
     # No rotation for this bounded fixture. Main raw ingestion is T14/T15.
 x-replica: &replica
   <<: *app
+  labels: {"io.arr.run-id": "${ARR_RUN_ID:?required}", "io.arr.role": replica}
   entrypoint: [/replica]
   ports: ["127.0.0.1::9081"]
 
@@ -54,15 +56,19 @@ services:
       - --replica-admin=replica-4=http://replica-4:9081
   replica-1:
     <<: *replica
+    ports: ["127.0.0.1:${ARR_REPLICA_1_ADMIN_PORT:-0}:9081"]
     command: [--listen=0.0.0.0:8080, --admin-listen=0.0.0.0:9081, --id=replica-1, "--run-id=${ARR_RUN_ID:?required}", --workload-seed=1001, --fault-seed=201001]
   replica-2:
     <<: *replica
+    ports: ["127.0.0.1:${ARR_REPLICA_2_ADMIN_PORT:-0}:9081"]
     command: [--listen=0.0.0.0:8080, --admin-listen=0.0.0.0:9081, --id=replica-2, "--run-id=${ARR_RUN_ID:?required}", --workload-seed=1001, --fault-seed=201001]
   replica-3:
     <<: *replica
+    ports: ["127.0.0.1:${ARR_REPLICA_3_ADMIN_PORT:-0}:9081"]
     command: [--listen=0.0.0.0:8080, --admin-listen=0.0.0.0:9081, --id=replica-3, "--run-id=${ARR_RUN_ID:?required}", --workload-seed=1001, --fault-seed=201001]
   replica-4:
     <<: *replica
+    ports: ["127.0.0.1:${ARR_REPLICA_4_ADMIN_PORT:-0}:9081"]
     command: [--listen=0.0.0.0:8080, --admin-listen=0.0.0.0:9081, --id=replica-4, "--run-id=${ARR_RUN_ID:?required}", --workload-seed=1001, --fault-seed=201001]
   prometheus:
     image: ${ARR_PROMETHEUS_IMAGE:?required digest}

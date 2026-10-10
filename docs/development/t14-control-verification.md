@@ -27,4 +27,6 @@ ProcessControl — проверяемый адаптер stop/start, реали�
 
 ## Что остаётся
 
-Owned Docker adapter с проверкой target→project/service/container identity; actual k6 producer anchor и bound его связи с host; readiness/barriers, lifecycle/resource checks, raw collection, repeats/interruption/two-invalid-attempt stop. Runtime обязан сохранять rows даже при recorder failure и помечать run invalid. H1 uncertainty gate включает host bounds **и** anchor error, не один RTT; nil uncertainty запрещает timing claim. H2 absolute precision остаётся неизвестной, `h2_eligible=false`. T14/AC08/AC10 открыты.
+Следующий adapter milestone реализован отдельно: [OwnedDocker evidence](t14-docker-verification.md), [ADR0012](../adr/0012-owned-docker-process-control.md). Fake-only ограничения выше относятся к этапу ADR0011; real stop/start до traffic теперь проверен. Полный producer anchor/collector/O08 этим не закрывается.
+
+Интеграция готового adapter с полным runtime; actual k6 producer anchor и bound его связи с host; warmup/barriers, lifecycle/resource checks, raw collection/boot correlation, repeats/interruption/two-invalid-attempt stop. Runtime сохраняет rows даже при recorder failure и помечает run invalid. H1 uncertainty gate включает host bounds **и** anchor error; nil запрещает timing claim. H2 absolute precision неизвестна, `h2_eligible=false`. T14/AC08/AC10 открыты.

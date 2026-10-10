@@ -38,7 +38,7 @@ flowchart LR
 
 1. Прочитать handoff, AGENTS и канонические контракты.
 2. Проверить фактический прогресс T01–T13 и открытые вопросы оборудования/кафедры в PROJECT_STATUS.
-3. Продолжить T14 owned runtime/phase anchor/collection; [генератор](load/README.md) и [control executor](docs/development/t14-control-verification.md) реализованы, precision gates ещё не пройдены.
+3. Продолжить T14 phase anchor/boot correlation/run/collect; [генератор](load/README.md), [control executor](docs/development/t14-control-verification.md) и [owned Docker adapter](docs/development/t14-docker-verification.md) реализованы, precision gates ещё не пройдены.
 4. До main runs завершить calibration, pilot и preregistration.
 
 Проверенные команды (Go1.27.2, Python≥3.10):

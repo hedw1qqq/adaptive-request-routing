@@ -1,0 +1,26 @@
+# T14 — owned Docker ProcessControl
+
+10.10.2026. [ADR0012](../adr/0012-owned-docker-process-control.md). Production adapter `internal/experiment.OwnedDocker` реализует ProcessControl существующего Controller; полный scientific runner ещё не завершён.
+
+## Реализация и проверка
+
+Constructor копирует bindings до IO и readonly проверяет local context endpoint/daemon ID, full container IDs, project/service/run/replica-role/oneoff labels, image identity, restart=no, running state и loopback admin mapping. Stop/Start проверяют состояние и ownership до/после одной CLI command; изменившийся ID/daemon/порт, повторное действие или неподтверждённое состояние отклоняются. Parallel targets разрешены, overlapping operation одного target отвергается. Start получает новый StartedAt; readyz проверяется отдельно. Snapshot содержит whitelisted diagnostics, не Env/полный inspect. CLI stderr не попадает в errors.
+
+Native executable запускается без shell, с fixed --context, deadlines, WaitDelay и caps64KiB/16KiB. Реальный helper-child test сначала обнаружил обход Write-limit через promoted bytes.Buffer.ReadFrom; embedding заменён named buffer. После исправления stdout/stderr overflow действительно отменяет child и возвращает ErrDockerOutput. Timeout убивает CLI, но не доказывает отмену daemon action; failed control event имеет unknown actual bounds.
+
+Unit tests: foreign/run/service/role/oneoff/image/admin identity, state/restart policy, daemon/context drift, immutable input copy, strict missing/duplicate/null/case/shadow/UTF8 output, canceled/failed/post-mutation inconsistency, same-boot/changed-port rejection, no replay, concurrency, native subprocess limits/cancellation/stderr secrecy. Focused suite прошёл3повтора; Windows all-Go/test/vet/build, Linux WSL all-Go race и Python19unittest прошли. Owner environment сохраняет только consumed allowlist; произвольные ARR_* и private Docker environment не копируются в artifact.
+
+## Реальный функциональный стенд
+
+`python -m scripts.compose_functional --control-check` требует pinned host Go и Linux Docker; CI container-functional использует тот же путь. Первый anonymous-port вариант не прошёл ownership confirmation после Start; failed данные не объявлены успешными. Исправленный control-check выбирает четыре loopback ports, удерживает host sockets через build и освобождает непосредственно перед Docker up; explicit bindings должны переживать restart. Bind race приводит к failed fixture, а не переназначению target.
+
+Успешный Windows/desktop-linux fixture `arr-functional-81048c980ddf`:
+
+- Real initial state ACK на всех4replicas, state degradation/recovery, физический stop/start replica4:8schema-valid timeline rows.
+- До/после тот же full container ID, новая StartedAt, observed exited→running и отдельный HTTP readiness. `control-process-report.json` и `control-timeline.jsonl` проверены Python; flags research_results/h1_eligible/h2_eligible=false.
+- После control без in-flight workload выполнен прежний короткий k6/raw/counter/Prometheus/Grafana/drain check; functional_pass=true. Собственные containers/network удалены, точные project filters пусты; ignored artifacts сохранены.
+- Failed `arr-functional-6e9d3b4deb37` и `arr-functional-74c87ce7de5e` сохранены как failures, их ресурсы удалены. Diagnostic persistence исправлена: failed command row записывается до дополнительного snapshot. Это не pilot/confirmatory runs.
+
+## Открытые gates
+
+CLI intervals включают ownership/pre/post checks и не подтверждают H1≤10ms. Anchor uncertainty в fixture неизвестна; H2 native bound не установлен. Generation marker не заменяет raw boot correlation: restart был до traffic, active kill completeness/O08 пока не проверены. Actual producer anchor, warmup/barrier/run/collect, resources, repeats/interruption и T15 seal обязательны. T14/AC08/AC10 не закрыты.

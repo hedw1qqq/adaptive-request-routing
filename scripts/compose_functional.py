@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import socket
 import subprocess
 import time
 from urllib.parse import urlencode
@@ -14,6 +15,15 @@ from scripts.validate_contracts import load_document, validate_document
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = ['router', 'replica-1', 'replica-2', 'replica-3', 'replica-4']
+CAPTURED_ENVIRONMENT = (
+    'ARR_ARTIFACT_DIR', 'ARR_BUILD_ID', 'ARR_RUN_ID', 'ARR_POLICY', 'ARR_VARIANT',
+    'ARR_GO_IMAGE', 'ARR_RUNTIME_IMAGE', 'ARR_PROMETHEUS_IMAGE', 'ARR_GRAFANA_IMAGE',
+    'ARR_K6_IMAGE', 'ARR_APP_UID', 'ARR_APP_GID',
+    *(f'ARR_REPLICA_{i}_ADMIN_PORT' for i in range(1, 5)))
+
+
+def captured_environment(env):
+    return {key: env[key] for key in CAPTURED_ENVIRONMENT if key in env}
 
 
 def require(condition, message):
@@ -72,6 +82,42 @@ def write_json(path, value):
     with path.open('x', encoding='utf-8') as stream:
         json.dump(value, stream, indent=2, ensure_ascii=False, allow_nan=False)
         stream.write('\n')
+
+
+def control_fixture(base, env, directory, project, run_id):
+    containers = inspect_project(project)
+    bindings = []
+    for service in APPS[1:]:
+        matches = [c for c in containers if c['Config']['Labels'].get('com.docker.compose.service') == service]
+        require(len(matches) == 1, 'ambiguous/missing replica container')
+        binding = command(base + ['port', service, '9081'], env).stdout.decode().strip()
+        require(re.fullmatch(r'127\.0\.0\.1:\d+', binding), 'admin origin must be unique loopback binding')
+        bindings.append(dict(target=service, service=service, container_id=matches[0]['Id'],
+                             admin_origin='http://' + binding, admin_port=9081))
+    context = command(['docker', 'context', 'show']).stdout.decode().strip()
+    path = directory / 'control-input.json'
+    write_json(path, dict(schema_version=1, protocol_version=2, synthetic_fixture=True, research_results=False,
+                         docker=dict(context=context, project=project, run_id=run_id, bindings=bindings,
+                                     command_timeout_ns=2_000_000_000)))
+    control_env = env.copy()
+    control_env['ARR_DOCKER_BINDING_FILE'] = str(path.resolve())
+    checked = subprocess.run(['go', 'test', './internal/experiment', '-run', '^TestOwnedDockerLive$', '-count=1', '-v'],
+                             cwd=ROOT, env=control_env, capture_output=True, timeout=120, check=False)
+    (directory / 'control-check.stdout').write_bytes(checked.stdout)
+    (directory / 'control-check.stderr').write_bytes(checked.stderr)
+    require(checked.returncode == 0, f'owned control check failed; diagnostic files: {directory}')
+    events = [validate_document('timeline', load_document(line))
+              for line in (directory / 'control-timeline.jsonl').read_text('utf-8').splitlines()]
+    require(len(events) == 8 and all(e['outcome'] == 'applied' and e['anchor_uncertainty_ns'] is None for e in events),
+            'control timeline count/application mismatch')
+    report = load_document((directory / 'control-process-report.json').read_text('utf-8'))
+    require(report['schema_version'] == 1 and report['protocol_version'] == 2
+            and report['kind'] == 'synthetic_owned_process_fixture' and report['research_results'] is False
+            and report['h1_eligible'] is False and report['h2_eligible'] is False and report['readiness_verified'],
+            'control fixture cannot declare scientific eligibility')
+    require([s['running'] for s in report['transitions']] == [False, True], 'missing physical stop/start')
+    require(report['before']['container_id'] == report['transitions'][1]['container_id']
+            and report['before']['started_utc'] != report['transitions'][1]['started_utc'], 'invalid restart identity')
 
 
 def get_json(url):
@@ -155,8 +201,7 @@ def run_fixture(args):
     env.update(ARR_ARTIFACT_DIR=str(directory), ARR_BUILD_ID='fixture', ARR_RUN_ID=run_id,
                ARR_POLICY=args.policy, ARR_VARIANT=args.variant)
     owner = {'kind': 'synthetic_compose_fixture', 'research_results': False, 'project': project, 'run_id': run_id,
-             'environment': {k: v for k, v in env.items() if k.startswith('ARR_')}, 'images': images}
-    write_json(directory / 'owner.json', owner)
+             'environment': captured_environment(env), 'images': images}
     plan = load_document((ROOT / 'load/functional-plan.json').read_text('utf-8'))
     plan.update(run_id=run_id, endpoint='http://router:8080/v1/work', workload_seed='1001',
                 start_rate_rps=30, stages=[{'duration_ms': 3000, 'target_rate_rps': 30}],
@@ -165,7 +210,19 @@ def run_fixture(args):
     write_json(directory / 'load-plan.json', plan)
     base = compose_args(project)
     success, keep = False, False
+    reserved_ports = []
     try:
+        if args.control_check:
+            # Hold four exclusive host sockets through build; release just
+            # before Docker binds the explicit ports. A bind race fails the run.
+            for i in range(1, 5):
+                listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                reserved_ports.append(listener)
+                listener.bind(('127.0.0.1', 0))
+                listener.listen(1)
+                env[f'ARR_REPLICA_{i}_ADMIN_PORT'] = str(listener.getsockname()[1])
+        owner['environment'] = captured_environment(env)
+        write_json(directory / 'owner.json', owner)
         config = command(base + ['config', '--format', 'json'], env)
         (directory / 'compose-resolved.json').write_bytes(config.stdout)
         if not args.no_build:
@@ -174,6 +231,9 @@ def run_fixture(args):
             (directory / 'build.stderr').write_bytes(build.stderr)
         # The fresh name must be unused, including stopped resources.
         require(not inspect_project(project), 'project already exists')
+        for listener in reserved_ports:
+            listener.close()
+        reserved_ports.clear()
         command(base + ['up', '-d', '--no-build', *APPS, 'prometheus', 'grafana'], env, timeout=180)
         urls = {}
         for service, port in [('router', 8080), ('router-admin', 9080), ('prometheus', 9090), ('grafana', 3000)]:
@@ -191,6 +251,8 @@ def run_fixture(args):
                 break
             require(time.monotonic() < end, 'Prometheus five-target readiness timeout')
             time.sleep(.3)
+        if args.control_check:
+            control_fixture(base, env, directory, project, run_id)
         generated = command(base + ['run', '--no-deps', '--name', project + '-generator', 'generator'], env, timeout=30)
         (directory / 'k6.stdout').write_bytes(generated.stdout)
         (directory / 'k6.stderr').write_bytes(generated.stderr)
@@ -254,6 +316,8 @@ def run_fixture(args):
             (directory / f'failed-{service}.stderr').write_bytes(logs.stderr)
         raise
     finally:
+        for listener in reserved_ports:
+            listener.close()
         if not (success and keep):
             cleanup(project, env)
 
@@ -263,6 +327,7 @@ def main():
     parser.add_argument('--policy', default='p2c_dae', choices=['round_robin', 'random', 'least_inflight', 'p2c_lif', 'p2c_ewma', 'p2c_peak_ewma', 'p2c_dae'])
     parser.add_argument('--variant', default='default', choices=['default', 'no_age', 'single', 'no_explore', 'with_age'])
     parser.add_argument('--no-build', action='store_true')
+    parser.add_argument('--control-check', action='store_true', help='real owned stop/start before traffic; requires pinned host Go')
     parser.add_argument('--keep', action='store_true', help='keep only Prometheus/Grafana for UI verification; then use --cleanup')
     parser.add_argument('--cleanup', type=Path, help='owned artifact directory containing owner.json')
     args = parser.parse_args()

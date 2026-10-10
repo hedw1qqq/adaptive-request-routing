@@ -5,9 +5,17 @@ import unittest
 from unittest.mock import patch
 
 from scripts.compose_functional import validate_project, validate_owned_containers, parse_generator_output, reconcile, cleanup
+from scripts.compose_functional import captured_environment
 
 
 class ComposeFunctionalTests(unittest.TestCase):
+    def test_owner_captures_only_consumed_nonsecret_settings(self):
+        env = {'ARR_RUN_ID': 'functional_safe', 'ARR_GO_IMAGE': 'pinned',
+               'ARR_REPLICA_4_ADMIN_PORT': '5004', 'ARR_SECRET': 'synthetic_secret',
+               'DOCKER_HOST': 'private_endpoint', 'UNRELATED': 'value'}
+        self.assertEqual(captured_environment(env), {k: env[k] for k in (
+            'ARR_RUN_ID', 'ARR_GO_IMAGE', 'ARR_REPLICA_4_ADMIN_PORT')})
+
     def test_cleanup_removes_owned_stopped_oneoff_before_network_down(self):
         project = 'arr-functional-0123456789ab'
         oneoff = {'Id': 'owned-generator', 'Config': {'Labels': {'com.docker.compose.project': project,
