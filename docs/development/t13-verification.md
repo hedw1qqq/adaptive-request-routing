@@ -10,7 +10,7 @@ Go TestGeneratorClassVectors независимо проверяет те же l
 
 Linux k6 functional suite: success/invalid/queue/redirect/reset/deadline/VU exhaustion/stdout backpressure. Физические handler calls без duplicates совпадают с client terminals и counters; reset уже принятого POST не вызывает replay, redirect не вызывает GET. Dropped iterations сохранены отдельно. Functional-only WSL запуск не имел актуального jsonschema; все 201 сохранённых client events, 8 load plans и 8 summaries затем проверены strict validator в pinned Windows Python3.12.1. Root ignored tmp/t13-synthetic_test_fixture-0dp5i212; research_results=false. Эти counts проверяют транспорт/сохранность, не научный throughput.
 
-CI использует проверенный k6 Linux archive SHA256 и выполняет те же runtime/selftests вместе со schema validation без skip. Hosted CI conclusion фиксируется в PROJECT_STATUS/Issue после завершения.
+CI использует проверенный k6 Linux archive SHA256 и выполняет те же runtime/selftests вместе со schema validation без skip. Commit559138b, hosted CI38052664739 success (Go и schemas+k6); Issue13 закрыт.
 
 ## Ограничения и следующий gate
 

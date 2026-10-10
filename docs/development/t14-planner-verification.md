@@ -15,7 +15,7 @@
 
 Tests доказывают unique plan keys, правильные block/seed IDs, отсутствие отделённой variant от default comparator, contiguous paired groups, balanced positions внутри одинакового method-set stratum, deterministic order и изменение только order при смене schedule seed. n5/n30, negative phases, unknown command/flags и лишние args отклоняются. Run/collect пока явно unavailable.
 
-Windows полный go test/vet/build; WSL Linux полный race suite прошёл. Hosted CI отражается PROJECT_STATUS после conclusion. Это расчётный бюджет, не замер скорости и не experimental dataset. Plan keys не заменяют fresh run_id при повторениях.
+Windows полный go test/vet/build; WSL Linux полный race suite прошёл. Commitc78d30c, hosted CI38053119559 success (Go и schemas+k6). Это расчётный бюджет, не замер скорости и не experimental dataset. Plan keys не заменяют fresh run_id при повторениях.
 
 ## Незавершённые требования T14
 

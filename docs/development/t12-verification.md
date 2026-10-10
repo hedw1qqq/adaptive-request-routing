@@ -1,6 +1,6 @@
 # T12 — наблюдаемость и исходные события
 
-10.10.2026. Реализованы bounded async router/trace/health JSONL, replica/router Prometheus endpoints, immutable decision receipts и диагностический dashboard. API receipt — e21b4c0; отдельное решение [ADR0004](../adr/0004-immutable-decision-observations.md). Состояние hosted CI записывается в PROJECT_STATUS и Issue после получения conclusion.
+10.10.2026. Реализованы bounded async router/trace/health JSONL, replica/router Prometheus endpoints, immutable decision receipts и диагностический dashboard. API receipt — e21b4c0; raw/metrics — 7cc1a51; hosted CI38051882456 success, Issue12 закрыт. Отдельное решение [ADR0004](../adr/0004-immutable-decision-observations.md).
 
 ## Проверенная семантика
 

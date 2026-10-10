@@ -19,7 +19,7 @@
 | T11 | Выполнено | aab99f1 DAE/all variants; hosted CI 38049440038 success; [проверка](docs/development/t11-verification.md) |
 | T12 | Выполнено | e21b4c0 receipt, 7cc1a51 raw/trace/health/metrics/dashboard artifacts; hosted CI 38051882456 success; [проверка](docs/development/t12-verification.md); Grafana runtime gate — T14 |
 | T13 | Выполнено | 559138b; hosted CI 38052664739 success, включая k6 functional/schema checks; [проверка](docs/development/t13-verification.md); precision bound не установлен |
-| T14 | В работе: planner локально проверен | 468/738 unique jobs и бюджеты, balanced paired order; [проверка](docs/development/t14-planner-verification.md); runtime ещё не реализован |
+| T14 | В работе: planner проверен | c78d30c, hosted CI38053119559 success; 468/738 unique jobs и бюджеты, balanced paired order; [проверка](docs/development/t14-planner-verification.md); runtime ещё не реализован |
 | T15–T28 | Не выполнено | Artifacts, analysis, calibration/pilot и научная часть |
 
 [ADR0002](docs/adr/0002-clock-and-epoch-implementation.md) уточняет H2 precision reference по matched DAE/no_age и подтверждает all-live pending в старых epochs. Формула/primary contrasts не изменены. Схемные fixtures — synthetic_test_fixture, не calibration/results.
