@@ -67,6 +67,8 @@ type Pool struct {
 	workersDone          chan struct{}
 	execute              func(context.Context, contracts.WorkRequest, float64) (string, error)
 	onTerminal           func(Event)
+	// now is an internal timing test seam; production always uses time.Now.
+	now func() time.Time
 }
 
 func New(c Config, options Options) (*Pool, error) {
@@ -79,6 +81,7 @@ func New(c Config, options Options) (*Pool, error) {
 	p := &Pool{config: c, started: time.Now(), state: contracts.AdminState{RunID: c.RunID, EventID: "initial", ServiceMultiplier: 1, Available: true}, history: make(map[string]contracts.AdminResponse), queue: list.New(), ready: make(chan *job, c.Workers), workersDone: make(chan struct{})}
 	p.execute = options.Execute
 	p.onTerminal = options.OnTerminal
+	p.now = time.Now
 	if p.execute == nil {
 		p.execute = func(ctx context.Context, r contracts.WorkRequest, m float64) (string, error) {
 			return c.Workload.Execute(ctx, r.WorkIndex, m)
@@ -93,7 +96,7 @@ func New(c Config, options Options) (*Pool, error) {
 }
 
 func (p *Pool) Do(ctx context.Context, request contracts.WorkRequest) (Result, error) {
-	now := time.Now()
+	now := p.now()
 	rejected := Result{AdmitAt: now, EndAt: now}
 	if err := request.Validate(); err != nil {
 		return rejected, ErrInvalidRequest
@@ -106,6 +109,10 @@ func (p *Pool) Do(ctx context.Context, request contracts.WorkRequest) (Result, e
 		return rejected, err
 	}
 	p.mu.Lock()
+	// Admission is the point at which the bounded pool makes its decision.
+	// Do not charge validation or mutex contention to the FIFO queue.
+	admittedAt := p.now()
+	rejected.AdmitAt, rejected.EndAt = admittedAt, admittedAt
 	if p.closed || !p.state.Available {
 		p.mu.Unlock()
 		p.emit(request, rejected, ErrUnavailable)
@@ -116,7 +123,7 @@ func (p *Pool) Do(ctx context.Context, request contracts.WorkRequest) (Result, e
 		p.emit(request, rejected, ErrInjected)
 		return rejected, ErrInjected
 	}
-	j := &job{ctx: ctx, request: request, done: make(chan struct{}), result: Result{AdmitAt: now}}
+	j := &job{ctx: ctx, request: request, done: make(chan struct{}), result: Result{AdmitAt: admittedAt}}
 	if p.assigned < p.config.Workers {
 		p.assigned++
 		p.ready <- j // capacity invariant makes this nonblocking
@@ -137,7 +144,7 @@ func (p *Pool) Do(ctx context.Context, request contracts.WorkRequest) (Result, e
 		if !j.finished && j.queued != nil {
 			p.queue.Remove(j.queued)
 			j.queued = nil
-			j.result.EndAt = time.Now()
+			j.result.EndAt = p.now()
 			j.err = ctx.Err()
 			j.finished = true
 			close(j.done)
@@ -164,14 +171,17 @@ func (p *Pool) worker() {
 	for j := range p.ready {
 		p.mu.Lock()
 		p.executing++
-		j.result.StartAt = time.Now()
+		j.result.StartAt = p.now()
 		j.result.Multiplier = p.state.ServiceMultiplier
 		multiplier := j.result.Multiplier
 		p.mu.Unlock()
 		value, err := p.execute(j.ctx, j.request, multiplier)
+		// Capture service completion before waiting to reacquire the pool lock.
+		// Otherwise unrelated admission/admin calls inflate service duration.
+		finishedAt := p.now()
 		p.mu.Lock()
 		j.result.Value = value
-		j.result.EndAt = time.Now()
+		j.result.EndAt = finishedAt
 		j.err = err
 		j.finished = true
 		p.executing--
@@ -214,7 +224,7 @@ func (p *Pool) Apply(state contracts.AdminState) (contracts.AdminResponse, error
 	if len(p.history) >= 4096 {
 		return contracts.AdminResponse{}, ErrEventLimit
 	}
-	now := time.Now()
+	now := p.now()
 	response := contracts.AdminResponse{EventID: state.EventID, State: state, AppliedAtUTC: now.UTC().Format(time.RFC3339Nano), ReplicaOffsetNS: int64(now.Sub(p.started))}
 	p.state = state
 	p.history[state.EventID] = response

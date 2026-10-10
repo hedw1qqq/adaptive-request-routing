@@ -9,3 +9,9 @@ Raw terminal event ровно один на valid accepted/rejected job. Queue/s
 Проверены `go test ./...`, `go vet ./...`, Linux Go1.27.2 `go test -race ./...`, `go build ./...`. Linux binary проверен как отдельный процесс: POST work, PUT admin, SIGTERM/drain. Work/admin ответы и единственный replica JSONL event проходят schemas v1. Hosted CI фиксируется отдельно в Issue/PROJECT_STATUS после получения conclusion.
 
 Не выполнено в T04: контейнерный стенд, Prometheus metrics и dashboards, runner, исследовательская калибровка/pilot. Ограниченная очередь не ограничивает TCP connections; HTTP admission/connection resources будут проверяться при интеграции и нагрузке.
+
+## Follow-up: mutex contention timestamps (review 10.10.2026)
+
+Admission записывается внутри mutex после validation, service end — сразу после возврата `Execute`, до повторного захвата mutex. Queue interval остаётся admission→worker start и включает dispatch; ожидание lock перед admission и после физической работы в queue/service duration не попадает. Отвергнутые запросы получают admission/end внутри decision lock; prevalidation не относится к этому интервалу.
+
+В ревью PR #29 выявлена зависимость новых тестов от scheduling и `Sleep(30 ms)`. Исправлены на private clock seam и явные channels без изменения публичного API. `TestAdmissionTimestampExcludesEntryLockContention` и `TestServiceDurationExcludesCompletionLockContention` проверяют обе границы и совпадение raw event с результатом. Возврат обеих прежних ошибок временной mutation вызывает FAIL; восстановленный код проходит 20 повторений focused tests, полный `go test ./...`, `go vet ./...`, `go build ./...` и Linux `go test -race ./...`. Hosted CI новой revision проверяется перед merge. Научные измерения не выполнялись.
