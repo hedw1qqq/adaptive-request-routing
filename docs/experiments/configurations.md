@@ -23,6 +23,7 @@
 | seeds.workload/routing/fault/order | uint64, отдельные потоки; сохраняются всегда |
 | replicas.count / workers / queue_capacity | 4 / 4 / 64; положительные count/workers, queue≥0 |
 | replicas.endpoints | Явные уникальные id и URL, порядок фиксирован |
+| initial_states | Ровно одно `{replica_id,state}` на endpoint в том же порядке; apply+ACK до warmup, сохраняются через t0. Для прежнего config отсутствие означает явные healthy defaults после загрузки |
 | workload.profile / mean_service_ms / response_bytes | delay / 10 / 256 |
 | workload.distribution | deterministic в core; mixture в E11 |
 | workload.long_fraction / short_ms / long_ms | E11: .05/5/105; E11b: .05/6/86, обе mean10 ms |
@@ -54,6 +55,8 @@ S1/S4a используют blocks 2001–2010 (до2020 при n20); втори
 В финальной серии один default-only config на cell; resolved config, hash и описание назначения параметров обязательны. Машинно-читаемый schema создаётся в T02 по этому контракту.
 
 ## Регистрация параметров плана (T14 → T19)
+
+`experiment resolve-job --config <healthy-common.json> --plan-key <key from plan> --run-id <new-id> --endpoint <http://router:8080/v1/work>` применяет canonical mapping и выводит bundle по job-resolution schema. Общие plan flags совпадают с `plan`; registered добавляет `--mode registered --registration <path>`, без budget overrides. Template передаёт профильную C_ref/VUs/resources; policy, scenario, seeds, initial states и measurement timeline задаются планом. CPU требует отдельного CPU template. Bundle сохраняет registration SHA/source/rates и normalized template hash, но не подтверждает калибровку. Точные границы — [ADR0010](../adr/0010-canonical-job-resolution.md).
 
 По [ADR0007](../adr/0007-plan-registration-and-error-status.md) предварительный `experiment plan --mode budget` всегда выводит kind=protocol2_budget_plan и preliminary=true. Нулевые phase budgets разрешены для оценки; такой output не является preregistration. `--e09-rates .65,.85,1.05` задаёт три alpha для предварительного расчёта; это пример синтаксиса, не рекомендуемые экспериментальные значения. Defaults остаются .8/1/1.2.
 

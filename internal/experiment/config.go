@@ -29,6 +29,7 @@ type Config struct {
 	Policy          PolicyConfig       `json:"policy"`
 	Observations    ObservationsConfig `json:"observations"`
 	Resources       ResourcesConfig    `json:"resources"`
+	InitialStates   []InitialState     `json:"initial_states"`
 	Events          []ConfigEvent      `json:"events"`
 }
 type ReplicaEndpoint struct {
@@ -111,6 +112,10 @@ type FaultState struct {
 	ServiceMultiplier float64 `json:"service_multiplier"`
 	Available         bool    `json:"available"`
 	FailProbability   float64 `json:"fail_probability"`
+}
+type InitialState struct {
+	ReplicaID string     `json:"replica_id"`
+	State     FaultState `json:"state"`
 }
 type ConfigEvent struct {
 	OffsetS    float64     `json:"offset_s"`
@@ -204,6 +209,17 @@ func (c Config) Validate() error {
 	ids, urls := map[string]bool{}, map[string]bool{}
 	if c.Replicas.Count != len(c.Replicas.Endpoints) {
 		return errors.New("endpoint count mismatch")
+	}
+	if len(c.InitialStates) != len(c.Replicas.Endpoints) {
+		return errors.New("initial state count mismatch")
+	}
+	for i, s := range c.InitialStates {
+		if s.ReplicaID != c.Replicas.Endpoints[i].ID {
+			return errors.New("initial states must match endpoint order")
+		}
+		if err := w.CheckMultiplier(s.State.ServiceMultiplier); err != nil {
+			return err
+		}
 	}
 	for _, e := range c.Replicas.Endpoints {
 		u, err := url.Parse(e.URL)

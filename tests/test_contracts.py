@@ -11,6 +11,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContractTests(unittest.TestCase):
+    def test_initial_states_contract(self):
+        base = json.loads((ROOT / 'tests/fixtures/contracts/config-valid.json').read_text('utf-8'))
+        base['initial_states'] = [dict(replica_id=e['id'], state=dict(service_multiplier=1, available=True, fail_probability=0)) for e in base['replicas']['endpoints']]
+        base['initial_states'][3]['state']['service_multiplier'] = 5
+        validate_document('config', base)
+        for change in ('empty', 'partial', 'duplicate', 'order', 'multiplier', 'null'):
+            d = copy.deepcopy(base)
+            if change == 'empty': d['initial_states'] = []
+            elif change == 'partial': d['initial_states'].pop()
+            elif change == 'duplicate': d['initial_states'][1]['replica_id'] = 'replica-1'
+            elif change == 'order': d['initial_states'].reverse()
+            elif change == 'multiplier': d['initial_states'][3]['state']['service_multiplier'] = 0
+            else: d['initial_states'][3]['state'] = None
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate_document('config', d)
     def test_arrival_stage_contract(self):
         valid = json.loads((ROOT / 'tests/fixtures/contracts/config-valid.json').read_text('utf-8'))
         valid['arrivals']['start_rate_rps'] = 200
@@ -69,7 +84,7 @@ class ContractTests(unittest.TestCase):
                      'router-event', 'replica-event', 'health-event', 'policy-trace', 'timeline', 'manifest',
                      'generator-summary', 'load-plan', 'resource-sample', 'routing-config', 'routing-outcome',
                      'routing-completion', 'routing-error', 'error-response', 'admin-response',
-                     'plan-registration', 'e09-pilot-selection'):
+                     'plan-registration', 'e09-pilot-selection', 'job-resolution'):
             with self.subTest(name=name):
                 self.schema(name)
 

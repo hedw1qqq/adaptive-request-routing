@@ -81,6 +81,36 @@ func TestConfigSemanticValidation(t *testing.T) {
 	}
 }
 
+func TestInitialStatesAreExplicitAndValidated(t *testing.T) {
+	c, err := DecodeConfig(fixtureConfig(t), ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.InitialStates) != 4 || c.InitialStates[3].State.ServiceMultiplier != 1 {
+		t.Fatal("legacy healthy initialization", c.InitialStates)
+	}
+	for _, mutate := range []func(*Config){
+		func(c *Config) { c.InitialStates = []InitialState{} },
+		func(c *Config) { c.InitialStates = c.InitialStates[:3] },
+		func(c *Config) { c.InitialStates[1].ReplicaID = c.InitialStates[0].ReplicaID },
+		func(c *Config) { c.InitialStates[3].State.ServiceMultiplier = 0 },
+		func(c *Config) { c.InitialStates[3].State.FailProbability = 2 },
+	} {
+		c, err := DecodeConfig(fixtureConfig(t), ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		mutate(&c)
+		b, err := json.Marshal(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := DecodeConfig(b, ".json"); err == nil {
+			t.Fatal("invalid initial states accepted", string(b))
+		}
+	}
+}
+
 func TestYAMLConfigAndForbiddenFeatures(t *testing.T) {
 	// JSON is a YAML subset; this also checks exact large integers in the YAML parser.
 	b := bytes.Replace(fixtureConfig(t), []byte(`"workload": 1001`), []byte(`"workload": 18446744073709551615`), 1)

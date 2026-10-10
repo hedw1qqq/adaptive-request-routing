@@ -2,13 +2,24 @@
 import argparse
 import json
 import math
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import yaml
 from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@lru_cache(maxsize=1)
+def schema_registry():
+    resources = []
+    for path in (ROOT / 'schemas/v1').glob('*.schema.json'):
+        schema = json.loads(path.read_text('utf-8'))
+        resources.append((schema['$id'], Resource.from_contents(schema)))
+    return Registry().with_resources(resources)
 
 
 def unique_pairs(pairs):
@@ -85,7 +96,7 @@ def validate_policy(algorithm, variant, policy):
 def validate_document(name, document):
     finite_tree(document)
     schema = json.loads((ROOT / 'schemas/v1' / f'{name}.schema.json').read_text('utf-8'))
-    errors = sorted(Draft202012Validator(schema).iter_errors(document), key=lambda e: str(e.path))
+    errors = sorted(Draft202012Validator(schema, registry=schema_registry()).iter_errors(document), key=lambda e: str(e.path))
     if errors:
         raise ValueError('; '.join(f'{list(e.path)}: {e.message}' for e in errors[:8]))
     if name == 'config':
@@ -95,6 +106,8 @@ def validate_document(name, document):
         require(len(endpoints) == d['replicas']['count'], 'endpoint count mismatch')
         require(len({e['id'] for e in endpoints}) == len(endpoints), 'duplicate replica ID')
         require(len({e['url'] for e in endpoints}) == len(endpoints), 'duplicate endpoint')
+        if 'initial_states' in d:
+            require([s['replica_id'] for s in d['initial_states']] == [e['id'] for e in endpoints], 'initial states must match endpoint order and count')
         for e in endpoints:
             url = urlsplit(e['url'])
             require(url.scheme == 'http' and bool(url.hostname) and not url.username
@@ -128,6 +141,25 @@ def validate_document(name, document):
             require((event['type'] == 'state') == (event['state'] is not None), 'event state/type mismatch')
             previous = event['offset_s']
             event_ids.add(event['event_id'])
+    elif name == 'job-resolution':
+        d = document
+        c, j, p, load = d['config'], d['job'], d['plan'], d['load_plan']
+        validate_document('config', c)
+        validate_document('load-plan', load)
+        require(all(c[k] == j[k] for k in ('scenario', 'algorithm', 'variant', 'seeds')), 'job/config binding mismatch')
+        require(c['workload']['profile'] == j['profile'] == load['profile'], 'profile binding mismatch')
+        require(c['observations']['seed'] == j['block'] + 400000 and load['workload_seed'] == str(c['seeds']['workload']), 'seed binding mismatch')
+        require(d['measurement_start_offset_ms'] == p['warmup_seconds'] * 1000, 'warmup binding mismatch')
+        require(d['measurement_end_offset_ms'] - d['measurement_start_offset_ms'] == j['measurement_seconds'] * 1000
+                == sum(s['duration_s'] for s in c['arrivals']['stages']) * 1000, 'measurement binding mismatch')
+        require(sum(s['duration_ms'] for s in load['stages']) == d['measurement_end_offset_ms'], 'load duration binding mismatch')
+        rates = p['e09_rates']
+        require(all(a < b for a, b in zip(rates, rates[1:])), 'E09 rates must increase')
+        require((j['scenario'] == 'E09') == (j['e09_alpha'] is not None), 'E09 alpha nullability mismatch')
+        if j['e09_alpha'] is not None:
+            require(j['e09_alpha'] in rates, 'selected alpha missing from plan')
+        if not p['preliminary'] and p['e09_source'] is None:
+            require(rates == [.8, 1, 1.2], 'nondefault registered rates need source')
     elif name in ('plan-registration', 'e09-pilot-selection'):
         rates = document['e09_rates']
         require(all(a < b for a, b in zip(rates, rates[1:])), 'E09 rates must be strictly increasing')

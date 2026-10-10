@@ -4,7 +4,30 @@
   "title": "config",
   "type": "object",
   "additionalProperties": false,
+  "$defs": {
+    "faultState": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "service_multiplier": {"type": "number", "exclusiveMinimum": 0},
+        "available": {"type": "boolean"},
+        "fail_probability": {"type": "number", "minimum": 0, "maximum": 1}
+      },
+      "required": ["service_multiplier", "available", "fail_probability"]
+    }
+  },
   "properties": {
+    "initial_states": {
+      "type": "array", "minItems": 1, "maxItems": 128,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "replica_id": {"type": "string", "minLength": 1, "maxLength": 64},
+          "state": {"$ref": "#/$defs/faultState"}
+        },
+        "required": ["replica_id", "state"]
+      }
+    },
     "schema_version": {
       "const": 1
     },
@@ -523,27 +546,7 @@
           "state": {
             "anyOf": [
               {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "service_multiplier": {
-                    "type": "number",
-                    "exclusiveMinimum": 0
-                  },
-                  "available": {
-                    "type": "boolean"
-                  },
-                  "fail_probability": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 1
-                  }
-                },
-                "required": [
-                  "service_multiplier",
-                  "available",
-                  "fail_probability"
-                ]
+                "$ref": "#/$defs/faultState"
               },
               {
                 "type": "null"

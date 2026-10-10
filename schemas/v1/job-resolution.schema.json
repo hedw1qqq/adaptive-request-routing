@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:job-resolution",
+  "title": "Prepared canonical job, not execution or eligibility evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "protocol_version": {"const": 2},
+    "kind": {"const": "protocol2_job_resolution"},
+    "research_results": {"const": false},
+    "h2_eligible": {"const": false},
+    "config": {"$ref": "urn:adaptive-request-routing:schema:1:config"},
+    "load_plan": {"$ref": "urn:adaptive-request-routing:schema:1:load-plan"},
+    "measurement_start_offset_ms": {"type": "integer", "minimum": 0},
+    "measurement_end_offset_ms": {"type": "integer", "exclusiveMinimum": 0},
+    "template_config_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "unverified_prerequisites": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "job": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "plan_key": {"type": "string", "minLength": 1, "maxLength": 512},
+        "cell_key": {"type": "string", "minLength": 1, "maxLength": 256},
+        "series": {"enum": ["S1", "S2", "S3", "S4a", "S4b", "S4c", "S5a", "S5b", "S6", "S7"]},
+        "profile": {"enum": ["delay", "cpu"]},
+        "scenario": {"enum": ["E01", "E02", "E03", "E04", "E05a", "E05b", "E06b", "E07", "E08", "E09", "E11", "E11b"]},
+        "e09_alpha": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "algorithm": {"$ref": "urn:adaptive-request-routing:schema:1:config#/properties/algorithm"},
+        "variant": {"$ref": "urn:adaptive-request-routing:schema:1:config#/properties/variant"},
+        "block": {"type": "integer", "minimum": 2001, "maximum": 2020},
+        "measurement_seconds": {"enum": [300, 360, 420, 480]},
+        "seeds": {"$ref": "urn:adaptive-request-routing:schema:1:config#/properties/seeds"},
+        "order_stratum": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "position": {"type": "integer", "minimum": 0, "maximum": 10}
+      },
+      "required": ["plan_key", "cell_key", "series", "profile", "scenario", "e09_alpha", "algorithm", "variant", "block", "measurement_seconds", "seeds", "order_stratum", "position"]
+    },
+    "plan": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["protocol2_budget_plan", "protocol2_registered_plan"]},
+        "preliminary": {"type": "boolean"},
+        "primary_blocks": {"enum": [10, 20]},
+        "warmup_seconds": {"type": "integer", "minimum": 0, "maximum": 86400},
+        "drain_seconds": {"type": "integer", "minimum": 1, "maximum": 600},
+        "cooldown_seconds": {"type": "integer", "minimum": 0, "maximum": 86400},
+        "schedule_order_seed": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+        "order_algorithm": {"const": "stratified-cyclic-PCG-FNV1a-v1"},
+        "registration_sha256": {"type": "string", "pattern": "^([0-9a-f]{64})?$"},
+        "e09_rates": {"$ref": "urn:adaptive-request-routing:schema:1:plan-registration#/$defs/rates"},
+        "e09_source": {"anyOf": [{"type": "null"}, {"$ref": "urn:adaptive-request-routing:schema:1:plan-registration#/$defs/reference"}]}
+      },
+      "required": ["kind", "preliminary", "primary_blocks", "warmup_seconds", "drain_seconds", "cooldown_seconds", "schedule_order_seed", "order_algorithm", "registration_sha256", "e09_rates", "e09_source"],
+      "if": {"properties": {"kind": {"const": "protocol2_registered_plan"}}},
+      "then": {"properties": {"preliminary": {"const": false}, "warmup_seconds": {"enum": [90, 180]}, "drain_seconds": {"const": 5}, "cooldown_seconds": {"const": 30}, "registration_sha256": {"pattern": "^[0-9a-f]{64}$"}}},
+      "else": {"properties": {"preliminary": {"const": true}, "registration_sha256": {"const": ""}, "e09_source": {"type": "null"}}}
+    }
+  },
+  "required": ["schema_version", "protocol_version", "kind", "research_results", "h2_eligible", "config", "load_plan", "measurement_start_offset_ms", "measurement_end_offset_ms", "template_config_sha256", "unverified_prerequisites", "job", "plan"]
+}

@@ -30,6 +30,32 @@ func TestConfigCLIValidationAndResolution(t *testing.T) {
 	}
 }
 
+func TestCanonicalJobCLI(t *testing.T) {
+	args := []string{"resolve-job", "--config", "../../tests/fixtures/contracts/config-valid.json", "--plan-key", "delay/E07/2001/p2c_dae/default", "--run-id", "synthetic_cli", "--endpoint", "http://router:8080/v1/work"}
+	var out bytes.Buffer
+	if err := run(args, &out); err != nil {
+		t.Fatal(err)
+	}
+	var got experiment.JobResolution
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.Kind != "protocol2_job_resolution" || got.Config.InitialStates[3].State.ServiceMultiplier != 5 || got.ResearchResults || got.H2Eligible {
+		t.Fatal("canonical CLI", err, out.String())
+	}
+	for _, extra := range [][]string{{"--mode", "unknown"}, {"--mode", "registered"}, {"--drain-seconds", "0"}, {"--plan-key", "delay/E06a/2001/p2c_dae/default"}, {"unexpected"}} {
+		if err := run(append(append([]string{}, args...), extra...), &bytes.Buffer{}); err == nil {
+			t.Fatal("invalid canonical CLI", extra)
+		}
+	}
+	registered := append(append([]string{}, args...), "--mode", "registered", "--registration", "../../tests/fixtures/contracts/registration-synthetic.json")
+	if err := run(registered, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, flag := range []string{"--warmup-seconds=90", "--primary-blocks=10", "--order-seed=300000", "--e09-rates=0.8,1,1.2"} {
+		if err := run(append(append([]string{}, registered...), flag), &bytes.Buffer{}); err == nil {
+			t.Fatal("budget override allowed in registered job", flag)
+		}
+	}
+}
+
 func TestPlanCLIBudgetRatesAndModes(t *testing.T) {
 	var out bytes.Buffer
 	if err := run([]string{"plan", "--e09-rates", "0.65,0.85,1.05", "--warmup-seconds", "0"}, &out); err != nil {

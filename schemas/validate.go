@@ -25,24 +25,26 @@ func (offlineLoader) Load(url string) (any, error) {
 // Validate checks a JSON value (numbers may be json.Number), without network or
 // filesystem schema lookup. Each compiled schema is safe for concurrent reuse.
 func Validate(name string, value any) error {
-	if name != "config" && name != "load-plan" {
+	if name != "config" && name != "load-plan" && name != "job-resolution" {
 		return fmt.Errorf("unsupported embedded schema: %s", name)
 	}
 	compiled, ok := cache.Load(name)
 	if !ok {
-		data, err := documents.ReadFile("v1/" + name + ".schema.json")
-		if err != nil {
-			return err
-		}
-		doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(data))
-		if err != nil {
-			return err
-		}
 		c := jsonschema.NewCompiler()
 		c.UseLoader(offlineLoader{})
 		url := "urn:adaptive-request-routing:schema:1:" + name
-		if err := c.AddResource(url, doc); err != nil {
-			return err
+		for _, resource := range []string{"config", "load-plan", "plan-registration", "job-resolution"} {
+			data, err := documents.ReadFile("v1/" + resource + ".schema.json")
+			if err != nil {
+				return err
+			}
+			doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(data))
+			if err != nil {
+				return err
+			}
+			if err := c.AddResource("urn:adaptive-request-routing:schema:1:"+resource, doc); err != nil {
+				return err
+			}
 		}
 		s, err := c.Compile(url)
 		if err != nil {

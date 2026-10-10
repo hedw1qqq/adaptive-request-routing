@@ -30,6 +30,10 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.12.1'
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: '1.27.2'
+          cache: false
       - run: python -m pip install -r requirements/schema.lock
       - run: python -m unittest discover -s tests -p 'test_*.py'
       - name: Pinned k6 functional checks
@@ -40,6 +44,8 @@ jobs:
           "$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" run --quiet --no-usage-report --summary-mode disabled load/selftest.mjs 2>&1 | tee "$RUNNER_TEMP/k6-selftest.log"
           grep -Eq 'ARR_SELFTEST [0-9]+ passed' "$RUNNER_TEMP/k6-selftest.log"
           python tests/generator_check.py --k6 "$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" --output tmp
+          go build -o "$RUNNER_TEMP/experiment" ./cmd/experiment
+          python -m tests.job_resolution_check --experiment "$RUNNER_TEMP/experiment" --k6 "$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" --output tmp
   container-functional:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

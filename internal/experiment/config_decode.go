@@ -72,6 +72,12 @@ func DecodeConfig(b []byte, suffix string) (Config, error) {
 	if err := json.Unmarshal(canonical, &c); err != nil {
 		return Config{}, err
 	}
+	if c.InitialStates == nil {
+		c.InitialStates = make([]InitialState, len(c.Replicas.Endpoints))
+		for i, e := range c.Replicas.Endpoints {
+			c.InitialStates[i] = InitialState{ReplicaID: e.ID, State: FaultState{ServiceMultiplier: 1, Available: true}}
+		}
+	}
 	if c.Arrivals.StartRateRPS == nil {
 		rate := c.Arrivals.Stages[0].RateRPS
 		c.Arrivals.StartRateRPS = &rate
