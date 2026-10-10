@@ -19,7 +19,7 @@
 | T11 | Выполнено | aab99f1 DAE/all variants; hosted CI 38049440038 success; [проверка](docs/development/t11-verification.md) |
 | T12 | Выполнено | e21b4c0 receipt, 7cc1a51 raw/trace/health/metrics/dashboard artifacts; hosted CI 38051882456 success; [проверка](docs/development/t12-verification.md); Grafana runtime gate — T14 |
 | T13 | Выполнено | 559138b; hosted CI 38052664739 success, включая k6 functional/schema checks; [проверка](docs/development/t13-verification.md); precision bound не установлен |
-| T14 | В работе: planner проверен | c78d30c, hosted CI38053119559 success; 468/738 unique jobs и бюджеты, balanced paired order; [проверка](docs/development/t14-planner-verification.md); runtime ещё не реализован |
+| T14 | В работе: planner/registration и functional Compose | c78d30c/116812e, hosted CI38053119559/38054933769 success; 468/738 jobs и budgets/order; [planner](docs/development/t14-planner-verification.md); [Compose evidence](docs/development/t14-compose-verification.md); научный runtime ещё не реализован |
 | T15–T28 | Не выполнено | Artifacts, analysis, calibration/pilot и научная часть |
 
 [ADR0002](docs/adr/0002-clock-and-epoch-implementation.md) уточняет H2 precision reference по matched DAE/no_age и подтверждает all-live pending в старых epochs. Формула/primary contrasts не изменены. Схемные fixtures — synthetic_test_fixture, не calibration/results.
@@ -32,10 +32,12 @@ PR #29 проверен, scheduling-dependent regression tests исправле�
 
 ## Окружение и GitHub
 
-Private [repository](https://github.com/hedw1qqq/adaptive-request-routing), main, private [Project №5](https://github.com/users/hedw1qqq/projects/5). Задачи обновляются только с evidence. Windows/WSL2 доступна; Go1.27.2 проверен Windows/amd64 и Linux/amd64. Docker Desktop engine при inventory был остановлен; runtime images/digests ещё не приняты. Локальные toolchain/venv не коммитятся.
+Private [repository](https://github.com/hedw1qqq/adaptive-request-routing), main, private [Project №5](https://github.com/users/hedw1qqq/projects/5). Задачи обновляются только с evidence. Windows/WSL2 доступна; Go1.27.2 проверен Windows/amd64 и Linux/amd64. Исторический Docker inventory — docs/development/host-inventory.md; актуальное container evidence ниже. Локальные toolchain/venv не коммитятся.
+
+10.10.2026 engine доступен. Пять official images pulled и pinned по RepoDigests в infra/images.lock.json; actual DAE/Peak functional Compose runs прошли raw/counter/drain/owned cleanup checks. Prometheus5targets, Grafana11panels API import и browser rendering проверены. App nonroot/read-only; CPU/GOMAXPROCS/limits functional, не подтверждённая resource isolation. [ADR0008](docs/adr/0008-functional-compose-stack.md), [инструкция](infra/README.md). Новый CI container-functional ожидает hosted validation; scientific runs отсутствуют.
 
 ## Ограничения и следующий шаг
 
-Router и replica проверены как отдельные Linux-процессы с HTTP success/failure и SIGTERM drain. Compose стенд и исследовательские результаты ещё не готовы. Native precision gate, H1 sample/timeline gate, C_ref/VU/n/warmup, resource isolation и storage не подтверждены. Нормы кафедры/календарь/основной экспериментальный бюджет требует автора; независимый технический путь продолжается.
+Router и replica проверены как отдельные Linux-процессы и в коротком functional Compose с HTTP и SIGTERM drain. Functional stack готов, научный runner и исследовательские результаты ещё не готовы. Native precision gate, H1 sample/timeline gate, C_ref/VU/n/warmup, resource isolation и storage не подтверждены. Нормы кафедры/календарь/основной экспериментальный бюджет требует автора; независимый технический путь продолжается.
 
-Следующий критический шаг — runtime T14; pure plan уже локально проверен. T07/T10/T11/T12/T13 Issues закрыты с hosted CI evidence. T14 должен запустить Compose и проверить Grafana rendering; T15 добавляет artifact completeness/hashes. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.
+Следующий критический шаг — strict config resolution и научный runtime T14; pure plan/registration и функциональный Compose/Grafana проверены. T07/T10/T11/T12/T13 Issues закрыты с hosted CI evidence. T14 ещё требует timeline/faults/interruption/repeats; T15 добавляет artifact completeness/hashes. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.

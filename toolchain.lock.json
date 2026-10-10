@@ -17,7 +17,8 @@
   "go_yaml": "gopkg.in/yaml.v3@v3.0.1",
   "prometheus_client_golang": "v1.25.0",
   "prometheus_client_verified_at": "2026-10-10",
-  "image_digest_status": "pending_image_pull_before_runtime_acceptance",
+  "image_digest_status": "pinned_functional_runtime_verified_main_runner_pending",
+  "images_lock": "infra/images.lock.json",
   "sources": {
     "go": "https://go.dev/dl/?mode=json",
     "k6": "https://api.github.com/repos/grafana/k6/releases/tags/v2.3.0",

@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "verified_at": "2026-10-10",
+  "platform": "linux/amd64",
+  "verification": "docker pull and RepoDigests; functional runtime check tracked separately",
+  "images": {
+    "builder": {
+      "tag": "golang:1.27.2-bookworm",
+      "reference": "golang@sha256:5cf287a799e6b94384bad13d16b14904c531f51ba65792237e122ce42b392f61"
+    },
+    "runtime": {
+      "tag": "gcr.io/distroless/static-debian12:nonroot",
+      "reference": "gcr.io/distroless/static-debian12@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab"
+    },
+    "prometheus": {
+      "tag": "prom/prometheus:v3.15.0",
+      "reference": "prom/prometheus@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e"
+    },
+    "grafana": {
+      "tag": "grafana/grafana:13.2.3",
+      "reference": "grafana/grafana@sha256:b28bae15e219c998fb0e0424ed724930cc61b1f61fb404d47c862f9a23f9e572"
+    },
+    "k6": {
+      "tag": "grafana/k6:2.3.0",
+      "reference": "grafana/k6@sha256:9c2dee7f8ed74d317e4027c06a10f169b625638189de8d4555d0b3486a5aeb34"
+    }
+  }
+}

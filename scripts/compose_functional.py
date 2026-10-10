@@ -1,0 +1,283 @@
+"""Bounded, owned Compose functional check; never a scientific experiment runner."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+from urllib.parse import urlencode
+from urllib.request import urlopen
+import uuid
+
+from scripts.validate_contracts import load_document, validate_document
+
+ROOT = Path(__file__).resolve().parents[1]
+APPS = ['router', 'replica-1', 'replica-2', 'replica-3', 'replica-4']
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def validate_project(project):
+    require(re.fullmatch(r'arr-functional-[0-9a-f]{12}', project) is not None, 'not an owned functional project')
+
+
+def validate_owned_containers(project, containers):
+    validate_project(project)
+    for container in containers:
+        require(container.get('Id') and container.get('Config', {}).get('Labels', {}).get('com.docker.compose.project') == project,
+                'container project ownership mismatch')
+
+
+def parse_generator_output(data):
+    events, summaries = [], []
+    for line in data.decode('utf-8').splitlines():
+        if line.startswith('ARR_SUMMARY '):
+            summaries.append(load_document(line[len('ARR_SUMMARY '):]))
+        elif line.startswith('{'):
+            record = load_document(line)
+            require(record.get('level') != 'error', 'k6 script/observation error')
+            message = record.get('msg', '')
+            if message.startswith('ARR_EVENT '):
+                events.append(load_document(message[len('ARR_EVENT '):]))
+    require(len(summaries) == 1, 'missing/duplicate generator summary')
+    return events, summaries[0]
+
+
+def reconcile(clients, routers, replicas, summary):
+    def index(events):
+        result = {e['request_id']: e for e in events}
+        require(len(result) == len(events), 'duplicate request terminal')
+        return result
+    c, r, p = index(clients), index(routers), index(replicas)
+    require(c and c.keys() == r.keys() == p.keys(), 'missing/extra physical or router terminal')
+    require(summary['actual'] == summary['terminal'] == summary['iterations'] == len(c), 'generator counters differ')
+    require(summary['dropped_iterations'] == 0, 'functional fixture generator drops')
+    for key in c:
+        require(all(e[key]['outcome'] == 'success' for e in (c, r, p)), 'unexpected functional outcome')
+        require(c[key]['replica_id'] == r[key]['replica_id'] == p[key]['replica_id'], 'replica identity differs')
+
+
+def command(args, env=None, timeout=120):
+    result = subprocess.run(args, cwd=ROOT, env=env, capture_output=True, timeout=timeout, check=False)
+    if result.returncode:
+        raise RuntimeError(f'{args[0:3]} exit {result.returncode}: {result.stderr.decode(errors="replace")}')
+    return result
+
+
+def write_json(path, value):
+    with path.open('x', encoding='utf-8') as stream:
+        json.dump(value, stream, indent=2, ensure_ascii=False, allow_nan=False)
+        stream.write('\n')
+
+
+def get_json(url):
+    with urlopen(url, timeout=3) as response:
+        return load_document(response.read().decode('utf-8'))
+
+
+def wait_http(url, timeout=60):
+    end = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < end:
+        try:
+            with urlopen(url, timeout=2) as response:
+                if response.status == 200:
+                    return
+        except (OSError, ValueError) as error:
+            last = error
+        time.sleep(.2)
+    raise TimeoutError(f'readiness {url}: {last}')
+
+
+def inspect_project(project):
+    validate_project(project)
+    ids = command(['docker', 'ps', '-aq', '--filter', f'label=com.docker.compose.project={project}']).stdout.decode().split()
+    containers = get_inspect(ids) if ids else []
+    validate_owned_containers(project, containers)
+    return containers
+
+
+def get_inspect(ids):
+    return load_document(command(['docker', 'inspect', *ids]).stdout.decode())
+
+
+def compose_args(project):
+    validate_project(project)
+    return ['docker', 'compose', '-p', project, '-f', str(ROOT / 'compose.functional.yml'), '--profile', 'load']
+
+
+def cleanup(project, env):
+    containers = inspect_project(project)  # Reject foreign/missing labels before any mutation.
+    # Compose down does not remove run's oneoff container. Remove only our
+    # explicitly identified generator, after captured logs, before its network.
+    for container in containers:
+        labels = container['Config']['Labels']
+        require(labels.get('com.docker.compose.service') in APPS + ['prometheus', 'grafana', 'generator'], 'unknown service in owned project')
+        if labels.get('com.docker.compose.oneoff') == 'True':
+            require(labels.get('com.docker.compose.service') == 'generator', 'unknown oneoff in owned project')
+    for container in containers:
+        if container['Config']['Labels'].get('com.docker.compose.oneoff') == 'True':
+            if container['State']['Status'] != 'exited':
+                command(['docker', 'stop', '--time', '10', container['Id']])
+            command(['docker', 'rm', container['Id']])
+    command(compose_args(project) + ['down', '--timeout', '10'], env)
+    require(not inspect_project(project), 'owned containers remain after cleanup')
+
+
+def image_environment():
+    lock = load_document((ROOT / 'infra/images.lock.json').read_text('utf-8'))
+    require(lock['platform'] == 'linux/amd64', 'unsupported functional image platform')
+    keys = {'builder': 'ARR_GO_IMAGE', 'runtime': 'ARR_RUNTIME_IMAGE', 'prometheus': 'ARR_PROMETHEUS_IMAGE',
+            'grafana': 'ARR_GRAFANA_IMAGE', 'k6': 'ARR_K6_IMAGE'}
+    env = os.environ.copy()
+    # Preserve nonroot execution and readable exclusive files on Linux binds.
+    # Docker Desktop Windows bind permissions use the user's host ACL instead.
+    env['ARR_APP_UID'] = str(os.getuid() if hasattr(os, 'getuid') and os.getuid() > 0 else 65532)
+    env['ARR_APP_GID'] = str(os.getgid() if hasattr(os, 'getgid') else 65532)
+    for key, variable in keys.items():
+        image = lock['images'][key]['reference']
+        require(re.fullmatch(r'[a-z0-9./_-]+@sha256:[0-9a-f]{64}', image) is not None, 'image must be digest pinned')
+        env[variable] = image
+    return env, lock
+
+
+def run_fixture(args):
+    token = uuid.uuid4().hex[:12]
+    project, run_id = 'arr-functional-' + token, 'functional_' + token
+    directory = ROOT / 'tmp' / project
+    directory.mkdir(parents=True, mode=0o777, exist_ok=False)
+    directory.chmod(0o777)  # Nonroot Linux container bind write; Windows uses host ACLs.
+    env, images = image_environment()
+    env.update(ARR_ARTIFACT_DIR=str(directory), ARR_BUILD_ID='fixture', ARR_RUN_ID=run_id,
+               ARR_POLICY=args.policy, ARR_VARIANT=args.variant)
+    owner = {'kind': 'synthetic_compose_fixture', 'research_results': False, 'project': project, 'run_id': run_id,
+             'environment': {k: v for k, v in env.items() if k.startswith('ARR_')}, 'images': images}
+    write_json(directory / 'owner.json', owner)
+    plan = load_document((ROOT / 'load/functional-plan.json').read_text('utf-8'))
+    plan.update(run_id=run_id, endpoint='http://router:8080/v1/work', workload_seed='1001',
+                start_rate_rps=30, stages=[{'duration_ms': 3000, 'target_rate_rps': 30}],
+                preallocated_vus=8, max_vus=8, client_deadline_ms=2500, graceful_stop_ms=5000)
+    validate_document('load-plan', plan)
+    write_json(directory / 'load-plan.json', plan)
+    base = compose_args(project)
+    success, keep = False, False
+    try:
+        config = command(base + ['config', '--format', 'json'], env)
+        (directory / 'compose-resolved.json').write_bytes(config.stdout)
+        if not args.no_build:
+            build = command(base + ['build', 'router'], env, timeout=600)
+            (directory / 'build.stdout').write_bytes(build.stdout)
+            (directory / 'build.stderr').write_bytes(build.stderr)
+        # The fresh name must be unused, including stopped resources.
+        require(not inspect_project(project), 'project already exists')
+        command(base + ['up', '-d', '--no-build', *APPS, 'prometheus', 'grafana'], env, timeout=180)
+        urls = {}
+        for service, port in [('router', 8080), ('router-admin', 9080), ('prometheus', 9090), ('grafana', 3000)]:
+            name = 'router' if service == 'router-admin' else service
+            binding = command(base + ['port', name, str(port)], env).stdout.decode().strip()
+            require(re.fullmatch(r'127\.0\.0\.1:\d+', binding) is not None, 'non-loopback/ambiguous binding')
+            urls[service] = 'http://' + binding
+        for service, endpoint in [('router-admin', '/readyz'), ('prometheus', '/-/ready'), ('grafana', '/api/health')]:
+            wait_http(urls[service] + endpoint)
+        # Prometheus target health is an additional readiness check for every replica.
+        end = time.monotonic() + 60
+        while True:
+            targets = get_json(urls['prometheus'] + '/api/v1/targets')['data']['activeTargets']
+            if len(targets) == 5 and all(t['health'] == 'up' for t in targets):
+                break
+            require(time.monotonic() < end, 'Prometheus five-target readiness timeout')
+            time.sleep(.3)
+        generated = command(base + ['run', '--no-deps', '--name', project + '-generator', 'generator'], env, timeout=30)
+        (directory / 'k6.stdout').write_bytes(generated.stdout)
+        (directory / 'k6.stderr').write_bytes(generated.stderr)
+        clients, summary = parse_generator_output(generated.stdout)
+        for client in clients:
+            validate_document('client-event', client)
+        validate_document('generator-summary', summary)
+        write_json(directory / 'generator-summary.json', summary)
+        (directory / 'client-events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in clients), 'utf-8')
+        require(len(clients) >= 60, 'too few functional terminals')
+        # Allow two scrapes after traffic before apps stop. No measurement claim.
+        time.sleep(2.2)
+        request_query = urlencode({'query': 'sum(arr_requests_total{component="router",outcome="success"})'})
+        samples = get_json(urls['prometheus'] + '/api/v1/query?' + request_query)
+        require(samples['data']['result'] and float(samples['data']['result'][0]['value'][1]) == len(clients), 'router Prometheus terminal count differs')
+        write_json(directory / 'prometheus-targets.json', targets)
+        write_json(directory / 'prometheus-samples.json', samples)
+        dashboard_url = urls['grafana'] + '/api/dashboards/uid/arr-diagnostics'
+        wait_http(dashboard_url)
+        dashboard = get_json(dashboard_url)
+        require(len(dashboard['dashboard']['panels']) == 11, 'Grafana imported panel count differs')
+        write_json(directory / 'grafana-dashboard.json', dashboard)
+        # Stop admission first; existing requests are already terminal, then drain replicas.
+        command(base + ['stop', '--timeout', '10', 'router'], env)
+        command(base + ['stop', '--timeout', '10', *APPS[1:]], env)
+        containers = inspect_project(project)
+        routers, replicas = [], []
+        for container in containers:
+            service = container['Config']['Labels'].get('com.docker.compose.service')
+            if service not in APPS:
+                continue
+            require(container['State']['Status'] == 'exited' and container['State']['ExitCode'] == 0, 'Go app failed drain/observation')
+            logs = command(['docker', 'logs', container['Id']])
+            (directory / f'{service}.stdout').write_bytes(logs.stdout)
+            (directory / f'{service}.stderr').write_bytes(logs.stderr)
+            events = [load_document(line) for line in logs.stdout.decode().splitlines() if line.strip()]
+            schema = 'router-event' if service == 'router' else 'replica-event'
+            for event in events:
+                validate_document(schema, event)
+            (routers if service == 'router' else replicas).extend(events)
+            require('dropped=0 write_errors=0' in logs.stderr.decode(), 'missing zero-loss drain evidence')
+        reconcile(clients, routers, replicas, summary)
+        require({e['replica_id'] for e in replicas} == set(APPS[1:]), 'four-replica coverage missing')
+        for file, schema in [('policy-traces.jsonl', 'policy-trace'), ('health-events.jsonl', 'health-event')]:
+            for line in (directory / file).read_text('utf-8').splitlines():
+                validate_document(schema, load_document(line))
+        report = {'kind': 'synthetic_compose_fixture', 'research_results': False, 'project': project,
+                  'status': 'functional_pass', 'client_terminals': len(clients), 'router_terminals': len(routers),
+                  'replica_terminals': len(replicas), 'urls': urls, 'grafana_panels': 11,
+                  'native_error_bound_ns': None, 'h2_eligible': False, 'ui_rendering': 'pending'}
+        write_json(directory / 'functional-report.json', report)
+        success, keep = True, args.keep
+        print(json.dumps({'artifacts': str(directory), 'project': project, 'urls': urls, 'functional_pass': True, 'kept': keep}))
+    except BaseException as error:
+        write_json(directory / 'functional-failure.json', {'research_results': False, 'error': str(error), 'project': project})
+        # Preserve best-effort diagnostics before cleanup, including startup failure.
+        for container in inspect_project(project):
+            logs = command(['docker', 'logs', container['Id']])
+            service = container['Config']['Labels'].get('com.docker.compose.service', container['Id'][:12])
+            (directory / f'failed-{service}.stdout').write_bytes(logs.stdout)
+            (directory / f'failed-{service}.stderr').write_bytes(logs.stderr)
+        raise
+    finally:
+        if not (success and keep):
+            cleanup(project, env)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--policy', default='p2c_dae', choices=['round_robin', 'random', 'least_inflight', 'p2c_lif', 'p2c_ewma', 'p2c_peak_ewma', 'p2c_dae'])
+    parser.add_argument('--variant', default='default', choices=['default', 'no_age', 'single', 'no_explore', 'with_age'])
+    parser.add_argument('--no-build', action='store_true')
+    parser.add_argument('--keep', action='store_true', help='keep only Prometheus/Grafana for UI verification; then use --cleanup')
+    parser.add_argument('--cleanup', type=Path, help='owned artifact directory containing owner.json')
+    args = parser.parse_args()
+    if args.cleanup:
+        directory = args.cleanup.resolve()
+        require(directory.parent == (ROOT / 'tmp').resolve(), 'cleanup artifacts must be immediate child of workspace/tmp')
+        owner = load_document((directory / 'owner.json').read_text('utf-8'))
+        require(owner['research_results'] is False and owner['kind'] == 'synthetic_compose_fixture' and directory.name == owner['project'], 'invalid ownership record')
+        env = os.environ.copy()
+        env.update(owner['environment'])
+        cleanup(owner['project'], env)
+        print('owned project removed; artifacts preserved:', directory)
+    else:
+        run_fixture(args)
+
+
+if __name__ == '__main__':
+    main()

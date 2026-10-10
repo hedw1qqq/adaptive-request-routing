@@ -24,4 +24,4 @@ Defaults policy: RR/Random/LIF/P2C-LIF без estimator; EWMA τ2000/prior10/min
 
 Matrix series IDs S1/S2/S3/S4a/S4b/S4c/S5a/S5b/S6/S7, E10 и отдельные functional/pilot/calibration/reproduction присутствуют в manifest schema; перечень сценариев E01–E11b включает отдельные E05/E06 variants. Counts/budget проверяются будущим runner plan, не schema.
 
-Проверенные версии в [toolchain.lock.json](../toolchain.lock.json). Версии k6/Prometheus/Grafana подтверждены release API, runtime совместимость и image digests ещё подлежат отдельной контейнерной проверке. Системная Windows/WSL toolchain не заменяется глобально; Go1.27.2 установлен из проверенного архива/Go toolchain download.
+Проверенные версии в [toolchain.lock.json](../toolchain.lock.json). Версии k6/Prometheus/Grafana подтверждены release API; official image RepoDigests закреплены в infra/images.lock.json, actual functional Compose/T14 проверяет runtime и raw schemas. Это не подтверждает готовность scientific runner/resource/precision gates. Системная Windows/WSL toolchain не заменяется глобально; Go1.27.2 установлен из проверенного архива/Go toolchain download.

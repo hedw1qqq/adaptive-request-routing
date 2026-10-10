@@ -27,4 +27,4 @@ Windows полный go test/vet/build; WSL Linux полный race suite про
 
 ## Незавершённые требования T14
 
-Strict YAML resolution и load stages, Compose images/digests/resource isolation, readiness/barrier/clock alignment, measured fault send/ack, original k6 log ingestion/losses, admin/process-down operations, drain/owned cleanup/interruption, stop after two invalid attempts, actual Grafana provisioning/rendering. Следующая реализация должна сохранять эти ограничения; Issue T14 остаётся In Progress.
+Strict YAML resolution и load stages, scientific resource isolation/readiness/barrier/clock alignment, measured fault send/ack, protocol k6 ingestion/losses, admin/process-down operations, drain/interruption/repeats, stop after two invalid attempts. Functional Compose images/digests/raw/drain/owned cleanup и Grafana provisioning/rendering выполнены позже: [evidence](t14-compose-verification.md). Issue T14 остаётся In Progress до полного scientific runtime acceptance.

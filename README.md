@@ -58,6 +58,8 @@ python -m unittest discover -s tests -p test_contracts.py
 
 По умолчанию mode=budget, preliminary=true: можно менять budgets и три E09 alpha через `--e09-rates`. Проверка зарегистрированных параметров: `go run ./cmd/experiment plan --mode registered --registration <path.json>`; файл и pilot provenance описаны в [configurations](docs/experiments/configurations.md). Registered mode проверяет phases/rates/hash sources, но не подтверждает precision/calibration и не разрешает main series.
 
+Функциональный Compose стенд: после установки `requirements/schema.lock` выполнить `python -m scripts.compose_functional` при доступном Docker engine Linux/amd64. Он собирает app image, запускает4replicas/router/Prometheus/Grafana/k6, проверяет raw и counters и очищает только свой project. Это короткая проверка ПО, не научный эксперимент. [Инструкция](infra/README.md), [evidence](docs/development/t14-compose-verification.md). Main resolver/timeline/run/collect ещё не готовы.
+
 Самостоятельная реплика (данные 8081, admin/readiness 9081, JSONL в stdout):
 
 ```text

@@ -1,0 +1,10 @@
+**
+!go.mod
+!go.sum
+!routing/
+!routing/**
+!internal/
+!internal/**
+!cmd/
+!cmd/**
+**/*_test.go
