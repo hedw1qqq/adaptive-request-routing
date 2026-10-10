@@ -11,6 +11,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContractTests(unittest.TestCase):
+    def test_load_plan_boundaries(self):
+        valid = json.loads((ROOT / 'load/functional-plan.json').read_text('utf-8'))
+        validate_document('load-plan', valid)
+        for update in ({'unknown': 0}, {'workload_seed': '18446744073709551616'},
+                       {'max_vus': valid['max_vus'] + 1}, {'graceful_stop_ms': 1},
+                       {'index_offset': 2**53-1}, {'start_rate_rps': 0,
+                        'stages': [{'duration_ms': 1000, 'target_rate_rps': 0}]}):
+            with self.subTest(update=update), self.assertRaises(ValueError):
+                validate_document('load-plan', valid | update)
+
     def schema(self, name):
         schema = json.loads((ROOT / 'schemas' / 'v1' / f'{name}.schema.json').read_text('utf-8'))
         Draft202012Validator.check_schema(schema)
@@ -19,7 +29,7 @@ class ContractTests(unittest.TestCase):
     def test_schema_inventory(self):
         for name in ('config', 'work-request', 'work-response', 'admin-state', 'client-event',
                      'router-event', 'replica-event', 'health-event', 'policy-trace', 'timeline', 'manifest',
-                     'generator-summary', 'resource-sample', 'routing-config', 'routing-outcome',
+                     'generator-summary', 'load-plan', 'resource-sample', 'routing-config', 'routing-outcome',
                      'routing-completion', 'routing-error', 'error-response', 'admin-response'):
             with self.subTest(name=name):
                 self.schema(name)

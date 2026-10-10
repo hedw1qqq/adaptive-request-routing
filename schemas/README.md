@@ -1,6 +1,6 @@
 # Контракты schema1 / protocol2
 
-T12 добавил `health-event` (теперь19 schemas): отдельный stream availability transitions с event_type=health_transition и process-local offset. Router-event enum дополнен internal_error для invalid accounting runs; см. ADR0004. Первоначальные18 schemas T02 остаются историческим milestone.
+T12 добавил `health-event`: отдельный stream availability transitions с event_type=health_transition и process-local offset. Router-event enum дополнен internal_error для invalid accounting runs; см. ADR0004. T13 добавил internal resolved `load-plan` (теперь20 schemas), safe integer/uint64 seed string/fixed VU checks. Первоначальные18 schemas T02 остаются историческим milestone.
 
 JSON Schema Draft 2020-12 в `v1/`; YAML resolved config валидируется после strict parsing в тот же data model. Все поля config обязательны, policy-поля зависят от algorithm, неприменимые/unknown keys отклоняются. `routing-config` — сериализованная спецификация Go Config, не JSON wire API библиотеки; его поля в ms преобразуются адаптером в time.Duration. Stable error IDs и attempted/outcome правила закреплены отдельно.
 

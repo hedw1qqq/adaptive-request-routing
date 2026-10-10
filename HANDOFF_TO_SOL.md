@@ -85,7 +85,7 @@ O01 host/resources; O02 вузовские нормы/календарь; O03 pi
 
 ## 11. Первая конкретная задача
 
-Продолжить **T13**: прочитать client-event schema, interfaces/configurations/metrics и закреплённый k6 source; спроектировать arrivals/work_index, оба client timings и raw output. Сначала failing conversion/identity fixtures, затем минимальная functional проверка fast endpoint. Не заявлять δ_native по числу знаков после запятой; сохранить source evidence и precision report для T16. Техническое продолжение не требует повторного согласования T01–T12 или многосуточного main budget.
+Продолжить **T14**: strict config resolution, validate/plan/run/collect, Compose isolation и общий warmup/measurement timeline. Сначала проверить plan counts/budget и resolved generator stages (ramp против zero-stage jumps), затем minimal stack functional run с raw reconciliation и Grafana import. T13 уже реализован: [evidence](docs/development/t13-verification.md), [source/precision](load/precision-report.md); native bound не установлен. Техническое продолжение не требует повторного согласования T01–T13 или многосуточного main budget.
 
 ## 12. Завершение ВКР
 

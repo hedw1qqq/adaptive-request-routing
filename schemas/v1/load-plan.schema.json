@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:load-plan",
+  "title": "Internal resolved k6 load plan",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "protocol_version": { "const": 2 },
+    "run_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "endpoint": { "type": "string", "pattern": "^http://[a-zA-Z0-9.\\-\\[\\]:]+/v1/work$" },
+    "workload_seed": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,19})$" },
+    "profile": { "enum": ["delay", "cpu"] },
+    "response_bytes": { "type": "integer", "minimum": 1, "maximum": 4096 },
+    "long_fraction": { "type": "number", "minimum": 0, "maximum": 1 },
+    "index_offset": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "start_rate_rps": { "type": "integer", "minimum": 0, "maximum": 1000000000 },
+    "stages": {
+      "type": "array", "minItems": 1, "maxItems": 4096,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "duration_ms": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "target_rate_rps": { "type": "integer", "minimum": 0, "maximum": 1000000000 }
+        },
+        "required": ["duration_ms", "target_rate_rps"]
+      }
+    },
+    "preallocated_vus": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+    "max_vus": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+    "client_deadline_ms": { "type": "integer", "minimum": 1, "maximum": 600000 },
+    "graceful_stop_ms": { "type": "integer", "minimum": 1, "maximum": 600000 }
+  },
+  "required": ["schema_version", "protocol_version", "run_id", "endpoint", "workload_seed", "profile", "response_bytes", "long_fraction", "index_offset", "start_rate_rps", "stages", "preallocated_vus", "max_vus", "client_deadline_ms", "graceful_stop_ms"]
+}

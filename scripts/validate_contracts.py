@@ -120,6 +120,19 @@ def validate_document(name, document):
     elif name == 'routing-config':
         key = {'p2c_ewma':'ewma','p2c_peak_ewma':'peak','p2c_dae':'dae'}.get(document['policy_id'])
         validate_policy(document['policy_id'], document['variant'], document.get(key, {}))
+    elif name == 'load-plan':
+        d = document
+        require(d['run_id'].strip() != '', 'empty load run ID')
+        require(int(d['workload_seed']) < 2**64, 'unsafe workload seed')
+        require(d['preallocated_vus'] == d['max_vus'], 'fixed VUs required')
+        require(d['graceful_stop_ms'] >= d['client_deadline_ms'], 'insufficient graceful stop')
+        duration = sum(s['duration_ms'] for s in d['stages'])
+        require(duration > 0 and (duration + d['graceful_stop_ms'])*1_000_000 <= 2**53-1, 'unsafe duration extent')
+        area, rate = 0., d['start_rate_rps']
+        for s in d['stages']:
+            area += (rate + s['target_rate_rps'])*.5*s['duration_ms']/1000
+            rate = s['target_rate_rps']
+        require(area >= 1 and d['index_offset'] + math.floor(area) + 1 <= 2**53-1, 'unsafe index extent or empty plan')
     elif name == 'client-event':
         d = document
         require(d['duration_ns'] == d['full_call_duration_ns'], 'duration alias mismatch')

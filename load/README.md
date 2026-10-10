@@ -1,0 +1,19 @@
+# Генератор protocol2
+
+`workload.mjs` — один локальный k6 scenario, external arrivals, один POST/iteration, без redirects/retries/sleep в script. Pure core обеспечивает stateless class/index и оба client timings; используется `BigInt` для uint64 seed и SplitMix64. Work indices и ns offsets должны помещаться в JS safe integer. Полный config YAML разрешит runner T14; отдельный strict load-plan сохраняется в артефактах по schema1.
+
+Самостоятельный functional fixture (не calibration): сначала router+replica с run-id `synthetic_test_fixture`; endpoint/response_bytes должны совпасть с `functional-plan.json`.
+
+```text
+k6 run --quiet --no-usage-report --new-machine-readable-summary=false --log-format=json --log-output=stdout --env ARR_LOAD_PLAN=./load/functional-plan.json load/workload.mjs
+k6 run --quiet --no-usage-report --summary-mode disabled load/selftest.mjs
+python tests/generator_check.py --k6 <k6-v2.3.0-binary> --output tmp
+```
+
+Сохранить stdout целиком: JSON log records с source=console/msg=`ARR_EVENT <JSON>`, затем plain `ARR_SUMMARY <JSON>`. Не трактовать k6 progress/warnings как events. Summary использует legacy handleSummary contract, поэтому флаг false явный; новая summary shape отклоняется, не подменяется нулевыми counters. Runner проверяет exit, counts, unique IDs, original log и buffer losses. Ctrl-C/interrupted iterations не объявляются валидным run.
+
+Start rate задаёт rate в начале; positive duration stage линейно ведёт к target. Для hold target равен текущему rate, для скачка вставить duration_ms=0 перед hold. Один scenario содержит все фазы, поэтому index_offset=0 не сбрасывается после warmup. Фактическая принадлежность фазе определяется send offset; временная привязка к router/replica требуется T14. Planned count — floor интеграла; endpoint arrival boundary discrepancy учитывается отдельно.
+
+Тестовый helper запускает только bounded localhost endpoints и собственный k6 process: success, invalid payload, queue full, redirect, connection reset, deadline, VU exhaustion и stdout backpressure. Данные synthetic_test_fixture и research_results=false. На локальной WSL без pinned Python dependency допускается functional-only `--skip-schema-validation`, затем обязательная offline validation сохранённых JSONL в правильном Python окружении. CI выполняет schema validation без skip.
+
+Не устанавливает C_ref, VU feasibility, observer overhead или native precision. [Timing source report](precision-report.md), [ADR0005](../docs/adr/0005-k6-generator-boundaries.md). CPU payload checksum зависит от captured multiplier и проверяется offline T15; online проверяется hex/envelope, не выдуманная ground truth.

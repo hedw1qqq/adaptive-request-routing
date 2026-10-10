@@ -1,0 +1,85 @@
+// Runs unchanged under Node (optional) and the pinned k6 runtime (required).
+import { parseStrictJSON, validatePlan, buildOptions, plannedIterations, mix64,
+  workIdentity, nativeTiming, clientEvent, summarize } from './core.mjs';
+
+export const options = { vus: 1, iterations: 1 };
+
+export function runSelfTests() {
+  let checks = 0;
+  function equal(actual, expected) {
+    checks++;
+    if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+      throw new Error(`fixture mismatch ${JSON.stringify(actual)} != ${JSON.stringify(expected)}`);
+    }
+  }
+  function rejects(f) {
+    checks++;
+    try { f(); } catch (_) { return; }
+    throw new Error('invalid fixture accepted');
+  }
+  const p = { schema_version: 1, protocol_version: 2, run_id: 'synthetic_test_fixture',
+    endpoint: 'http://127.0.0.1:8080/v1/work', workload_seed: '1001',
+    profile: 'delay', response_bytes: 2, long_fraction: .05, index_offset: 0,
+    start_rate_rps: 10, stages: [{ duration_ms: 1000, target_rate_rps: 10 }],
+    preallocated_vus: 4, max_vus: 4, client_deadline_ms: 2500, graceful_stop_ms: 5000 };
+  equal(validatePlan(p), p);
+  rejects(() => validatePlan({ ...p, unknown: 1 }));
+  rejects(() => validatePlan({ ...p, workload_seed: '18446744073709551616' }));
+  rejects(() => validatePlan({ ...p, max_vus: 5 }));
+  rejects(() => validatePlan({ ...p, endpoint: 'https://example.com/v1/work' }));
+  rejects(() => validatePlan({ ...p, stages: [{ duration_ms: 0, target_rate_rps: 10 }] }));
+  rejects(() => validatePlan({ ...p, index_offset: Number.MAX_SAFE_INTEGER }));
+  rejects(() => parseStrictJSON('{"a":1,"a":2}'));
+  rejects(() => parseStrictJSON('{"a":{"b":1,"b":2}}'));
+  equal(parseStrictJSON('{"a":[{"b":"quote\\\""},null]}'), { a: [{ b: 'quote"' }, null] });
+  equal(mix64(0n).toString(16), 'e220a8397b1dcdaf');
+  equal(mix64(1n).toString(16), '910a2dec89025cc1');
+  equal(mix64(18446744073709551615n).toString(16), 'e4d971771b652c20');
+  equal(workIdentity(p, 7).request_id, 'synthetic_test_fixture:7');
+  equal(workIdentity({ ...p, index_offset: 100 }, 7).work_index, 107);
+  equal(workIdentity({ ...p, long_fraction: 0 }, 7).work_class, 'short');
+  equal(workIdentity({ ...p, long_fraction: 1 }, 7).work_class, 'long');
+  equal([0, 42, 80, 85, 87, 100, 109, 172, 187, 190].map(i => workIdentity(p, i).work_class),
+    ['short', 'long', 'long', 'long', 'long', 'short', 'long', 'long', 'long', 'long']);
+  equal(workIdentity({ ...p, workload_seed: '18446744073709551615' }, 0).work_class, 'long');
+  equal(workIdentity({ ...p, workload_seed: '0' }, 40).work_class, 'long');
+  equal(workIdentity({ ...p, workload_seed: '18446744073709551615' }, 9007199254740991).work_class, 'short');
+  rejects(() => workIdentity(p, Number.MAX_SAFE_INTEGER + 1));
+  equal(plannedIterations(p), 10);
+  const burst = { ...p, stages: [{ duration_ms: 1000, target_rate_rps: 10 },
+    { duration_ms: 0, target_rate_rps: 30 }, { duration_ms: 1000, target_rate_rps: 30 }] };
+  equal(plannedIterations(burst), 40);
+  equal(plannedIterations({ ...p, stages: [{ duration_ms: 1000, target_rate_rps: 20 }] }), 15);
+  equal(buildOptions(burst).scenarios.work.stages[1], { duration: '0ms', target: 30 });
+  equal(buildOptions(p).maxRedirects, 0);
+  equal(nativeTiming({ duration: .1234567 }).native_http_duration_ns, 123457);
+  equal(nativeTiming({ duration: 0 }).native_http_duration_ns, 0);
+  equal(nativeTiming({ duration: -1 }).timing_null_reason, 'invalid_native_duration');
+  equal(nativeTiming(null).native_http_duration_ms, null);
+  equal(nativeTiming({ duration: NaN }).native_http_duration_ns, null);
+  equal(nativeTiming({ duration: Infinity }).native_http_duration_ns, null);
+  const identity = workIdentity(p, 0);
+  const res = { status: 200, error_code: 0, timings: { duration: .1234567, blocked: 0, connecting: 0, tls_handshaking: 0 },
+    body: JSON.stringify({ schema_version: 1, run_id: p.run_id, request_id: identity.request_id, replica_id: 'a', result: 'xx' }) };
+  const e = clientEvent(p, identity, res, 1000, 1002, 900);
+  equal(e.outcome, 'success');
+  equal(e.full_call_duration_ns, 2000000);
+  equal(e.duration_ns, e.terminal_offset_ns - e.send_offset_ns);
+  equal(e.native_http_duration_ms, .1234567);
+  equal(clientEvent(p, identity, { ...res, timings: null }, 1000, 1002, 900).outcome, 'success');
+  equal(clientEvent(p, identity, { ...res, body: '{}' }, 1000, 1002, 900).outcome, 'invalid_response');
+  equal(clientEvent(p, identity, { status: 0, error_code: 1050 }, 1000, 1002, 900).outcome, 'deadline');
+  equal(clientEvent(p, identity, { status: 0, error_code: 1212 }, 1000, 1002, 900).outcome, 'transport_error');
+  equal(clientEvent(p, identity, { status: 302, body: '' }, 1000, 1002, 900).outcome, 'invalid_response');
+  const queue = { status: 503, body: JSON.stringify({ schema_version: 1, error_code: 'queue_full', request_id: identity.request_id, replica_id: 'a' }) };
+  equal(clientEvent(p, identity, queue, 1000, 1002, 900).outcome, 'queue_full');
+  rejects(() => clientEvent(p, identity, res, 1000, 999, 900));
+  rejects(() => clientEvent(p, identity, res, 1000, 1002, 1001));
+  const summary = summarize(p, { metrics: { arr_started: { values: { count: 9 } }, arr_terminal: { values: { count: 9 } },
+    iterations: { values: { count: 9 } }, dropped_iterations: { values: { count: 1 } } } });
+  equal([summary.planned, summary.actual, summary.terminal, summary.dropped_iterations], [10, 9, 9, 1]);
+  rejects(() => summarize(p, { metrics: {} }));
+  return checks;
+}
+
+export default function () { console.log(`ARR_SELFTEST ${runSelfTests()} passed`); }

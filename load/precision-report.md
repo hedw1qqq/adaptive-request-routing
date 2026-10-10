@@ -1,0 +1,27 @@
+# T13 — source/timing evidence
+
+10.10.2026. Это source review и functional report, не calibration и не proof абсолютной точности. k6 v2.3.0 binary сообщает commit/e088784614, Go1.26.8 linux/amd64; toolchain.lock хранит SHA256 проверенного release archive. Проектная Go-библиотека использует отдельно Go1.27.2.
+
+## Закреплённые источники
+
+Все k6 links ниже на commit `e0887846143ab176d4b5483c9d52cf3b3e009f1a`, прочитаны через GitHub raw API:
+
+- [execution.go](https://github.com/grafana/k6/blob/e0887846143ab176d4b5483c9d52cf3b3e009f1a/internal/js/modules/k6/execution/execution.go): iterationInTest использует scenario global iteration, startTime — Unix milliseconds. Уникальность внутри scenario, поэтому генератор использует один scenario, а не два пересекающихся index spaces.
+- [tracer.go](https://github.com/grafana/k6/blob/e0887846143ab176d4b5483c9d52cf3b3e009f1a/lib/netext/httpext/tracer.go): hooks сохраняют UnixNano; Done вычисляет sending+waiting+receiving, excludes initial blocked/connect/TLS. Unix subtraction теряет гарантии monotonic Time.Sub. Native bound не доказан.
+- [request.go](https://github.com/grafana/k6/blob/e0887846143ab176d4b5483c9d52cf3b3e009f1a/lib/netext/httpext/request.go), [units.go](https://github.com/grafana/k6/blob/e0887846143ab176d4b5483c9d52cf3b3e009f1a/metrics/units.go): Response timings = duration / time.Millisecond как float64. Сохраняем исходное ms и round(ms×10^6), не промежуточное integer ms.
+- [builtin_date.go](https://github.com/grafana/k6/blob/e0887846143ab176d4b5483c9d52cf3b3e009f1a/vendor/github.com/grafana/sobek/builtin_date.go), [runtime.go](https://github.com/grafana/k6/blob/e0887846143ab176d4b5483c9d52cf3b3e009f1a/vendor/github.com/grafana/sobek/runtime.go): Date.now берёт runtime now, default time.Now, преобразует в milliseconds. Full-call wall clock, storage ns не повышает resolution.
+- [ramping_arrival_rate.go](https://github.com/grafana/k6/blob/e0887846143ab176d4b5483c9d52cf3b3e009f1a/lib/executor/ramping_arrival_rate.go), [helpers.go](https://github.com/grafana/k6/blob/e0887846143ab176d4b5483c9d52cf3b3e009f1a/lib/executor/helpers.go): zero duration допустима; интеграл rate определяет integral crossings. Arrival ровно на границе окончания может отменяться context. P/A/drops сохраняются отдельно, boundary discrepancy≤1 проверяется functional helper; phase accounting уточняет T14.
+
+Request.go создаёт GetBody; [Go1.26.8 transport.go](https://github.com/golang/go/blob/go1.26.8/src/net/http/transport.go) разрешает новое соединение на nothingWrittenError у reused connection. Нельзя утверждать один socket/dial attempt. Один POST без idempotency headers и redirect0 запрещает replay уже отправленного non-idempotent body; это проверяется physical handler counts при reset. Для generator A — число вызовов HTTP, физические router admissions reconciles T15.
+
+## Текущий статус precision gate
+
+| Интервал | Источник / представление | Accuracy status |
+|---|---|---|
+| Full call | Date.now integer ms → integer ns | 1ms quantization; ±1ms sensitivity, wall-clock limitations |
+| Native HTTP | Go Unix timestamps → float ms → round ns | source storage ns; фактическая resolution и absolute error bound неизвестны |
+| Offset | Date.now − scenario.startTime | process-local wall offset; runner должен сохранить clock origin/alignment |
+
+`native_error_bound_ns=null`, `native_resolution_ns=null`, `h2_eligible=false`. T16 должен измерить platform/chain и обосновать bound по ADR0002 и matched pilot p99; minimum-positive delta либо float digits сами по себе insufficient. Непройденный gate означает H2 measurement-limited, не failure научной честности.
+
+Fixture .1234567ms→123457ns и все unit vectors вычисленные. Backward wall clock fixture отклоняется, missing/invalid native сохраняется null+reason даже у HTTP success. Functional observations не выдаются за timer calibration или исследовательские percentiles.

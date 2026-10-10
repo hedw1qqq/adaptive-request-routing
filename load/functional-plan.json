@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "protocol_version": 2,
+  "run_id": "synthetic_test_fixture",
+  "endpoint": "http://127.0.0.1:8080/v1/work",
+  "workload_seed": "1001",
+  "profile": "delay",
+  "response_bytes": 256,
+  "long_fraction": 0,
+  "index_offset": 0,
+  "start_rate_rps": 10,
+  "stages": [{ "duration_ms": 2000, "target_rate_rps": 10 }],
+  "preallocated_vus": 4,
+  "max_vus": 4,
+  "client_deadline_ms": 2500,
+  "graceful_stop_ms": 5000
+}
