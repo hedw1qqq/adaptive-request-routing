@@ -106,6 +106,10 @@ func (p *Pool) Do(ctx context.Context, request contracts.WorkRequest) (Result, e
 		return rejected, err
 	}
 	p.mu.Lock()
+	// Admission is the point at which the bounded pool makes its decision.
+	// Do not charge validation or mutex contention to the FIFO queue.
+	admittedAt := time.Now()
+	rejected.AdmitAt, rejected.EndAt = admittedAt, admittedAt
 	if p.closed || !p.state.Available {
 		p.mu.Unlock()
 		p.emit(request, rejected, ErrUnavailable)
@@ -116,7 +120,7 @@ func (p *Pool) Do(ctx context.Context, request contracts.WorkRequest) (Result, e
 		p.emit(request, rejected, ErrInjected)
 		return rejected, ErrInjected
 	}
-	j := &job{ctx: ctx, request: request, done: make(chan struct{}), result: Result{AdmitAt: now}}
+	j := &job{ctx: ctx, request: request, done: make(chan struct{}), result: Result{AdmitAt: admittedAt}}
 	if p.assigned < p.config.Workers {
 		p.assigned++
 		p.ready <- j // capacity invariant makes this nonblocking
@@ -169,9 +173,12 @@ func (p *Pool) worker() {
 		multiplier := j.result.Multiplier
 		p.mu.Unlock()
 		value, err := p.execute(j.ctx, j.request, multiplier)
+		// Capture service completion before waiting to reacquire the pool lock.
+		// Otherwise unrelated admission/admin calls inflate service duration.
+		finishedAt := time.Now()
 		p.mu.Lock()
 		j.result.Value = value
-		j.result.EndAt = time.Now()
+		j.result.EndAt = finishedAt
 		j.err = err
 		j.finished = true
 		p.executing--
