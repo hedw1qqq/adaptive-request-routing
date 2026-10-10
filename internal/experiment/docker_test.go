@@ -436,3 +436,63 @@ func TestOwnedDockerCopiesBindingsBeforeIOAndStrictlyDecodesInspection(t *testin
 		})
 	}
 }
+
+func TestOwnedDockerRejectsUnownedReplicaReboot(t *testing.T) {
+	opts, fake := dockerFixture()
+	ctx := context.Background()
+	owned, err := newOwnedDocker(ctx, opts, fake.invoke)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := opts.Bindings[0].ContainerID
+	fake.mu.Lock()
+	state := fake.states[id]
+	state.StartedUTC = "2026-10-10T12:00:30Z"
+	fake.states[id] = state
+	fake.mu.Unlock()
+
+	if _, err := owned.Snapshot(ctx, "replica-1"); !errors.Is(err, ErrDockerState) {
+		t.Fatalf("unowned reboot accepted by snapshot: %v", err)
+	}
+	if err := owned.Stop(ctx, "replica-1"); !errors.Is(err, ErrDockerState) {
+		t.Fatalf("unowned reboot accepted by stop: %v", err)
+	}
+	if fake.mutations() != 0 {
+		t.Fatal("attempted mutation after discovering a foreign generation")
+	}
+	// Other replicas retain their independently bound generation.
+	if _, err := owned.Snapshot(ctx, "replica-2"); err != nil {
+		t.Fatal("unaffected replica rejected", err)
+	}
+}
+
+func TestOwnedDockerRejectsUnexpectedRestartCount(t *testing.T) {
+	opts, fake := dockerFixture()
+	id := opts.Bindings[0].ContainerID
+	fake.mu.Lock()
+	state := fake.states[id]
+	state.RestartCount = 1
+	fake.states[id] = state
+	fake.mu.Unlock()
+	if _, err := newOwnedDocker(context.Background(), opts, fake.invoke); !errors.Is(err, ErrDockerState) {
+		t.Fatalf("non-fresh container accepted at initialization: %v", err)
+	}
+
+	opts, fake = dockerFixture()
+	owned, err := newOwnedDocker(context.Background(), opts, fake.invoke)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id = opts.Bindings[0].ContainerID
+	fake.mu.Lock()
+	state = fake.states[id]
+	state.RestartCount = 1
+	fake.states[id] = state
+	fake.mu.Unlock()
+	if _, err := owned.Snapshot(context.Background(), "replica-1"); !errors.Is(err, ErrDockerState) {
+		t.Fatalf("unexpected daemon restart count accepted: %v", err)
+	}
+	if fake.mutations() != 0 {
+		t.Fatal("mutated container after unexpected restart history")
+	}
+}
