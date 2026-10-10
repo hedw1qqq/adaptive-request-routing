@@ -2,6 +2,8 @@
 
 10.10.2026. [ADR0010](../adr/0010-canonical-job-resolution.md). Шаг подготовки конфигураций реализован; запуск/collection T14 ещё не завершены.
 
+Commit1c6915a; [CI38081064888 success](https://github.com/hedw1qqq/adaptive-request-routing/actions/runs/38081064888): Go/vet/build/race/consumer, schemas и полный72fixture checker с native Linux k6, container-functional.
+
 ## Что проверено
 
 `NewJobResolver` строит Plan из PlanOptions, хранит immutable normalized common template и разрешает только его canonical keys. CLI `resolve-job` использует общий parser plan flags; registered запрещает overrides даже при совпадающем значении. Выход имеет [job-resolution schema](../../schemas/v1/job-resolution.schema.json), включающую Config/load-plan/Job/PlanBinding и template hash. Go/Python schema references разрешаются офлайн. `research_results=false`, `h2_eligible=false` обязательны: registration/file integrity не подменяют scientific gates.
