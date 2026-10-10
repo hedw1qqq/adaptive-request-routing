@@ -56,8 +56,10 @@ class ContractTests(unittest.TestCase):
         validator.validate(event)
         self.assertEqual(event['native_http_duration_ms'], 10.123456)
         self.assertEqual(event['native_http_duration_ns'], 10123456)
-        invalid = dict(event, native_http_duration_ns=None, native_http_duration_ms=None)
-        self.assertTrue(list(validator.iter_errors(invalid)))
+        unavailable = dict(event, native_http_duration_ns=None, native_http_duration_ms=None,
+                           timing_null_reason='synthetic_missing_timing')
+        validator.validate(unavailable)
+        validate_document('client-event', unavailable)
         invalid = dict(event, native_http_duration_ns=-1)
         self.assertTrue(list(validator.iter_errors(invalid)))
 

@@ -24,7 +24,9 @@
         "request_too_large",
         "unavailable",
         "upstream_5xx",
-        "internal_error"
+        "internal_error",
+        "event_conflict",
+        "event_limit"
       ]
     },
     "request_id": {

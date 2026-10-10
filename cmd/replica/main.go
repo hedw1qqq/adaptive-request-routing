@@ -1,14 +1,76 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/command"
+	"github.com/hedw1qqq/adaptive-request-routing/internal/eventlog"
+	"github.com/hedw1qqq/adaptive-request-routing/internal/replica"
+	"io"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 )
 
 func main() {
-	if err := command.VersionOnly("replica", os.Args[1:], os.Stdout); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func run(ctx context.Context, args []string, output, logs io.Writer) error {
+	flags := flag.NewFlagSet("replica", flag.ContinueOnError)
+	flags.SetOutput(logs)
+	version := flags.Bool("version", false, "print contract/toolchain versions")
+	data := flags.String("listen", "127.0.0.1:8081", "data listener")
+	admin := flags.String("admin-listen", "127.0.0.1:9081", "control/health listener")
+	c := replica.Config{}
+	flags.StringVar(&c.ID, "id", "replica-1", "replica ID")
+	flags.StringVar(&c.RunID, "run-id", "manual", "run ID (fresh process per run)")
+	flags.IntVar(&c.Workers, "workers", 4, "fixed workers")
+	flags.IntVar(&c.QueueCapacity, "queue", 64, "waiting FIFO capacity")
+	flags.Uint64Var(&c.FaultSeed, "fault-seed", 1, "deterministic fault seed")
+	w := &c.Workload
+	flags.StringVar(&w.Profile, "profile", "delay", "delay or cpu")
+	flags.StringVar(&w.Distribution, "distribution", "deterministic", "deterministic or mixture")
+	flags.DurationVar(&w.Mean, "mean", 10*time.Millisecond, "base mean demand")
+	flags.DurationVar(&w.Short, "short", 10*time.Millisecond, "short demand")
+	flags.DurationVar(&w.Long, "long", 10*time.Millisecond, "long demand")
+	flags.Float64Var(&w.LongFraction, "long-fraction", 0, "long-class probability")
+	flags.IntVar(&w.ResponseBytes, "response-bytes", 256, "delay result bytes")
+	flags.Uint64Var(&w.CPUIterations, "cpu-iterations", 0, "fixed operations at mean demand, required for CPU")
+	flags.Uint64Var(&w.Seed, "workload-seed", 1, "work_index demand seed")
+	rawBuffer := flags.Int("raw-buffer", 65536, "bounded raw event queue")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return errors.New("unexpected positional arguments")
+	}
+	if *version {
+		return command.VersionOnly("replica", []string{"--version"}, output)
+	}
+	writer, err := eventlog.New[replica.Event](output, *rawBuffer)
+	if err != nil {
+		return err
+	}
+	p, err := replica.New(c, replica.Options{OnTerminal: func(event replica.Event) { writer.Submit(event) }})
+	if err != nil {
+		_ = writer.Close(context.Background())
+		return err
+	}
+	_, _ = fmt.Fprintf(logs, "replica id=%s run=%s workers=%d queue=%d profile=%s seed=%d\n", c.ID, c.RunID, c.Workers, c.QueueCapacity, w.Profile, w.Seed)
+	err = command.ServePair(ctx, *data, *admin, replica.DataHandler(p), replica.AdminHandler(p), logs)
+	closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	poolErr := p.Close(closeCtx)
+	writerErr := writer.Close(closeCtx)
+	_, _ = fmt.Fprintf(logs, "raw dropped=%d write_errors=%d\n", writer.Dropped(), writer.WriteErrors())
+	return errors.Join(err, poolErr, writerErr)
 }

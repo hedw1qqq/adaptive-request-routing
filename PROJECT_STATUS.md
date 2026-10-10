@@ -8,8 +8,10 @@
 |---|---|---|
 | T01 | Выполнено в технической части | 42a33e8, [host inventory](docs/development/host-inventory.md), scope из явного поручения; нормы кафедры явно неизвестны |
 | T02 | Выполнено | 04f509b, 18 JSON schemas v1, strict validator, 8 unittest tests в pinned Python venv; [toolchain lock](toolchain.lock.json) |
-| T03 | Проверяется | Go1.27.2 module, public config/types, CLI version-only surfaces, отдельный consumer, CI; local Windows tests/vet/build и Linux race/build прошли; hosted CI/clean checkout ещё проверяются |
-| T04–T28 | Не выполнено | Включая T06 lifecycle, HTTP runtime, algorithms, measurements, runner, analysis и pilot |
+| T03 | Выполнено | 51bd97e; чистый checkout, внешний consumer, Windows tests/vet/build, Linux race; hosted CI 37989363925 success |
+| T06 | Выполнено | 609bfa9; [lifecycle verification](docs/development/t06-verification.md); hosted CI 37989564677 success |
+| T04 | Локальные проверки выполнены; hosted CI ожидается | Bounded replica, HTTP/admin, cancel/FIFO, fixed CPU work, raw JSONL; [проверка](docs/development/t04-verification.md) |
+| T05, T07–T28 | Не выполнено | Router/health, остальные policies, measurements, runner, analysis и pilot |
 
 [ADR0002](docs/adr/0002-clock-and-epoch-implementation.md) уточняет H2 precision reference по matched DAE/no_age и подтверждает all-live pending в старых epochs. Формула/primary contrasts не изменены. Схемные fixtures — synthetic_test_fixture, не calibration/results.
 
@@ -21,4 +23,4 @@ Private [repository](https://github.com/hedw1qqq/adaptive-request-routing), main
 
 Работающего HTTP стенда и исследовательских результатов ещё нет. Native precision gate, H1 sample/timeline gate, C_ref/VU/n/warmup, resource isolation и storage не подтверждены. Нормы кафедры/календарь/основной экспериментальный бюджет требует автора; независимый технический путь продолжается.
 
-Следующий критический шаг — T06: атомарный Pick/Complete, old epochs, foreign/duplicate/invalid leases, clock cleanup и Close/drain; затем T04→T05→T07→T08. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.
+Следующий критический шаг — завершить hosted CI T04, затем T05→T07→T08. [План](docs/architecture/implementation-plan.md), канонические требования — HANDOFF/API/algorithms/configurations/metrics.

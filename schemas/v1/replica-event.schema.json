@@ -90,7 +90,8 @@
         "queue_full",
         "client_cancel",
         "unavailable",
-        "upstream_5xx"
+        "upstream_5xx",
+        "internal_error"
       ]
     }
   },

@@ -213,17 +213,6 @@
           "status": {
             "const": 200
           },
-          "native_http_duration_ms": {
-            "type": "number",
-            "minimum": 0
-          },
-          "native_http_duration_ns": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "timing_null_reason": {
-            "type": "null"
-          },
           "replica_id": {
             "type": "string",
             "minLength": 1,

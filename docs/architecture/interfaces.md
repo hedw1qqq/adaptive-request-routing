@@ -1,6 +1,6 @@
 # Контракты v1
 
-Все имена ниже — **проектируемые интерфейсы этого репозитория**, не утверждение о существующих API. Реализацию и machine-readable schemas добавляет Sol. Канонический список параметров: [configurations.md](../experiments/configurations.md).
+Канонические контракты проекта; реализованный объём и evidence находятся в PROJECT_STATUS.md. Machine-readable schemas v1 добавлены в T02. Канонический список параметров: [configurations.md](../experiments/configurations.md).
 
 ## HTTP dataplane
 
@@ -33,6 +33,10 @@ DOWN держится минимум 2 s; затем два подряд усп�
 Replica `PUT /admin/v1/state`: run_id, event_id, service_multiplier (>0), available (bool), fail_probability [0,1]. Полная замена, атомарное применение; одинаковый event_id с тем же body идемпотентен, с иным body — 409. Ответ: event_id, applied state, applied_at_utc, replica monotonic offset. Runner сохраняет planned/send/ack времена. При изменении режима уже выполняемые работы заканчивают с захваченным multiplier; ожидающие берут его при начале service. Fail decision берётся при admission; unavailable отклоняет новые data-запросы.
 
 Для настоящего process-down runner использует Compose stop/start только выбранной replica; это отдельный тип события, а не HTTP-ошибка. После restart readiness подтверждается отдельно. Admin не управляет policy и не сообщает ей fault timeline. Доступ control plane ограничен сетью стенда; на будущее публичное размещение потребуется новое решение безопасности.
+
+Технический предел истории admin в одном свежем процессе/run — 4096 уникальных event_id. При исчерпании новый ID отклоняется 503/event_limit без изменения состояния; replay сохранённого ID остаётся идемпотентным. Это ограничение памяти, не механизм workload. Worker slots 1–1024, waiting queue 0–65536; некорректный multiplier, приводящий к непредставимой duration/CPU count, отклоняется до применения. FIFO определяет порядок dispatch; при нескольких worker фактические start timestamps могут переставляться планировщиком.
+
+Raw success с отсутствующим native timing сохраняет null и причину. Это не превращает ответ в HTTP failure, но запрещает H2 claim при непройденном measurement gate. Потери JSONL и ошибки записи учитываются; process exit при завершении ненулевой, если записи потеряны. Реплика пишет физический terminal event после остановки service, даже когда HTTP-клиент уже отменил запрос.
 
 ## Конфигурация и результаты
 

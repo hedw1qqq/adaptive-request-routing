@@ -2,7 +2,7 @@
 
 Исследовательский проект ВКР: **«Разработка и экспериментальное исследование методов адаптивной маршрутизации запросов в реплицированном сервисе при изменяющейся нагрузке»**.
 
-**Идёт инженерная реализация.** Схемы/strict validator, Go module, public types/config, внешний consumer и CI добавлены. HTTP runtime и научные эксперименты ещё не готовы. Начать с [HANDOFF_TO_SOL.md](HANDOFF_TO_SOL.md); фактическое состояние — [PROJECT_STATUS.md](PROJECT_STATUS.md).
+**Идёт инженерная реализация.** Добавлены схемы/strict validator, публичный lifecycle routing (RR/Random), внешний consumer, CI и самостоятельная HTTP-реплика с bounded workers/FIFO и admin API. Полный стенд и научные эксперименты ещё не готовы. Начать с [HANDOFF_TO_SOL.md](HANDOFF_TO_SOL.md); фактическое состояние — [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## Что исследуем
 
@@ -52,7 +52,15 @@ python -m pip install -r requirements/schema.lock
 python -m unittest discover -s tests -p test_contracts.py
 ```
 
-Отдельный consumer: из `tests/consumer` выполнить `go test ./...`. Linux correctness gate дополнительно выполняет `go test -race ./...`; shared CI не измеряет научную эффективность. Пока CLI предоставляют только `--version`, запуск HTTP/experiment без него завершается явной ошибкой. Команды работающего стенда появятся после T04/T05/T14.
+Отдельный consumer: из `tests/consumer` выполнить `go test ./...`. Linux correctness gate дополнительно выполняет `go test -race ./...`; shared CI не измеряет научную эффективность. Router и experiment пока предоставляют только `--version`.
+
+Самостоятельная реплика (данные 8081, admin/readiness 9081, JSONL в stdout):
+
+```text
+go run ./cmd/replica --id replica-1 --run-id manual --workers 4 --queue 64
+```
+
+По умолчанию delay 10 ms и 256 символов результата; CLI имеет явные flags для workload/seed и listener. CPU-профиль требует `--profile cpu --cpu-iterations <фиксированное число>`, число определяется поздней калибровкой. Инструкции полного стенда появятся после T05/T14.
 
 ## Честность и воспроизводимость
 
