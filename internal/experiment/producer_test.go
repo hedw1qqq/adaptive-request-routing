@@ -366,3 +366,15 @@ func TestProducerEnvironmentCannotOverrideRun(t *testing.T) {
 		t.Fatal("inherited override reached child", err)
 	}
 }
+
+func TestProducerFailedExitDoesNotReleaseQueuedAnchor(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	p := ownedTestProducer(t, ctx, "nonzero", func(ProducerRecord) error { return nil })
+	if err := p.Wait(ctx); err == nil {
+		t.Fatal("expected failed child")
+	}
+	if _, err := p.AwaitAnchor(ctx); err == nil {
+		t.Fatal("failed producer released source for fault dispatch")
+	}
+}

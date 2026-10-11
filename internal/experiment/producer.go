@@ -219,21 +219,35 @@ func (s *producerStderr) Write(p []byte) (int, error) {
 	return n, err
 }
 func (p *NativeProducer) Clock() *ProducerClock { return p.clock }
+func (p *NativeProducer) completedError() error {
+	select {
+	case <-p.done:
+		return p.result
+	default:
+		return nil
+	}
+}
 func (p *NativeProducer) AwaitAnchor(ctx context.Context) (ProducerObservation, error) {
+	if err := p.completedError(); err != nil {
+		return ProducerObservation{}, err
+	}
 	select {
 	case a := <-p.stream.anchor:
+		if err := p.completedError(); err != nil {
+			return ProducerObservation{}, err
+		}
 		return a, nil
 	case <-ctx.Done():
 		return ProducerObservation{}, ctx.Err()
 	case <-p.done:
+		if p.result != nil {
+			return ProducerObservation{}, p.result
+		}
 		// A valid producer may terminate before its owner observes the marker.
 		select {
 		case a := <-p.stream.anchor:
 			return a, nil
 		default:
-		}
-		if p.result != nil {
-			return ProducerObservation{}, p.result
 		}
 		return ProducerObservation{}, ErrProducerOutput
 	}
