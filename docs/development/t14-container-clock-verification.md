@@ -16,6 +16,8 @@ Python audit независимо сверяет raw/records/schema/counts и co
 
 Локальные проверки: Go test/vet/build, Linux all-Go race, Python26unit tests, Node и pinned k6 selftests169checks; actual fixture и Python audit. CI добавляет actual Dockerclock fixture под race и offline audit; hosted result привязывается к точному commit в Issue14.
 
+Первый hosted CI38174902847: Go/schemas PASS, container stage остановился до создания ресурсов — pinned runtime отсутствовал в local image store. Предшествующий Dockerfile build не обеспечил standalone runtime для fixture. Workflow явно pull digest из validated lock перед test; сам live test не выполняет скрытый pull. Проверки lifecycle/clock не ослаблены. Повторный hosted result записывается отдельно по исправленному commit.
+
 ## Воспроизведение
 
 Из checkout с local Docker daemon, Python dependencies и предварительно pulled pinned image references:
