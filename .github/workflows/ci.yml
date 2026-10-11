@@ -51,8 +51,9 @@ jobs:
           tar -xzf "$RUNNER_TEMP/k6.tar.gz" -C "$RUNNER_TEMP"
           "$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" run --quiet --no-usage-report --summary-mode disabled load/selftest.mjs 2>&1 | tee "$RUNNER_TEMP/k6-selftest.log"
           grep -Eq 'ARR_SELFTEST [0-9]+ passed' "$RUNNER_TEMP/k6-selftest.log"
-          ARR_K6_BINARY="$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" ARR_CLOCK_FIXTURE_DIR="$RUNNER_TEMP/producer-clock-fixtures" go test ./internal/experiment -run 'ProducerClock|DecodeProducerAnchor' -count=1 -v
+          ARR_K6_BINARY="$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" ARR_CLOCK_FIXTURE_DIR="$RUNNER_TEMP/producer-clock-fixtures" ARR_CONTROL_FIXTURE_DIR="$RUNNER_TEMP/producer-clock-fixtures" go test ./internal/experiment -run 'ProducerClock|DecodeProducerAnchor|ProducerPhase' -count=1 -v
           python -m tests.producer_clock_check --input "$RUNNER_TEMP/producer-clock-fixtures"
+          python -m tests.producer_phase_check --input "$RUNNER_TEMP/producer-clock-fixtures"
           python tests/generator_check.py --k6 "$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" --output tmp
           go build -o "$RUNNER_TEMP/experiment" ./cmd/experiment
           python -m tests.job_resolution_check --experiment "$RUNNER_TEMP/experiment" --k6 "$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" --output tmp

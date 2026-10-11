@@ -99,14 +99,17 @@ def control_fixture(base, env, directory, project, run_id):
     path = directory / 'control-input.json'
     write_json(path, dict(schema_version=1, protocol_version=2, synthetic_fixture=True, research_results=False,
                          docker=dict(context=context, project=project, run_id=run_id, bindings=bindings,
-                                     command_timeout_ns=2_000_000_000)))
+                                     command_timeout_ns=5_000_000_000)))
     control_env = env.copy()
     control_env['ARR_DOCKER_BINDING_FILE'] = str(path.resolve())
     checked = subprocess.run(['go', 'test', './internal/experiment', '-run', '^TestOwnedDockerLive$', '-count=1', '-v'],
-                             cwd=ROOT, env=control_env, capture_output=True, timeout=120, check=False)
+                             cwd=ROOT, env=control_env, capture_output=True, timeout=150, check=False)
     (directory / 'control-check.stdout').write_bytes(checked.stdout)
     (directory / 'control-check.stderr').write_bytes(checked.stderr)
-    require(checked.returncode == 0, f'owned control check failed; diagnostic files: {directory}')
+    require(checked.returncode == 0,
+            f'owned control check failed; diagnostic files: {directory}\n'
+            f'go test stdout tail:\n{checked.stdout[-8192:].decode(errors="replace")}\n'
+            f'go test stderr tail:\n{checked.stderr[-8192:].decode(errors="replace")}')
     events = [validate_document('timeline', load_document(line))
               for line in (directory / 'control-timeline.jsonl').read_text('utf-8').splitlines()]
     require(len(events) == 8 and all(e['outcome'] == 'applied' and e['anchor_uncertainty_ns'] is None for e in events),
@@ -116,6 +119,8 @@ def control_fixture(base, env, directory, project, run_id):
             and report['kind'] == 'synthetic_owned_process_fixture' and report['research_results'] is False
             and report['h1_eligible'] is False and report['h2_eligible'] is False and report['readiness_verified'],
             'control fixture cannot declare scientific eligibility')
+    require(report['command_timeout_ns'] == 5_000_000_000 and report['process_timeout_ns'] == 40_000_000_000,
+            'control fixture budgets differ')
     require([s['running'] for s in report['transitions']] == [False, True], 'missing physical stop/start')
     require(report['before']['container_id'] == report['transitions'][1]['container_id']
             and report['before']['started_utc'] != report['transitions'][1]['started_utc'], 'invalid restart identity')

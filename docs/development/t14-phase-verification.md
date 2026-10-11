@@ -1,0 +1,11 @@
+# T14 — producer measurement barrier
+
+11.10.2026. [ADR0015](../adr/0015-producer-measurement-barrier.md); engineering evidence, не scientific run.
+
+`Controller.RunProducerEvents` принимает owned ProducerClock/source/receipt/warmup после Initialize ACK, claims batch один раз, вызывает Bind, optional RecordBinding, monotonic warmup barrier и общий event executor. Старый RunEvents по-прежнему отвергает future/non-monotonic anchor. Nil/foreign clock и отсутствие ready rejected до Bind; неверный source не допускает retry в том же controller. Close/cancel и binding recorder failure запрещают dispatch; planned rows возвращаются not-attempted/null actual bounds. Пустая timeline тоже ждёт warmup.
+
+RED: новые tests не компилировались из-за отсутствия RunProducerEvents/RecordBinding. GREEN: future/no-early-dispatch и independent monotonic deadlines, immutable callback copy, canceled/closed warmup, empty events, nil/foreign/not-ready/invalid source/replay и persistence failure прошли. Existing Controller suite сохранила контракт. Windows all-Go/test/vet/build, Linux experiment race и Python25tests прошли.
+
+`TestProducerPhaseLive` запускает закреплённый native k6 v2.3.0 после real replica initial ACK. Functional config: четыре real HTTP/admin Pool,1s warmup +2s measurement,30rps/fixed4VU. Actual ARR_ANCHOR читается из stdout **до окончания k6**; receipt сохраняет host monotonic component. Owned3probes→Bind→barrier→real admin multiplier change@measurement0 проходит во время поступления нагрузки, затем producer завершается. Более50physical completions подтверждают реальную работу; это порог correctness fixture, не throughput result. Проверены actual native fixture и5Go→Python timeline rows через `tests.producer_phase_check`; binding uncertainty/error bound=null, H1/H2=false. Ignored exports: tmp/producer-phase-20261011. В CI оба cross-language checker выполняются на fresh fixture.
+
+Streaming reader/private clock listener в этом native test — **test utilities**; production runner adapter, Docker generator integration, resource lifecycle, interrupts/repeats/run-collect/T15 seal ещё требуются. Метод не запускает producer, не перепроверяет hardware/calibration, не синхронизирует часы с известной точностью и не завершает T14. Raw source пишется owner до вызова, binding — callback до measurement; nil callback не является durability evidence.

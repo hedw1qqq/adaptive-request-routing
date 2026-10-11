@@ -57,7 +57,7 @@ func TestOwnedDockerLive(t *testing.T) {
 	if input.SchemaVersion != 1 || input.ProtocolVersion != 2 || !input.SyntheticFixture || input.ResearchResults || !strings.HasPrefix(input.Docker.Project, "arr-functional-") || input.Docker.RunID != "functional_"+token || filepath.Base(dir) != input.Docker.Project || len(input.Docker.Bindings) != 4 {
 		t.Fatal("not an owned functional fixture")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 	p, err := NewOwnedDocker(ctx, input.Docker)
 	if err != nil {
@@ -102,7 +102,7 @@ func TestOwnedDockerLive(t *testing.T) {
 	for _, b := range input.Docker.Bindings {
 		targets = append(targets, AdminTarget{ID: b.Target, Origin: b.AdminOrigin})
 	}
-	c, err := NewController(input.Docker.RunID, targets, ControlOptions{Timeout: 5 * time.Second, Processes: p, Record: func(e TimelineEvent) error {
+	c, err := NewController(input.Docker.RunID, targets, ControlOptions{Timeout: 5 * time.Second, ProcessTimeout: 40 * time.Second, Processes: p, Record: func(e TimelineEvent) error {
 		if err := e.Validate(); err != nil {
 			return err
 		}
@@ -195,7 +195,9 @@ func TestOwnedDockerLive(t *testing.T) {
 		Transitions       []DockerSnapshot    `json:"transitions"`
 		ReadinessVerified bool                `json:"readiness_verified"`
 		Boots             []replica.Lifecycle `json:"boots"`
-	}{SchemaVersion: 1, ProtocolVersion: 2, Kind: "synthetic_owned_process_fixture", Before: before, Transitions: snapshots, ReadinessVerified: true, Boots: []replica.Lifecycle{bootBefore, bootAfter}}
+		CommandTimeoutNS  int64               `json:"command_timeout_ns"`
+		ProcessTimeoutNS  int64               `json:"process_timeout_ns"`
+	}{SchemaVersion: 1, ProtocolVersion: 2, Kind: "synthetic_owned_process_fixture", Before: before, Transitions: snapshots, ReadinessVerified: true, Boots: []replica.Lifecycle{bootBefore, bootAfter}, CommandTimeoutNS: int64(input.Docker.CommandTimeout), ProcessTimeoutNS: int64(c.options.ProcessTimeout)}
 	r, err := os.OpenFile(filepath.Join(dir, "control-process-report.json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		t.Fatal(err)

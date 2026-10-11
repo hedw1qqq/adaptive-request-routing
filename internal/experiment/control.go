@@ -34,10 +34,16 @@ type ProcessControl interface {
 }
 type ControlOptions struct {
 	Timeout time.Duration
+	// ProcessTimeout bounds the entire verified stop/start, including pre/post
+	// ownership checks. Zero retains Timeout; individual Docker calls stay bounded.
+	ProcessTimeout time.Duration
 	// Record is called serially with independently owned records. Nil returns
 	// records to the caller without writing a timeline file.
 	Record    func(TimelineEvent) error
 	Processes ProcessControl
+	// RecordBinding persists an independent copy before measurement dispatch.
+	// Nil leaves artifact persistence to the caller; neither case seals a run.
+	RecordBinding func(ProducerBinding) error
 }
 type Controller struct {
 	mu                                        sync.Mutex
@@ -74,8 +80,11 @@ func controlOrigin(origin string) (string, error) {
 }
 
 func NewController(runID string, targets []AdminTarget, options ControlOptions) (*Controller, error) {
-	if !validControlID(runID) || len(targets) < 1 || len(targets) > 128 || options.Timeout <= 0 || options.Timeout > 5*time.Second {
-		return nil, errors.New("invalid control identity, targets or timeout (0,5s]")
+	if !validControlID(runID) || len(targets) < 1 || len(targets) > 128 || options.Timeout <= 0 || options.Timeout > 5*time.Second || options.ProcessTimeout < 0 || options.ProcessTimeout > 60*time.Second || options.ProcessTimeout > 0 && options.Processes == nil {
+		return nil, errors.New("invalid control identity, targets or timeouts")
+	}
+	if options.ProcessTimeout == 0 {
+		options.ProcessTimeout = options.Timeout
 	}
 	origins := make(map[string]string, len(targets))
 	seen := make(map[string]bool, len(targets))
@@ -203,21 +212,38 @@ func (c *Controller) RunEvents(ctx context.Context, anchor TimeAnchor) ([]Timeli
 		return nil, errors.New("measurement anchor requires host monotonic time, nonnegative uncertainty and past origin")
 	}
 	anchor.Uncertainty = copyPointer(anchor.Uncertainty)
+	cfg, err := c.claimEvents()
+	if err != nil {
+		return nil, err
+	}
+	return c.executeEvents(ctx, cfg, anchor, false)
+}
+
+func (c *Controller) claimEvents() (Config, error) {
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.closed || !c.ready || c.eventsStarted {
-		c.mu.Unlock()
-		return nil, errors.New("controller not ready or events already started")
+		return Config{}, errors.New("controller not ready or events already started")
 	}
 	c.eventsStarted = true
-	cfg := c.config
-	c.mu.Unlock()
+	return c.config, nil
+}
+
+func (c *Controller) executeEvents(ctx context.Context, cfg Config, anchor TimeAnchor, waitForOrigin bool) ([]TimelineEvent, error) {
 	ctx, cleanup := c.operationContext(ctx)
 	defer cleanup()
 	var records []TimelineEvent
-	var result error
+	var barrierErr error
+	if waitForOrigin {
+		barrierErr = c.waitUntil(ctx, anchor.Origin)
+	}
+	result := barrierErr
 	for _, e := range cfg.Events {
 		offset := time.Duration(e.OffsetS * float64(time.Second))
-		waitErr := c.waitUntil(ctx, anchor.Origin.Add(offset))
+		waitErr := barrierErr
+		if waitErr == nil {
+			waitErr = c.waitUntil(ctx, anchor.Origin.Add(offset))
+		}
 		commands := make([]controlCommand, len(e.ReplicaIDs))
 		for i, target := range e.ReplicaIDs {
 			commands[i] = controlCommand{eventID: e.EventID, target: target, action: e.Type, state: copyPointer(e.State), offset: int64(offset)}
@@ -332,7 +358,7 @@ func (c *Controller) execute(ctx context.Context, cmd controlCommand, phase stri
 		e.ReportedAppliedUTC = &reply.AppliedAtUTC
 		e.ReportedReplicaOffsetNS = &reply.ReplicaOffsetNS
 	} else {
-		callCtx, cancel := context.WithTimeout(ctx, c.options.Timeout)
+		callCtx, cancel := context.WithTimeout(ctx, c.options.ProcessTimeout)
 		var err error
 		if cmd.action == "stop" {
 			err = c.options.Processes.Stop(callCtx, cmd.target)

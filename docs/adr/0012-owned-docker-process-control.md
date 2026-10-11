@@ -31,3 +31,11 @@ Replica offsets относятся к собственному процессу;
 Риски: CLI adds uncertain latency; context retargeting/foreign identities are rejected; post-dispatch timeout has unknown application; dynamic port change invalidates binding. Snapshot и timeline сами по себе не подтверждают H1 clock precision или H2 absolute error. Полный run/collect/resources/repeats и O08 всё ещё обязательны.
 
 Реализация: [проверка](../development/t14-docker-verification.md). Control-check удерживает четыре host sockets через build и освобождает перед up для explicit stable admin ports; bind race — ошибка. Failed timeline row сохраняется до дополнительного snapshot. Native bounded-output tests используют реальный child process, не только fake invoke.
+
+## Уточнение бюджетов 11.10.2026
+
+CI и локальный повтор подтвердили два distinct timeout: один CLI preflight>2s; затем полный Stop>5s при успешных individual commands. Snapshot до/после включает context/daemon/inspect; вместе с единственной mutation это семь последовательных CLI invocations. Предел одного HTTP admin запроса не является корректным бюджетом всей этой операции.
+
+Добавить internal ControlOptions.ProcessTimeout: optional0 сохраняет Timeout как прежний общий бюджет; положительный предел≤60s применяется только ProcessControl.Stop/Start. Timeout для HTTP остаётся(0,5s], command timeout OwnedDocker —(0,5s]. Нельзя задать ProcessTimeout без ProcessControl. Outer parent cancellation ограничивает любой бюджет; post-timeout application остаётся unknown. Ни checks, ни no-retry contract не ослабляются. Unit validation/aggregate-deadline/cancel tests до реализации.
+
+Functional fixture: individual CLI5s, process aggregate40s покрывает семь вызовов с максимумом35s; live fixture overall120s, Python child limit150s. Это fixed correctness budgets, не результаты calibration/precision. Scientific runner сохраняет эффективные бюджеты и actual intervals в config/artifacts; H1 uncertainty gate неизменен. Частичные artifacts при failure остаются invalid; никаких повторов mutation внутри adapter.
