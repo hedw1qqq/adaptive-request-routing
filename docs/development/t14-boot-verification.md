@@ -22,6 +22,8 @@ Real Windows/desktop-linux `python -m scripts.compose_functional --control-check
 
 `docker stop --timeout 0` не гарантирует SIGKILL: пустой процесс может успеть обработать SIGTERM. Поэтому этот успешный graceful restart не считается active-kill evidence. Auditor synthetic fixture проверяет missing shutdown; реальный kill под нагрузкой и независимое admission accounting ещё обязательны.
 
+Commit6f19535: hosted [CI38126487102](https://github.com/hedw1qqq/adaptive-request-routing/actions/runs/38126487102) SUCCESS во всех3jobs: go (включая all-race/build/external consumer), schemas (Python/k6/Go→Python/job fixtures) и container-functional (свежий Linux owned restart/boot/raw/drain/cleanup). Это проверка точного engineering commit, не научные результаты.
+
 ## Открытые границы
 
 Scientific E06b не подтверждён. При принудительном завершении незаписанные physical stages неизвестны, client/router error не заменяет их. До отдельного O08 решения строгий T15 mismatch/loss gate остаётся. Full run/collect, resource isolation, safe repeats/interrupt, manifest/seal и clock accuracy требуют следующих milestones. T14 остаётся In Progress; H1/H2 claims при unknown bound запрещены.
