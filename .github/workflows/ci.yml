@@ -74,3 +74,7 @@ jobs:
       - run: python -m pip install -r requirements/schema.lock
       - name: Owned bounded Compose fixture (not research data)
         run: python -m scripts.compose_functional --control-check
+      - name: Owned pinned Docker producer lifecycle and raw audit
+        run: |
+          ARR_DOCKER_PRODUCER_FIXTURE_DIR="$RUNNER_TEMP/docker-producer-fixtures" go test -race ./internal/experiment -run DockerProducerLive -count=1 -v
+          python -m tests.docker_producer_check --input "$RUNNER_TEMP/docker-producer-fixtures"

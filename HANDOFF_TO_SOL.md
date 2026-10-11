@@ -31,6 +31,8 @@ DAE — экспериментальная комбинация известны
 
 ## 4. Последовательность реализации
 
+Docker producer lifecycle реализован по [ADR0018](docs/adr/0018-owned-docker-producer.md) и [real fixture evidence](docs/development/t14-docker-producer-verification.md). Reuse StartDockerProducer; не оборачивать Docker CLI в NativeProducer. Следующий prerequisite — private container clock и три owned setup probes, затем creator/provenance/resources и общий Compose run/collect/repeats/T15. Adapter сам не создаёт/удаляет контейнеры, passive anchor без probes не scientific binding. Ошибка cleanup не означает отсутствие работающего процесса.
+
 После авторизации разработки: **T01 → T02 → T03 → T06 → T04 → T05 → T07 → T08 → T09 → T10 → T11**. Библиотечный lifecycle T06 теперь предшествует HTTP integration T05; его можно проверять без сети.
 
 Затем T12 → T13 → T14 → T15 → T17 → T18 → T16 → T19. Аналитику проверять на ручных fixtures до pilot; T16 требует работоспособной измерительной цепочки, а не только запущенных процессов.

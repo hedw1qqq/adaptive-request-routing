@@ -4,6 +4,8 @@
 
 ## Прогресс и evidence
 
+11.10.2026: owned Docker generator adapter готов по [ADR0018](docs/adr/0018-owned-docker-producer.md), [evidence](docs/development/t14-docker-producer-verification.md). Actual pinned k6: completion89clients/1summary; cancellation10clients/0summary, verified exit и cleanup; independent Python raw/state audit. Local Go/test/vet/build, Linux race и Python26tests прошли. Container private clock/setup probes и общий Compose run/collect/resources/repeats/T15 ещё требуются. T14 остаётся In Progress; научные gates=false.
+
 11.10.2026: native functional coordinator и CLI готовы по [ADR0017](docs/adr/0017-native-run-coordination.md); [evidence](docs/development/t14-native-run-verification.md). Real API/compiled CLI с fresh router/4replicas и pinned k6: по89client/router terminals,13payload hashes,5timeline rows; Linux race и independent Python audit прошли. Nominal completion gate устранён; relation диагностическая, measurement_completion_verified=false. Windows all-Go/test/vet/build и Python26tests прошли. T14 In Progress; scientific gates и T15 не закрыты.
 
 | Задача | Статус | Свидетельство |
