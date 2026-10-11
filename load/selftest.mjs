@@ -1,6 +1,6 @@
 // Runs unchanged under Node (optional) and the pinned k6 runtime (required).
 import { parseStrictJSON, validatePlan, buildOptions, plannedIterations, mix64,
-  workIdentity, nativeTiming, clientEvent, summarize, producerAnchor, validateClockEndpoint, clockProbeAck } from './core.mjs';
+  workIdentity, nativeTiming, clientEvent, summarize, producerAnchor, validateClockEndpoint, clockProbeAck, clockProbeHeaders } from './core.mjs';
 
 export const options = { vus: 1, iterations: 1 };
 
@@ -37,6 +37,9 @@ export function runSelfTests() {
   rejects(() => producerAnchor(p, 'work', 0, 1010, 1011, [probes[0], probes[0], probes[2]]));
   rejects(() => producerAnchor(p, 'work', 0, 1010, 1011, [{ ...probes[0], extra: 1 }, ...probes.slice(1)]));
   equal(validateClockEndpoint('http://127.0.0.1:1234/clock/v1/probe'), 'http://127.0.0.1:1234/clock/v1/probe');
+  equal(clockProbeHeaders(undefined), { 'Content-Type': 'application/json' });
+  equal(clockProbeHeaders('ab'.repeat(32)), { 'Content-Type': 'application/json', Authorization: `Bearer ${'ab'.repeat(32)}` });
+  for (const token of ['', null, 42, 'secret', 'a'.repeat(63), `${'a'.repeat(63)}\n`]) rejects(() => clockProbeHeaders(token));
   for (const url of ['https://x/clock/v1/probe', 'http://u:p@x/clock/v1/probe', 'http://x/clock/v1/probe?secret=1', 'http://x/clock/v1/probe#x', 'http://x/wrong']) rejects(() => validateClockEndpoint(url));
   const probeRequest = { schema_version: 1, protocol_version: 2, run_id: p.run_id, probe_id: 'p0', sent_unix_ms: 1000 };
   const ack = { ...probeRequest, acknowledged: true };

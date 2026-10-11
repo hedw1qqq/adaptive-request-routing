@@ -31,7 +31,7 @@ DAE — экспериментальная комбинация известны
 
 ## 4. Последовательность реализации
 
-Docker producer lifecycle реализован по [ADR0018](docs/adr/0018-owned-docker-producer.md) и [real fixture evidence](docs/development/t14-docker-producer-verification.md). Reuse StartDockerProducer; не оборачивать Docker CLI в NativeProducer. Следующий prerequisite — private container clock и три owned setup probes, затем creator/provenance/resources и общий Compose run/collect/repeats/T15. Adapter сам не создаёт/удаляет контейнеры, passive anchor без probes не scientific binding. Ошибка cleanup не означает отсутствие работающего процесса.
+Docker producer lifecycle реализован по [ADR0018](docs/adr/0018-owned-docker-producer.md); private clock relay/host forwarder/CLI — по [ADR0019](docs/adr/0019-container-clock-relay.md), [actual fixture evidence](docs/development/t14-container-clock-verification.md). Reuse StartDockerProducer и RunClockForwarder с owned host ProducerClock; не оборачивать Docker CLI в NativeProducer. Следующий prerequisite — общий Compose creator/provenance/resources/run/collect/repeats/T15. Generator остаётся на internal clock network; control bridge содержит только helper с host127.0.0.1 publication. Adapter сам не создаёт/удаляет контейнеры, passive anchor без probes не scientific binding. Forwarder failure invalidates run; narrow conditional interval не precision proof. Ошибка cleanup не означает отсутствие работающего процесса.
 
 После авторизации разработки: **T01 → T02 → T03 → T06 → T04 → T05 → T07 → T08 → T09 → T10 → T11**. Библиотечный lifecycle T06 теперь предшествует HTTP integration T05; его можно проверять без сети.
 

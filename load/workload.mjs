@@ -2,7 +2,7 @@ import http from 'k6/http';
 import exec from 'k6/execution';
 import { Counter } from 'k6/metrics';
 import { parseStrictJSON, validatePlan, buildOptions, workIdentity, clientEvent, summarize,
-  validateClockEndpoint, clockProbeAck, producerAnchor } from './core.mjs';
+  validateClockEndpoint, clockProbeAck, producerAnchor, clockProbeHeaders } from './core.mjs';
 
 if (!__ENV.ARR_LOAD_PLAN) throw new Error('ARR_LOAD_PLAN path is required');
 const plan = validatePlan(parseStrictJSON(open(__ENV.ARR_LOAD_PLAN)));
@@ -10,6 +10,8 @@ export const options = buildOptions(plan);
 const started = new Counter('arr_started');
 const terminal = new Counter('arr_terminal');
 const clockEndpoint = __ENV.ARR_CLOCK_ENDPOINT ? validateClockEndpoint(__ENV.ARR_CLOCK_ENDPOINT) : null;
+const clockHeaders = clockProbeHeaders(__ENV.ARR_CLOCK_TOKEN);
+if (__ENV.ARR_CLOCK_TOKEN !== undefined && !clockEndpoint) throw new Error('private clock credential requires endpoint');
 
 export function setup() {
   const probes = [];
@@ -17,7 +19,7 @@ export function setup() {
     for (let i = 0; i < 3; i++) {
       const request = { schema_version: 1, protocol_version: 2, run_id: plan.run_id, probe_id: `p${i}`, sent_unix_ms: Date.now() };
       const response = http.post(clockEndpoint, JSON.stringify(request), {
-        headers: { 'Content-Type': 'application/json' }, timeout: '1000ms', redirects: 0,
+        headers: clockHeaders, timeout: '1000ms', redirects: 0,
         responseType: 'text', tags: { name: 'control clock probe' } });
       probes.push(clockProbeAck(request, response, Date.now()));
     }

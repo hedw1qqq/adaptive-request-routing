@@ -10,9 +10,9 @@ def read_json(path):
     return load_document(path.read_text('utf-8'))
 
 
-def check_case(directory, mode):
+def check_case(directory, mode, expected_kind='docker_producer_functional_fixture', expected_probes=0):
     proof = read_json(directory / 'fixture.json')
-    assert proof['kind'] == 'docker_producer_functional_fixture'
+    assert proof['kind'] == expected_kind
     assert proof['schema_version'] == 1 and proof['protocol_version'] == 2
     assert proof['mode'] == mode and proof['reader_joined'] is True
     for key in ('research_results', 'h1_eligible', 'h2_eligible', 'measurement_completion_verified'):
@@ -45,7 +45,7 @@ def check_case(directory, mode):
         validate_document({'anchor': 'producer-anchor', 'client': 'client-event', 'summary': 'generator-summary'}[kind], event)
         assert event['run_id'] == proof['run_id']
         if kind == 'anchor':
-            assert row is records[0] and event['clock_probes'] == []
+            assert row is records[0] and len(event['clock_probes']) == expected_probes
         elif kind == 'client':
             assert not summaries and event['request_id'] not in identities
             identities.add(event['request_id'])

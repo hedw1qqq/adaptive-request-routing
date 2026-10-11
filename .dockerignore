@@ -7,4 +7,6 @@
 !internal/**
 !cmd/
 !cmd/**
+!schemas/
+!schemas/**
 **/*_test.go

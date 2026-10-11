@@ -78,3 +78,8 @@ jobs:
         run: |
           ARR_DOCKER_PRODUCER_FIXTURE_DIR="$RUNNER_TEMP/docker-producer-fixtures" go test -race ./internal/experiment -run DockerProducerLive -count=1 -v
           python -m tests.docker_producer_check --input "$RUNNER_TEMP/docker-producer-fixtures"
+      - name: Private container clock probes and independent causal interval audit
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/clock-relay" ./cmd/clock-relay
+          ARR_CLOCK_RELAY_BINARY="$RUNNER_TEMP/clock-relay" ARR_DOCKER_CLOCK_FIXTURE_DIR="$RUNNER_TEMP/docker-clock-fixtures" go test -race ./internal/experiment -run ClockRelayDockerLive -count=1 -v
+          python -m tests.docker_clock_check --input "$RUNNER_TEMP/docker-clock-fixtures"

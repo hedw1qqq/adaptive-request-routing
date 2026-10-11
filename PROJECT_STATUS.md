@@ -4,7 +4,9 @@
 
 ## Прогресс и evidence
 
-11.10.2026: owned Docker generator adapter готов по [ADR0018](docs/adr/0018-owned-docker-producer.md), [evidence](docs/development/t14-docker-producer-verification.md). Actual pinned k6: completion89clients/1summary; cancellation10clients/0summary, verified exit и cleanup; independent Python raw/state audit. Local Go/test/vet/build, Linux race и Python26tests прошли. Container private clock/setup probes и общий Compose run/collect/resources/repeats/T15 ещё требуются. T14 остаётся In Progress; научные gates=false.
+12.10.2026: private container clock relay/host forwarder/CLI готовы по [ADR0019](docs/adr/0019-container-clock-relay.md), [evidence](docs/development/t14-container-clock-verification.md). Actual pinned Docker k6:300clients/1summary/3owned probes; wrong setup token:0clients/0summary и nonzero exit. Python независимо пересчитывает conditional interval; accuracy unknown/H1/H2=false. Relay cancellation/IO/UTF-8/order/one-use и Linux race проверены. Общий Compose creator/run/collect/resources/repeats/O08/T15 ещё требуются; T14 In Progress.
+
+11.10.2026: owned Docker generator adapter готов по [ADR0018](docs/adr/0018-owned-docker-producer.md), [evidence](docs/development/t14-docker-producer-verification.md). Actual pinned k6: completion89clients/1summary; cancellation10clients/0summary, verified exit и cleanup; independent Python raw/state audit. Local Go/test/vet/build, Linux race и Python26tests прошли. Private clock закрыт следующим milestone ADR0019; общий Compose run/collect/resources/repeats/T15 ещё требуется. T14 остаётся In Progress; научные gates=false.
 
 11.10.2026: native functional coordinator и CLI готовы по [ADR0017](docs/adr/0017-native-run-coordination.md); [evidence](docs/development/t14-native-run-verification.md). Real API/compiled CLI с fresh router/4replicas и pinned k6: по89client/router terminals,13payload hashes,5timeline rows; Linux race и independent Python audit прошли. Nominal completion gate устранён; relation диагностическая, measurement_completion_verified=false. Windows all-Go/test/vet/build и Python26tests прошли. T14 In Progress; scientific gates и T15 не закрыты.
 

@@ -4,7 +4,7 @@
 
 **Идёт инженерная реализация.** Реализованы все семь политик routing и абляции, публичный lifecycle, внешний consumer, single-attempt HTTP-router, common health, bounded HTTP-реплики и схемы/CI. Полный экспериментальный pipeline и научные результаты ещё не готовы. Начать с [HANDOFF_TO_SOL.md](HANDOFF_TO_SOL.md); фактическое состояние — [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-T14: owned Docker stop/start/readiness, [producer clock protocol](docs/development/t14-producer-clock-verification.md), [raw boot correlation](docs/development/t14-boot-verification.md) и [native functional coordinator](docs/development/t14-native-run-verification.md) проверены; active-kill completeness, точность часов и полный run/collect остаются открытыми.
+T14: owned Docker stop/start/readiness, [producer clock protocol](docs/development/t14-producer-clock-verification.md), [raw boot correlation](docs/development/t14-boot-verification.md) и [native functional coordinator](docs/development/t14-native-run-verification.md) и [private container clock transport](docs/development/t14-container-clock-verification.md) проверены; active-kill completeness, точность часов и полный run/collect остаются открытыми.
 
 ## Что исследуем
 

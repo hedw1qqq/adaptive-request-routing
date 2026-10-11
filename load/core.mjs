@@ -90,6 +90,14 @@ export function validateClockEndpoint(url) {
   return url;
 }
 
+export function clockProbeHeaders(token) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token === undefined) return headers;
+  requireValue(typeof token === 'string' && /^[0-9a-fA-F]{64}$/.test(token), 'invalid private clock credential');
+  headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
 export function clockProbeAck(request, response, receivedMS) {
   requireValue(response && response.status === 200 && integer(receivedMS) && receivedMS >= request.sent_unix_ms && integer((receivedMS - request.sent_unix_ms) * 1000000), 'failed/backward clock probe');
   const ack = parseStrictJSON(response.body);
