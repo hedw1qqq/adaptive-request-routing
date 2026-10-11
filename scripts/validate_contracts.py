@@ -178,6 +178,23 @@ def validate_document(name, document):
             parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
             require(parsed.year >= 1 and parsed.utcoffset() == timedelta(0), 'invalid binding UTC')
         # UTC values are diagnostic; wall steps never replace monotonic arithmetic.
+    elif name == 'replica-lifecycle':
+        d = document
+        require(d['run_id'].strip() and d['replica_id'].strip(), 'blank lifecycle identity')
+        require(re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})', d['origin_utc']), 'lifecycle requires RFC3339 UTC')
+        parsed = datetime.fromisoformat(d['origin_utc'].replace('Z', '+00:00'))
+        require(parsed.year >= 1 and parsed.utcoffset() == timedelta(0), 'invalid lifecycle origin')
+    elif name == 'replica-event':
+        d = document
+        require(d['admit_offset_ns'] <= d['end_offset_ns'], 'backward replica terminal')
+        start = d['start_offset_ns']
+        if start is None:
+            require(all(d[k] is None for k in ('queue_duration_ns', 'service_duration_ns', 'captured_multiplier')), 'absent replica stage mismatch')
+        else:
+            require(d['admit_offset_ns'] <= start <= d['end_offset_ns'] and
+                    d['queue_duration_ns'] == start-d['admit_offset_ns'] and
+                    d['service_duration_ns'] == d['end_offset_ns']-start and d['captured_multiplier'] is not None,
+                    'replica stage duration mismatch')
     elif name == 'timeline':
         d = document
         require(all(d[k].strip() for k in ('run_id', 'event_id', 'target')), 'blank control identity')

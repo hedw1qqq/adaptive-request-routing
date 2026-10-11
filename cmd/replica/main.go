@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -59,10 +60,10 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	if *version {
 		return command.VersionOnly("replica", []string{"--version"}, output)
 	}
-	writer, err := eventlog.New[replica.Event](output, *rawBuffer)
-	if err != nil {
-		return err
+	if output == nil || *rawBuffer < 1 {
+		return errors.New("invalid event writer")
 	}
+	var writer *eventlog.Writer[replica.Event]
 	var metrics *observability.Metrics
 	p, err := replica.New(c, replica.Options{OnTerminal: func(event replica.Event) {
 		writer.Submit(event)
@@ -71,8 +72,16 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 		}
 	}})
 	if err != nil {
-		_ = writer.Close(context.Background())
 		return err
+	}
+	// Startup marker is written before any listener/readiness or async stdout
+	// writer. Failure cannot turn into a running but uncorrelated replica.
+	if err := json.NewEncoder(output).Encode(p.Boot()); err != nil {
+		return errors.Join(err, p.Close(context.Background()))
+	}
+	writer, err = eventlog.New[replica.Event](output, *rawBuffer)
+	if err != nil {
+		return errors.Join(err, p.Close(context.Background()))
 	}
 	metrics, err = observability.NewReplicaMetrics(p, routing.ReplicaID(c.ID), writer)
 	if err != nil {
@@ -88,6 +97,12 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	defer cancel()
 	poolErr := p.Close(closeCtx)
 	writerErr := writer.Close(closeCtx)
+	var lifecycleErr error
+	// A failed listener or HTTP shutdown does not prove handler quiescence.
+	// Keep its boot unclosed rather than certify an unsafe terminal boundary.
+	if err == nil && poolErr == nil && !errors.Is(writerErr, context.Canceled) && !errors.Is(writerErr, context.DeadlineExceeded) {
+		lifecycleErr = json.NewEncoder(output).Encode(p.ShutdownRecord(writer.Dropped(), writer.WriteErrors()))
+	}
 	_, _ = fmt.Fprintf(logs, "raw dropped=%d write_errors=%d\n", writer.Dropped(), writer.WriteErrors())
-	return errors.Join(err, poolErr, writerErr)
+	return errors.Join(err, poolErr, writerErr, lifecycleErr)
 }

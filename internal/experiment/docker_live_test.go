@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/hedw1qqq/adaptive-request-routing/internal/contracts"
+	"github.com/hedw1qqq/adaptive-request-routing/internal/replica"
 )
 
 type liveDockerInput struct {
@@ -66,6 +67,29 @@ func TestOwnedDockerLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var bootAdmin string
+	for _, b := range input.Docker.Bindings {
+		if b.Target == "replica-4" {
+			bootAdmin = b.AdminOrigin
+		}
+	}
+	bootClient := &http.Client{Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}, Timeout: time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	defer bootClient.CloseIdleConnections()
+	readBoot := func() replica.Lifecycle {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, bootAdmin+"/admin/v1/boot", nil)
+		response, err := bootClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer response.Body.Close()
+		raw, err := io.ReadAll(io.LimitReader(response.Body, 4097))
+		var b replica.Lifecycle
+		if response.StatusCode != 200 || err != nil || len(raw) > 4096 || contracts.DecodeStrict(raw, &b) != nil || b.Validate() != nil || b.Phase != "boot" || b.RunID != input.Docker.RunID || b.ReplicaID != "replica-4" {
+			t.Fatal("invalid owned boot reply", response.StatusCode, b)
+		}
+		return b
+	}
+	bootBefore := readBoot()
 	timelinePath := filepath.Join(dir, "control-timeline.jsonl")
 	f, err := os.OpenFile(timelinePath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
@@ -153,20 +177,25 @@ func TestOwnedDockerLive(t *testing.T) {
 	if !ready {
 		t.Fatal("new process readiness not verified")
 	}
+	bootAfter := readBoot()
+	if bootAfter.BootID == bootBefore.BootID {
+		t.Fatal("restart reused raw boot identity")
+	}
 	if err := f.Sync(); err != nil {
 		t.Fatal(err)
 	}
 	report := struct {
-		SchemaVersion     int              `json:"schema_version"`
-		ProtocolVersion   int              `json:"protocol_version"`
-		Kind              string           `json:"kind"`
-		ResearchResults   bool             `json:"research_results"`
-		H1Eligible        bool             `json:"h1_eligible"`
-		H2Eligible        bool             `json:"h2_eligible"`
-		Before            DockerSnapshot   `json:"before"`
-		Transitions       []DockerSnapshot `json:"transitions"`
-		ReadinessVerified bool             `json:"readiness_verified"`
-	}{SchemaVersion: 1, ProtocolVersion: 2, Kind: "synthetic_owned_process_fixture", Before: before, Transitions: snapshots, ReadinessVerified: true}
+		SchemaVersion     int                 `json:"schema_version"`
+		ProtocolVersion   int                 `json:"protocol_version"`
+		Kind              string              `json:"kind"`
+		ResearchResults   bool                `json:"research_results"`
+		H1Eligible        bool                `json:"h1_eligible"`
+		H2Eligible        bool                `json:"h2_eligible"`
+		Before            DockerSnapshot      `json:"before"`
+		Transitions       []DockerSnapshot    `json:"transitions"`
+		ReadinessVerified bool                `json:"readiness_verified"`
+		Boots             []replica.Lifecycle `json:"boots"`
+	}{SchemaVersion: 1, ProtocolVersion: 2, Kind: "synthetic_owned_process_fixture", Before: before, Transitions: snapshots, ReadinessVerified: true, Boots: []replica.Lifecycle{bootBefore, bootAfter}}
 	r, err := os.OpenFile(filepath.Join(dir, "control-process-report.json"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		t.Fatal(err)

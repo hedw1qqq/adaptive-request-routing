@@ -3,10 +3,13 @@ package replica
 import (
 	"container/list"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"hash/fnv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hedw1qqq/adaptive-request-routing/internal/contracts"
@@ -57,6 +60,8 @@ type Pool struct {
 	mu                   sync.Mutex
 	config               Config
 	started              time.Time
+	bootID               string
+	terminalCount        atomic.Uint64
 	state                contracts.AdminState
 	history              map[string]contracts.AdminResponse
 	queue                *list.List
@@ -78,7 +83,11 @@ func New(c Config, options Options) (*Pool, error) {
 	if err := c.Workload.Validate(); err != nil {
 		return nil, err
 	}
-	p := &Pool{config: c, started: time.Now(), state: contracts.AdminState{RunID: c.RunID, EventID: "initial", ServiceMultiplier: 1, Available: true}, history: make(map[string]contracts.AdminResponse), queue: list.New(), ready: make(chan *job, c.Workers), workersDone: make(chan struct{})}
+	var bootBytes [16]byte
+	if _, err := rand.Read(bootBytes[:]); err != nil {
+		return nil, err
+	}
+	p := &Pool{config: c, started: time.Now(), bootID: hex.EncodeToString(bootBytes[:]), state: contracts.AdminState{RunID: c.RunID, EventID: "initial", ServiceMultiplier: 1, Available: true}, history: make(map[string]contracts.AdminResponse), queue: list.New(), ready: make(chan *job, c.Workers), workersDone: make(chan struct{})}
 	p.execute = options.Execute
 	p.onTerminal = options.OnTerminal
 	p.now = time.Now

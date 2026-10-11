@@ -26,6 +26,8 @@
       "minLength": 1,
       "maxLength": 64
     },
+    "boot_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "terminal_sequence": {"type": "integer", "minimum": 1, "maximum": 18446744073709551615},
     "admit_offset_ns": {
       "type": "integer",
       "minimum": 0
@@ -95,6 +97,7 @@
       ]
     }
   },
+  "dependentRequired": {"boot_id": ["terminal_sequence"], "terminal_sequence": ["boot_id"]},
   "required": [
     "schema_version",
     "protocol_version",

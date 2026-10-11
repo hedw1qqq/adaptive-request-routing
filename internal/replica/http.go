@@ -87,6 +87,7 @@ func DataHandler(p *Pool) http.Handler {
 func AdminHandler(p *Pool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "ok\n") })
+	mux.HandleFunc("GET /admin/v1/boot", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, p.Boot()) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		if !p.Snapshot().Ready {
 			w.WriteHeader(503)

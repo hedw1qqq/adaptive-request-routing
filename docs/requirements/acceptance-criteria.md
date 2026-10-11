@@ -8,7 +8,7 @@
 | AC04 Replica | Workers/FIFO/queue cap исполняются | Наблюдаемые queue/service times и cancellation tests | F03, F07 |
 | AC05 Policies | A01–A07/variants соответствуют protocol2; Peak pinned, matched no_age | Source-trace/cold/idle/Get/Snapshot tests, β-only config diff, negative fixtures | F04 |
 | AC06 Concurrency | Нет race, double complete, отрицательных n | Race/stress и after-drain reconciliation | NF01, NF04 |
-| AC07 Observation | Raw complete, bounded labels, CPU/queue видимы; HTTP status/code согласованы | Два interval_name, native precision evidence, raw/age counts, observer invariance; negative mismatched HTTP fixtures | F09, NF03 |
+| AC07 Observation | Raw complete, boot domains разделены, bounded labels, CPU/queue видимы; HTTP status/code согласованы | Два interval_name, native precision evidence, raw/age counts, observer invariance; mismatched HTTP и boot/sequence/loss negatives; missing shutdown=unknown tail | F09, NF03 |
 | AC08 Runner | Strict config/canonical jobs, initial ACK до warmup; actual producer origin и confirmed/unknown/not attempted events различимы; interrupted/invalid runs не теряются | Config/job negatives, matched DAE/no_age, parallel targets, ACK echo/timeout/cancel/recorder/ledger; owned process faults; source marker/probe ownership и conditional projection не заменяют accuracy bound; phase barrier, lifecycle, manifest/checksum audit | F10, NF11 |
 | AC09 Calibration | Generator/router/replicas измерены отдельно | Curves, VU/rate validation, C_ref definition | NF05 |
 | AC10 Protocol | Default-only, precision, H1/H2/H3 windows, n/phases/E09 rates frozen с provenance | Frozen commit/tag и preregistration record; registered planner rejects mismatch, проверяет pilot source hashes | F12 |

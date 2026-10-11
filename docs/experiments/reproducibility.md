@@ -17,7 +17,8 @@
 | client-events.jsonl | schema_version, run_id, request_id, work_index, work_class, send_offset_ns, terminal_offset_ns, duration_ns (=full_call_duration_ns), full_call_duration_ns, native_http_duration_ms nullable, native_http_duration_ns nullable, timing_null_reason nullable, timings.blocked/connecting/tls_handshaking, status nullable, outcome, error_code nullable, replica_id nullable |
 | router-events.jsonl | request_id, reserve/terminal offsets, token_id nullable, replica_id nullable, epoch, selected_reason (policy/explore/reject), n_before, score nullable, decision_wait_ns, decision_compute_ns, feedback_duration_ns, upstream_duration_ns nullable, attempted, outcome, penalty_sample_ns nullable, estimator_eligible, age_active, age_changes_winner |
 | policy-traces.jsonl | Отдельный observation-seed sample 1%: request_id, pair IDs, n_before, ages, estimator state, actual/hypothetical scores и winners; exact fields по metrics; фиксировать число sampled/lost |
-| replica-events.jsonl | request_id, replica_id, admit/start/end offsets, queue_duration_ns, service_duration_ns, captured_multiplier, work_class, outcome; поля непройденных стадий null |
+| replica-events.jsonl | request_id, replica_id, boot_id, terminal_sequence, admit/start/end offsets относительно данного boot, queue_duration_ns, service_duration_ns, captured_multiplier, work_class, outcome; поля непройденных стадий null |
+| replica-lifecycle.jsonl | Раздельно извлечённые immutable boot/shutdown markers: run/replica/boot IDs, origin_utc, offset_ns, terminal_count, dropped/write_errors; исходный mixed stdout также сохраняется |
 | timeline.jsonl | Phase/action/origin, event/target/planned_offset, attempted, nullable sent/ack/actual bounds/anchor uncertainty/server reports/failure; [ADR0011](../adr/0011-control-timeline.md), strict timeline schema1 |
 | generator-summary.json | P/A/C, dropped_iterations, iterations, VU settings, achieved rates, k6 version |
 | resource-samples.jsonl | UTC/offset, component, CPU seconds, RSS bytes, throttling, host load; unavailable counters null |
@@ -25,6 +26,8 @@
 | checksums.sha256 | SHA-256 всех immutable артефактов, кроме самого checksum file и поля manifest, вызывающего самоссылку |
 
 Правило хешей: manifest перечисляет hashes payload-файлов; checksums.sha256 включает их и окончательный manifest. Сам checksums не хешируется в manifest. После seal любые изменения создают новый artifact set/version; raw не правится для очистки.
+
+Replica boot domains проверяются по [ADR0014](../adr/0014-replica-boot-observation.md): новый runtime требует boot_id/terminal_sequence в каждом physical terminal и matching startup marker. Historical schema1 rows без пары остаются читаемыми как legacy, но не годятся для нового multi-boot accounting. Для graceful boot закрывающий count подтверждается unique sequence1..count, origin/offset ordering и zero writer losses; порядок concurrent terminal rows не обязан совпадать с sequence. При отсутствии shutdown tail_loss_count и missing_terminal_count неизвестны, physical_complete=false. Client/router error не заменяет отсутствующее physical событие; строгий T15 completeness gate не ослаблен. Scientific E06b eligibility до отдельного решения O08 не подтверждена.
 
 ## Требования к сериализации
 

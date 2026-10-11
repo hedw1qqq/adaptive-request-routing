@@ -153,7 +153,8 @@ class ContractTests(unittest.TestCase):
                      'router-event', 'replica-event', 'health-event', 'policy-trace', 'timeline', 'manifest',
                      'generator-summary', 'load-plan', 'resource-sample', 'routing-config', 'routing-outcome',
                      'routing-completion', 'routing-error', 'error-response', 'admin-response',
-                     'plan-registration', 'e09-pilot-selection', 'job-resolution'):
+                     'plan-registration', 'e09-pilot-selection', 'job-resolution', 'producer-anchor',
+                     'producer-binding', 'replica-lifecycle'):
             with self.subTest(name=name):
                 self.schema(name)
 

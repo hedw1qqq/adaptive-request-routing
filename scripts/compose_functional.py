@@ -12,6 +12,7 @@ from urllib.request import urlopen
 import uuid
 
 from scripts.validate_contracts import load_document, validate_document
+from scripts.replica_observation import audit_replica_stream
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = ['router', 'replica-1', 'replica-2', 'replica-3', 'replica-4']
@@ -118,6 +119,10 @@ def control_fixture(base, env, directory, project, run_id):
     require([s['running'] for s in report['transitions']] == [False, True], 'missing physical stop/start')
     require(report['before']['container_id'] == report['transitions'][1]['container_id']
             and report['before']['started_utc'] != report['transitions'][1]['started_utc'], 'invalid restart identity')
+    require(len(report['boots']) == 2 and report['boots'][0]['boot_id'] != report['boots'][1]['boot_id'], 'raw boot identity did not change')
+    for boot in report['boots']:
+        validate_document('replica-lifecycle', boot)
+        require(boot['phase'] == 'boot' and boot['run_id'] == run_id and boot['replica_id'] == 'replica-4', 'foreign raw boot')
 
 
 def get_json(url):
@@ -279,7 +284,7 @@ def run_fixture(args):
         command(base + ['stop', '--timeout', '10', 'router'], env)
         command(base + ['stop', '--timeout', '10', *APPS[1:]], env)
         containers = inspect_project(project)
-        routers, replicas = [], []
+        routers, replicas, observations = [], [], []
         for container in containers:
             service = container['Config']['Labels'].get('com.docker.compose.service')
             if service not in APPS:
@@ -289,12 +294,25 @@ def run_fixture(args):
             (directory / f'{service}.stdout').write_bytes(logs.stdout)
             (directory / f'{service}.stderr').write_bytes(logs.stderr)
             events = [load_document(line) for line in logs.stdout.decode().splitlines() if line.strip()]
+            if service != 'router':
+                observation = audit_replica_stream(events, run_id, service)
+                incomplete = [b for b in observation['boots'] if not b['physical_complete']]
+                if incomplete:
+                    require(args.control_check and service == 'replica-4', 'unexpected unclosed physical stream')
+                    control_report = load_document((directory / 'control-process-report.json').read_text('utf-8'))
+                    require(len(incomplete) == 1 and incomplete[0]['boot_id'] == control_report['boots'][0]['boot_id']
+                            and incomplete[0]['terminal_events_observed'] == 0 and incomplete[0]['reasons'] == ['missing_shutdown'],
+                            'unexpected observation loss beyond known pre-traffic stop')
+                require(observation['boots'][-1]['physical_complete'], 'current replica did not drain complete raw')
+                observations.append(observation)
+                events = [row for row in events if row.get('kind') != 'replica_lifecycle']
             schema = 'router-event' if service == 'router' else 'replica-event'
             for event in events:
                 validate_document(schema, event)
             (routers if service == 'router' else replicas).extend(events)
             require('dropped=0 write_errors=0' in logs.stderr.decode(), 'missing zero-loss drain evidence')
         reconcile(clients, routers, replicas, summary)
+        write_json(directory / 'replica-observation-audit.json', observations)
         require({e['replica_id'] for e in replicas} == set(APPS[1:]), 'four-replica coverage missing')
         for file, schema in [('policy-traces.jsonl', 'policy-trace'), ('health-events.jsonl', 'health-event')]:
             for line in (directory / file).read_text('utf-8').splitlines():
@@ -303,6 +321,8 @@ def run_fixture(args):
                   'status': 'functional_pass', 'client_terminals': len(clients), 'router_terminals': len(routers),
                   'replica_terminals': len(replicas), 'urls': urls, 'grafana_panels': 11,
                   'native_error_bound_ns': None, 'h2_eligible': False, 'ui_rendering': 'pending'}
+        report['physical_complete'] = all(o['physical_complete'] for o in observations)
+        report['boot_domains_verified'] = True
         write_json(directory / 'functional-report.json', report)
         success, keep = True, args.keep
         print(json.dumps({'artifacts': str(directory), 'project': project, 'urls': urls, 'functional_pass': True, 'kept': keep}))

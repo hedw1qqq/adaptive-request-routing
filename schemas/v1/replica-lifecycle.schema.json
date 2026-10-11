@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:replica-lifecycle",
+  "title": "Replica boot/graceful shutdown observation",
+  "type": "object", "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1}, "protocol_version": {"const": 2}, "kind": {"const": "replica_lifecycle"},
+    "phase": {"enum": ["boot", "shutdown"]},
+    "run_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "replica_id": {"type": "string", "minLength": 1, "maxLength": 64},
+    "boot_id": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "origin_utc": {"type": "string", "minLength": 1, "maxLength": 64},
+    "offset_ns": {"type": "integer", "minimum": 0},
+    "terminal_count": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+    "dropped": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615},
+    "write_errors": {"type": "integer", "minimum": 0, "maximum": 18446744073709551615}
+  },
+  "required": ["schema_version", "protocol_version", "kind", "phase", "run_id", "replica_id", "boot_id", "origin_utc", "offset_ns", "terminal_count", "dropped", "write_errors"],
+  "allOf": [{"if": {"properties": {"phase": {"const": "boot"}}}, "then": {"properties": {
+    "offset_ns": {"const": 0}, "terminal_count": {"const": 0}, "dropped": {"const": 0}, "write_errors": {"const": 0}
+  }}}]
+}

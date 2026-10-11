@@ -4,7 +4,7 @@
 
 **Идёт инженерная реализация.** Реализованы все семь политик routing и абляции, публичный lifecycle, внешний consumer, single-attempt HTTP-router, common health, bounded HTTP-реплики и схемы/CI. Полный экспериментальный pipeline и научные результаты ещё не готовы. Начать с [HANDOFF_TO_SOL.md](HANDOFF_TO_SOL.md); фактическое состояние — [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-T14: owned Docker stop/start/readiness и [actual producer clock protocol](docs/development/t14-producer-clock-verification.md) проверены; точность часов и полный run/collect остаются открытыми.
+T14: owned Docker stop/start/readiness, [producer clock protocol](docs/development/t14-producer-clock-verification.md) и [raw boot correlation](docs/development/t14-boot-verification.md) проверены; active-kill completeness, точность часов и полный run/collect остаются открытыми.
 
 ## Что исследуем
 
@@ -40,7 +40,7 @@ flowchart LR
 
 1. Прочитать handoff, AGENTS и канонические контракты.
 2. Проверить фактический прогресс T01–T13 и открытые вопросы оборудования/кафедры в PROJECT_STATUS.
-3. Продолжить T14 phase anchor/boot correlation/run/collect; [генератор](load/README.md), [control executor](docs/development/t14-control-verification.md) и [owned Docker adapter](docs/development/t14-docker-verification.md) реализованы, precision gates ещё не пройдены.
+3. Продолжить T14 active-kill accounting и run/collect; [генератор](load/README.md), [control executor](docs/development/t14-control-verification.md) и [owned Docker adapter](docs/development/t14-docker-verification.md) реализованы, precision gates ещё не пройдены.
 4. До main runs завершить calibration, pilot и preregistration.
 
 Проверенные команды (Go1.27.2, Python≥3.10):
