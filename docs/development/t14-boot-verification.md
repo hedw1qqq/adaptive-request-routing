@@ -26,4 +26,6 @@ Commit6f19535: hosted [CI38126487102](https://github.com/hedw1qqq/adaptive-reque
 
 ## Открытые границы
 
+Native forced-kill milestone: `TestForcedReplicaTerminationPreservesRouterOutcome` запускает реальный cmd/replica в дочернем процессе с30s demand. До kill подтверждает executing=1 через readonly metrics, затем принудительно завершает только этот owned child. Реальный HTTP-router возвращает502/transport_error, пишет ровно один schema-valid terminal, освобождает reservation. Replica stdout содержит только boot marker; Python `tests.forced_kill_check` получает missing_shutdown и unknown tail, physical_complete/research/H1/H2=false. Windows3повтора и Linux race3повтора прошли; exported actual fixture tmp/native-forced-kill-20261011 проверен Python. Это native process characterization, отдельная проверка Docker kill при нагрузке остаётся. CI schemas job повторяет actual child→Go recorder→Python audit. Новые tests не заменяют admission journal и не ослабляют T15.
+
 Scientific E06b не подтверждён. При принудительном завершении незаписанные physical stages неизвестны, client/router error не заменяет их. До отдельного O08 решения строгий T15 mismatch/loss gate остаётся. Full run/collect, resource isolation, safe repeats/interrupt, manifest/seal и clock accuracy требуют следующих milestones. T14 остаётся In Progress; H1/H2 claims при unknown bound запрещены.
