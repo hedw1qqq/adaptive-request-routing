@@ -4,74 +4,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/hedw1qqq/adaptive-request-routing/internal/replica"
 )
-
-type observedSource struct {
-	anchor  ProducerAnchor
-	receipt time.Time
-}
-
-// Named buffers prevent io.Copy's ReaderFrom optimization bypassing Write.
-type liveAnchorCapture struct {
-	raw     bytes.Buffer
-	pending []byte
-	source  chan observedSource
-	seen    bool
-}
-
-func (s *liveAnchorCapture) Write(p []byte) (int, error) {
-	if s.raw.Len()+len(p) > 1<<20 {
-		return 0, errors.New("native fixture log overflow")
-	}
-	_, _ = s.raw.Write(p)
-	s.pending = append(s.pending, p...)
-	for {
-		end := bytes.IndexByte(s.pending, '\n')
-		if end < 0 {
-			if len(s.pending) > 64<<10 {
-				return 0, errors.New("native fixture line overflow")
-			}
-			break
-		}
-		line := s.pending[:end]
-		s.pending = s.pending[end+1:]
-		if len(line) > 64<<10 {
-			return 0, errors.New("native fixture line overflow")
-		}
-		if len(line) == 0 || line[0] != '{' {
-			continue
-		}
-		var entry struct {
-			Message string `json:"msg"`
-			Level   string `json:"level"`
-		}
-		if json.Unmarshal(line, &entry) != nil || entry.Level == "error" {
-			return 0, errors.New("native producer observation error")
-		}
-		if strings.HasPrefix(entry.Message, "ARR_ANCHOR ") {
-			anchor, err := DecodeProducerAnchor([]byte(strings.TrimPrefix(entry.Message, "ARR_ANCHOR ")))
-			if err != nil || s.seen {
-				return 0, ErrProducerClock
-			}
-			s.seen = true
-			s.source <- observedSource{anchor, time.Now()}
-		}
-	}
-	return len(p), nil
-}
 
 func TestProducerPhaseLive(t *testing.T) {
 	binary := os.Getenv("ARR_K6_BINARY")
@@ -80,10 +23,6 @@ func TestProducerPhaseLive(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	version, err := exec.CommandContext(ctx, binary, "version").Output()
-	if err != nil || !strings.HasPrefix(string(version), "k6 v2.3.0 ") {
-		t.Fatal("pinned k6 required", err)
-	}
 	const runID = "synthetic_test_fixture"
 	cfg := controlConfig(t)
 	cfg.ExperimentID = "synthetic_phase"
@@ -130,67 +69,60 @@ func TestProducerPhaseLive(t *testing.T) {
 	if err := os.WriteFile(path, plan, 0600); err != nil {
 		t.Fatal(err)
 	}
-	clock, err := NewProducerClock(runID, time.Now())
+	configPath := filepath.Join(directory, "k6-config.json")
+	if err := os.WriteFile(configPath, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr, clientRaw, summaryRaw bytes.Buffer
+	var clients atomic.Int64
+	producer, err := StartNativeProducer(ctx, ProducerOptions{RunID: runID, Binary: binary, Script: filepath.Join("..", "..", "load", "workload.mjs"), LoadPlanPath: path, ConfigPath: configPath, Stdout: &stdout, Stderr: &stderr, MaxStdoutBytes: 1 << 20, Record: func(r ProducerRecord) error {
+		if r.Kind == "client" {
+			clients.Add(1)
+			clientRaw.Write(r.Payload)
+			clientRaw.WriteByte('\n')
+		}
+		if r.Kind == "summary" {
+			summaryRaw.Write(r.Payload)
+		}
+		return nil
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	clockServer := httptest.NewServer(clock)
-	defer clockServer.Close()
-	args := []string{"run", "--quiet", "--no-usage-report", "--new-machine-readable-summary=false", "--log-format=json", "--log-output=stdout", "--env", "ARR_LOAD_PLAN=" + path, "--env", "ARR_CLOCK_ENDPOINT=" + clockServer.URL + "/clock/v1/probe", filepath.Join("..", "..", "load", "workload.mjs")}
-	command := exec.CommandContext(ctx, binary, args...)
-	command.WaitDelay = time.Second
-	capture := &liveAnchorCapture{source: make(chan observedSource, 1)}
-	var stderr bytes.Buffer
-	command.Stdout, command.Stderr = capture, &stderr
-	if err := command.Start(); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() { done <- command.Wait() }()
-	joined := false
-	defer func() {
-		if !joined {
-			_ = command.Process.Kill()
-			<-done
-		}
-	}()
-	var source observedSource
-	select {
-	case source = <-capture.source:
-	case err := <-done:
-		joined = true
-		t.Fatal("producer exited before source", err, capture.raw.String(), stderr.String())
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
+	defer producer.Close()
+	source, err := producer.AwaitAnchor(ctx)
+	if err != nil {
+		t.Fatal("producer source", err)
 	}
 	if completed.Load() == 0 {
 		// Marker precedes the first request; no guessed launch-time fallback.
-		if source.anchor.IterationIndex != 0 {
+		if source.Source.IterationIndex != 0 {
 			t.Fatal("unexpected marker")
 		}
 	}
-	binding, rows, err := controller.RunProducerEvents(ctx, clock, source.anchor, source.receipt, time.Second)
+	binding, rows, err := controller.RunProducerEvents(ctx, producer.Clock(), source.Source, source.Receipt, time.Second)
 	if err != nil || !recorded || len(rows) != 1 || rows[0].Outcome != "applied" || rows[0].AnchorUncertaintyNS != nil || *rows[0].ActualLowerOffsetNS < 0 || completed.Load() < 10 {
 		t.Fatal("phase not dispatched under live arrivals", err, rows, completed.Load())
 	}
 	select {
-	case err := <-done:
-		joined = true
-		t.Fatal("fault dispatched after producer termination", err)
+	case <-producer.done:
+		t.Fatal("fault dispatched after producer termination", producer.Wait(ctx))
 	default:
 	}
-	select {
-	case err := <-done:
-		joined = true
-		if err != nil {
-			t.Fatal("producer failed", err, stderr.String())
-		}
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
+	if err := producer.Wait(ctx); err != nil {
+		_ = producer.Close()
+		t.Fatal("producer failed", err, stderr.String())
 	}
-	if completed.Load() < 50 || binding.H1Eligible || binding.ClockErrorBoundNS != nil {
+	if completed.Load() < 50 || clients.Load() != completed.Load() || binding.H1Eligible || binding.ClockErrorBoundNS != nil {
 		t.Fatal("missing workload/false precision", completed.Load(), binding)
 	}
-	writeProducerFixture(t, "phase-live", source.anchor, binding)
+	writeProducerFixture(t, "phase-live", source.Source, binding)
 	exportControlFixture(t, "producer-phase-live", append(initial, rows...))
+	if dir := os.Getenv("ARR_CLOCK_FIXTURE_DIR"); dir != "" {
+		for name, raw := range map[string][]byte{"phase-live-k6.stdout": stdout.Bytes(), "phase-live-k6.stderr": stderr.Bytes(), "phase-live-client.jsonl": clientRaw.Bytes(), "phase-live-generator.summary": summaryRaw.Bytes()} {
+			if err := os.WriteFile(filepath.Join(dir, name), raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 }
