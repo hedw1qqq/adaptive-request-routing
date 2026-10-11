@@ -12,7 +12,7 @@
 | `analysis/` | Проверка схем, CI, таблицы и графики из immutable raw | Удалять outliers без зарегистрированного правила | Known-fixture tests |
 | `observability/` | Scrape config, dashboard definitions | Влиять на решение policy | Observer-effect checks |
 
-Это проект будущей структуры; указанных каталогов реализации сейчас нет.
+Таблица задаёт обязанности модулей. Реализованные компоненты и незавершённые части runner/analysis перечислены в [PROJECT_STATUS.md](../../PROJECT_STATUS.md); проектируемый объём не означает завершённую реализацию.
 
 ## Общие ограничения ресурсов
 
