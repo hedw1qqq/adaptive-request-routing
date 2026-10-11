@@ -24,7 +24,10 @@ import (
 const maxControlCommands = 4096
 const maxControlResponse = 8 << 10
 
-type AdminTarget struct{ ID, Origin string }
+type AdminTarget struct {
+	ID     string `json:"id"`
+	Origin string `json:"origin"`
+}
 
 // ProcessControl implementations must verify owned process state before
 // returning success. Start does not certify readiness or router health recovery.

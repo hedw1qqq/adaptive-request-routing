@@ -4,6 +4,8 @@
 
 ## Прогресс и evidence
 
+11.10.2026: native functional coordinator и CLI готовы по [ADR0017](docs/adr/0017-native-run-coordination.md); [evidence](docs/development/t14-native-run-verification.md). Real API/compiled CLI с fresh router/4replicas и pinned k6: по89client/router terminals,13payload hashes,5timeline rows; Linux race и independent Python audit прошли. Nominal completion gate устранён; relation диагностическая, measurement_completion_verified=false. Windows all-Go/test/vet/build и Python26tests прошли. T14 In Progress; scientific gates и T15 не закрыты.
+
 | Задача | Статус | Свидетельство |
 |---|---|---|
 | T01 | Выполнено в технической части | 42a33e8, [host inventory](docs/development/host-inventory.md), scope из явного поручения; нормы кафедры явно неизвестны |
@@ -19,7 +21,7 @@
 | T11 | Выполнено | aab99f1 DAE/all variants; hosted CI 38049440038 success; [проверка](docs/development/t11-verification.md) |
 | T12 | Выполнено | e21b4c0 receipt, 7cc1a51 raw/trace/health/metrics/dashboard artifacts; hosted CI 38051882456 success; [проверка](docs/development/t12-verification.md); Grafana runtime gate — T14 |
 | T13 | Выполнено | 559138b; hosted CI 38052664739 success, включая k6 functional/schema checks; [проверка](docs/development/t13-verification.md); precision bound не установлен |
-| T14 | В работе: planner/config/jobs, Compose/control, owned Docker, boot correlation и native producer | 468/738 jobs, paired order и registered provenance; [planner](docs/development/t14-planner-verification.md), [config checks](docs/development/t14-config-verification.md), [job checks](docs/development/t14-job-verification.md), [Compose evidence](docs/development/t14-compose-verification.md), [boot checks](docs/development/t14-boot-verification.md), [native producer](docs/development/t14-native-producer-verification.md); полный run/collect ещё не реализован |
+| T14 | В работе: planner/config/jobs, Compose/control, owned Docker, boot correlation и native producer/coordinator | 468/738 jobs, paired order и registered provenance; [planner](docs/development/t14-planner-verification.md), [config checks](docs/development/t14-config-verification.md), [job checks](docs/development/t14-job-verification.md), [Compose evidence](docs/development/t14-compose-verification.md), [boot checks](docs/development/t14-boot-verification.md), [native producer](docs/development/t14-native-producer-verification.md); полный run/collect ещё не реализован |
 | T15–T28 | Не выполнено | Artifacts, analysis, calibration/pilot и научная часть |
 
 Producer clock milestone10.10.2026: actual k6 scenario.startTime/first-iteration ARR_ANCHOR, optional3setup probes, bounded host handler/one-shot Bind и offline-recomputable conditional interval реализованы по [ADR0013](docs/adr/0013-producer-clock-binding.md). Native pinned k6 bound/passive/failed-probe checks, Go/race, Python21tests и4Go→Python records проходят;161k6assertions и9functional scenarios/224client events/9anchors проверены. [Evidence](docs/development/t14-producer-clock-verification.md). Clock bound=null/H1/H2=false: это не precision certification. Docker producer/private listener/streaming runtime integration ещё требуется.

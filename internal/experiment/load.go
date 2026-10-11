@@ -80,6 +80,10 @@ type LoadResolution struct {
 	MeasurementEndOffsetMS   int64    `json:"measurement_end_offset_ms"`
 }
 
+func (LoadResolution) RequiredKeys() []string {
+	return []string{"schema_version", "protocol_version", "kind", "research_results", "config", "load_plan", "measurement_start_offset_ms", "measurement_end_offset_ms"}
+}
+
 // ResolveLoad is a pure conversion. It validates parameters, but does not
 // attest calibration, preregistration, host isolation or actual runtime t0.
 func ResolveLoad(c Config, o ResolveOptions) (LoadResolution, error) {

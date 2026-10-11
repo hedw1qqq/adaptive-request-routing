@@ -30,6 +30,35 @@ func init() {
 		os.Exit(0)
 	}
 	if os.Args[1] == "run" {
+		if script, err := os.ReadFile(os.Args[len(os.Args)-1]); err == nil && string(script) == "runner_hold" {
+			var plan LoadPlan
+			raw, err := os.ReadFile(os.Getenv("ARR_LOAD_PLAN"))
+			if err != nil || json.Unmarshal(raw, &plan) != nil {
+				os.Exit(19)
+			}
+			probes := make([]ProducerProbe, 0, 3)
+			for i := 0; i < 3; i++ {
+				sent := time.Now().UnixMilli()
+				probe := fmt.Sprintf("p%d", i)
+				body, _ := json.Marshal(map[string]any{"schema_version": 1, "protocol_version": 2, "run_id": plan.RunID, "probe_id": probe, "sent_unix_ms": sent})
+				response, err := http.Post(os.Getenv("ARR_CLOCK_ENDPOINT"), "application/json", bytes.NewReader(body))
+				if err != nil {
+					os.Exit(20)
+				}
+				_, _ = io.Copy(io.Discard, response.Body)
+				response.Body.Close()
+				if response.StatusCode != 200 {
+					os.Exit(21)
+				}
+				probes = append(probes, ProducerProbe{probe, sent, time.Now().UnixMilli()})
+			}
+			now := time.Now().UnixMilli()
+			anchor := ProducerAnchor{SchemaVersion: 1, ProtocolVersion: 2, Kind: "producer_anchor", RunID: plan.RunID, Scenario: "work", ScenarioStartUnixMS: now, ObservedUnixMS: now, ClockProbes: probes}
+			b, _ := json.Marshal(anchor)
+			fmt.Print(streamLog("ARR_ANCHOR " + string(b)))
+			time.Sleep(time.Minute)
+			os.Exit(0)
+		}
 		fmt.Print(streamLog(streamAnchor()))
 		fmt.Print(streamSummary(0) + "\n")
 		os.Exit(0)

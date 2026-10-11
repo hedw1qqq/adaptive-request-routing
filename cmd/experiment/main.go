@@ -1,25 +1,36 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/hedw1qqq/adaptive-request-routing/internal/command"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/experiment"
 )
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := runContext(ctx, os.Args[1:], os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
 func run(args []string, output io.Writer) error {
+	return runContext(context.Background(), args, output)
+}
+func runContext(ctx context.Context, args []string, output io.Writer) error {
+	if len(args) != 0 && args[0] == "run-native" {
+		return nativeRunCommand(ctx, args[1:], output)
+	}
 	if len(args) != 0 && args[0] == "--version" {
 		return command.VersionOnly("experiment", args, output)
 	}
@@ -30,7 +41,7 @@ func run(args []string, output io.Writer) error {
 		return jobCommand(args, output)
 	}
 	if len(args) == 0 || args[0] != "plan" {
-		return errors.New("experiment: use validate, resolve, resolve-job, plan or --version; execution is not implemented yet")
+		return errors.New("experiment: use validate, resolve, resolve-job, plan, run-native or --version; full Compose run/collect is not implemented yet")
 	}
 	flags := flag.NewFlagSet("experiment plan", flag.ContinueOnError)
 	flags.SetOutput(output)

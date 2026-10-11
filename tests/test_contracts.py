@@ -11,6 +11,27 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContractTests(unittest.TestCase):
+    def test_native_receipt_cannot_claim_scientific_or_completion_accuracy(self):
+        receipt = dict(schema_version=1, protocol_version=2, kind='native_functional_execution',
+                       run_id='synthetic_test_fixture', status='completed',
+                       start_utc='2026-10-11T00:00:00Z', end_utc='2026-10-11T00:00:03Z',
+                       client_events=1, estimated_measurement_origin_utc='2026-10-11T00:00:01Z',
+                       measurement_duration_ms=2000, observed_completion_relation='before_conditional_lower',
+                       measurement_completion_verified=False, failure_reason=None,
+                       artifact_sha256={'k6.stdout': 'a'*64}, artifact_io_success=True,
+                       research_results=False, h1_eligible=False, h2_eligible=False,
+                       physical_complete=False, resource_verified=False)
+        # Joined process end is diagnostic, even before the nominal interval.
+        validate_document('native-execution', receipt)
+        for key in ('measurement_completion_verified', 'research_results', 'h1_eligible',
+                    'h2_eligible', 'physical_complete', 'resource_verified'):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                validate_document('native-execution', receipt | {key: True})
+        for change in ({'artifact_io_success': False}, {'failure_reason': 'execution_failed'},
+                       {'observed_completion_relation': None}, {'estimated_measurement_origin_utc': None}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                validate_document('native-execution', receipt | change)
+
     def test_producer_anchor_contract(self):
         anchor = dict(schema_version=1, protocol_version=2, kind='producer_anchor',
                       run_id='synthetic_test_fixture', scenario='work', iteration_index=0,
