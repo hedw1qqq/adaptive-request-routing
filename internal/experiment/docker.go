@@ -89,7 +89,7 @@ type DockerSnapshot struct {
 type ownedDockerTarget struct {
 	binding    DockerBinding
 	imageID    string
-	startedUTC string // accessed only while busy is reserved
+	startedUTC atomic.Value // string; readonly snapshots can run concurrently with Start
 	busy       atomic.Bool
 }
 type dockerInvoke func(context.Context, []string) ([]byte, error)
@@ -155,7 +155,8 @@ func newOwnedDocker(ctx context.Context, opts DockerOptions, invoke dockerInvoke
 		if !s.Running || s.Status != "running" {
 			return nil, ErrDockerState
 		}
-		target.imageID, target.startedUTC = s.ImageID, s.StartedUTC
+		target.imageID = s.ImageID
+		target.startedUTC.Store(s.StartedUTC)
 	}
 	return p, nil
 }
@@ -270,7 +271,7 @@ func (p *OwnedDocker) validate(target *ownedDockerTarget, s dockerInspection) er
 	if s.ID != b.ContainerID || s.Project != p.project || s.Service != b.Service || s.RunID != p.runID || s.Role != "replica" || strings.ToLower(s.Oneoff) != "false" || s.RestartPolicy != "no" || !dockerImageID.MatchString(s.ImageID) || target.imageID != "" && s.ImageID != target.imageID {
 		return fmt.Errorf("%w: identity, labels, restart policy or image", ErrDockerOwnership)
 	}
-	if s.Paused || s.Restarting || s.RestartCount < 0 || !validUTC(s.StartedUTC) || !validUTC(s.FinishedUTC) {
+	if s.Paused || s.Restarting || s.RestartCount != 0 || !validUTC(s.StartedUTC) || !validUTC(s.FinishedUTC) {
 		return ErrDockerState
 	}
 	if s.Status != "running" && s.Status != "exited" || s.Running != (s.Status == "running") {
@@ -293,6 +294,12 @@ func (p *OwnedDocker) validate(target *ownedDockerTarget, s dockerInspection) er
 }
 
 func (p *OwnedDocker) Snapshot(ctx context.Context, target string) (DockerSnapshot, error) {
+	return p.snapshot(ctx, target, false)
+}
+
+// An external restart invalidates the bound process generation. Only an owned
+// Start operation may verify a newer generation, then explicitly adopt it.
+func (p *OwnedDocker) snapshot(ctx context.Context, target string, allowNewGeneration bool) (DockerSnapshot, error) {
 	binding := p.targets[target]
 	if binding == nil {
 		return DockerSnapshot{}, ErrDockerOwnership
@@ -306,6 +313,9 @@ func (p *OwnedDocker) Snapshot(ctx context.Context, target string) (DockerSnapsh
 	}
 	if err := p.validate(binding, s); err != nil {
 		return DockerSnapshot{}, err
+	}
+	if !allowNewGeneration && s.StartedUTC != binding.startedUTC.Load().(string) {
+		return DockerSnapshot{}, fmt.Errorf("%w: unexpected container boot generation", ErrDockerState)
 	}
 	return DockerSnapshot{dockerInspection: s, Target: target, Context: p.context, DaemonID: p.daemonID, ObservedUTC: time.Now().UTC().Format(time.RFC3339Nano)}, nil
 }
@@ -328,7 +338,7 @@ func (p *OwnedDocker) change(ctx context.Context, target string, start bool) err
 	if err != nil {
 		return err
 	}
-	if before.Running == start || before.StartedUTC != binding.startedUTC {
+	if before.Running == start || before.StartedUTC != binding.startedUTC.Load().(string) {
 		return ErrDockerState
 	}
 	var reply []byte
@@ -343,7 +353,7 @@ func (p *OwnedDocker) change(ctx context.Context, target string, start bool) err
 	if strings.TrimSpace(string(reply)) != binding.binding.ContainerID {
 		return ErrDockerOutput
 	}
-	after, err := p.Snapshot(ctx, target)
+	after, err := p.snapshot(ctx, target, start)
 	if err != nil {
 		return err
 	}
@@ -354,7 +364,7 @@ func (p *OwnedDocker) change(ctx context.Context, target string, start bool) err
 		if after.StartedUTC == before.StartedUTC {
 			return ErrDockerState
 		}
-		binding.startedUTC = after.StartedUTC
+		binding.startedUTC.Store(after.StartedUTC)
 	} else {
 		finished, _ := time.Parse(time.RFC3339Nano, after.FinishedUTC)
 		if finished.IsZero() {
