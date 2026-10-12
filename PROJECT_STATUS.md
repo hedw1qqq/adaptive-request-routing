@@ -4,7 +4,7 @@
 
 ## Прогресс и evidence
 
-12.10.2026: exact CI38268401743/a92d754 все3jobs success: POSIX Prometheus correction и owned API modes подтверждены hosted. CLI run-compose реализована отдельным следующим milestone: strict process-capable loader, pinned images, auto fresh project/held ports, explicit IO/time/UID/auxiliary options, receipt/nonzero/SIGINT. Actual compiled normal383events/147.32s и Linux SIGINT68events/72.16s passed; POSIX fixed390/72.56s и independent audits. CLI ещё не закоммичена; её hosted CI проверяется отдельно. Batch/repeats/T15/source/runtime/precision остаются, T14 IP.
+12.10.2026: exact CI38268401743/a92d754 все3jobs success: POSIX Prometheus correction и owned API modes подтверждены hosted. CLI milestone3f8d249 pushed: strict process-capable loader, pinned images, auto fresh project/held ports, explicit IO/time/UID/auxiliary options, receipt/nonzero/SIGINT. Actual compiled normal383events/147.32s и Linux SIGINT68events/72.16s passed; POSIX fixed390/72.56s, example390 и independent audits. Go all/race/vet/build, Python27 и Linux umask077 regression passed. CI38271315160 по3f8d249 выполняется, её success пока не утверждается. Batch/repeats/receipt capacity preflight/T15/source/runtime/precision остаются, T14 IP.
 
 12.10.2026: CI38266382893/5068f86 локализовал failure в Start(prometheus). POSIX reproduction старой CLI подтвердил `open /etc/prometheus/prometheus.yml: permission denied`: private payload0600 принадлежит host UID1000/1001, процесс Prometheus65534. Generated spec теперь монтирует отдельную input/prometheus.json0644, private payload остаётся0600. Negative test RED→GREEN и POSIX fixed compiled CLI390events/72.56s+independent raw/daemon audit прошли. Hosted fix CI ещё проверяется; T14 не закрыта.
 
