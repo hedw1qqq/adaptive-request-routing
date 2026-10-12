@@ -17,7 +17,7 @@
 - [x] Pure builder RED→GREEN, Compose config validation.
 - [x] Creator и ownership/HostConfig requests/cleanup tests, actual fresh containers; runtime resource proof отдельно открыт.
 - [ ] Run/collect API+CLI, producer/forwarder/timeline lifecycle.
-- [ ] Actual state/process faults+interruptions и independent raw audit.
+- [x] Actual state/process faults+interruptions и independent raw audit; scientific completeness отдельно T15.
 - [ ] Serial jobs/repeats и invalid log.
 - [ ] Full tests/race/external consumer/Python/CI, whole-diff review, docs/status/GitHub sync.
 
@@ -30,3 +30,13 @@ Ledger дополнение: VerifySettings + readiness helpers прошли pur
 Ledger12.10 single-run API: normal390, state/process-fault900 и parent-interruption188 actual client events; retained raw hashes/strict startup/bootstrap/timeline и independent daemon cleanup audit прошли. API/collector готова к review; CLI/batch/repeats/T15 не закрыты. [Evidence](../development/t14-compose-run-verification.md). Предыдущий goal turn и текущий — progress, не no-progress. Первый fresh review usage-limited, повтор запрошен; без результата не утверждать review passed.
 
 Ledger review: fresh reviewer вернул три P2 (collector budget vs cleanup, external generation, lost typed writer IO). Все исправлены с negative tests RED→GREEN; adopted planned generation проверяется отдельно от initial owner generation. Actual post-fix race fault run запущен в новом каталоге; ждать тот же handle, не перезапускать по observation timeout. T14 остаётся IP.
+
+## Следующий scoped шаг: CLI
+
+`experiment run-compose` в cmd/experiment/compose_run.go вызывает готовый RunCompose. Required flags: resolution/output/context/app-image/purpose=functional/aux-cpus. Source-root default current checkout; images из strict infra/images.lock.json (schema1/linux-amd64/pinned references), UID/GID default host nonroot либо65532. Timeout/Admin/Docker/Cleanup/payload budget остаются явными bounded options. Project — независимый random12hex, ports — одновременно зарезервированные distinct loopback ephemeral listeners, release непосредственно перед RunCompose; bind race invalidates без retry. Auxiliary memory/GOMAXPROCS deployment-only, не заменяют requested app config.
+
+LoadComposeResolutionFile использует общий strict file decoder и Compose validator, а существующий native loader сохраняет state-only validation. Не фильтровать process events. CLI outer output receipt и nonzero error совместимы с signal-aware main; preflight error не создаёт artifacts. Tests: invalid flags/lock/aliases/purpose до IO, loader process events+tampered resolution, held unique ports, compiled CLI actual owned run+SIGINT partial raw и independent Python audit. Модули: run.go (factor decoder), cmd/experiment/main.go+compose_run.go/tests, live fixture mode для compiled command, docs/CI. Главные риски: alias/duplicate JSON fields, port races, source/image false provenance, lost cancellation receipt; guards выше сохраняют flags=false. После этого serial jobs/repeats; общий scope не сокращается.
+
+Ledger CLI: implemented и local actual normal383/SIGINT68/POSIX fixed390 проверены; Python raw/hashes/cleanup audits passed. POSIX private Prometheus config defect воспроизведён и исправлен отдельным a92d754; exact CI38268401743 all3success. CLI hosted suite расширена, статус проверять по её отдельному commit. Предыдущий goal turn — progress. Далее step5 batch/repeats/invalid guard/T15; ни scope, ни completion criteria не сокращены.
+
+Budget follow-up для step5: фиксированный native receipt reserve16KiB может оказаться мал для SHA map при максимальном membership128/длинных IDs. До утверждения общего budget preflight проверить worst-case receipt capacity без запуска128containers; обеспечить достаточный reserved space либо bounded preflight rejection. Основной protocol2N4 проверен; не приписывать этому proof произвольного N. Umask077 input permissions regression исправлен с Linux RED→GREEN.

@@ -335,6 +335,11 @@ func prepareComposeInput(a *runArtifacts, r LoadResolution, prometheusJSON []byt
 		if err := os.WriteFile(filepath.Join(input, name), raw, 0644); err != nil {
 			return errors.Join(ErrRunArtifacts, err)
 		}
+		// These non-secret copies must be readable by distinct container UIDs,
+		// including on hosts with umask077. Private hashed payloads stay0600.
+		if err := os.Chmod(filepath.Join(input, name), 0644); err != nil {
+			return errors.Join(ErrRunArtifacts, err)
+		}
 	}
 	return nil
 }

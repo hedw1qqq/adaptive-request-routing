@@ -4,6 +4,8 @@
 
 ## Прогресс и evidence
 
+12.10.2026: exact CI38268401743/a92d754 все3jobs success: POSIX Prometheus correction и owned API modes подтверждены hosted. CLI run-compose реализована отдельным следующим milestone: strict process-capable loader, pinned images, auto fresh project/held ports, explicit IO/time/UID/auxiliary options, receipt/nonzero/SIGINT. Actual compiled normal383events/147.32s и Linux SIGINT68events/72.16s passed; POSIX fixed390/72.56s и independent audits. CLI ещё не закоммичена; её hosted CI проверяется отдельно. Batch/repeats/T15/source/runtime/precision остаются, T14 IP.
+
 12.10.2026: CI38266382893/5068f86 локализовал failure в Start(prometheus). POSIX reproduction старой CLI подтвердил `open /etc/prometheus/prometheus.yml: permission denied`: private payload0600 принадлежит host UID1000/1001, процесс Prometheus65534. Generated spec теперь монтирует отдельную input/prometheus.json0644, private payload остаётся0600. Negative test RED→GREEN и POSIX fixed compiled CLI390events/72.56s+independent raw/daemon audit прошли. Hosted fix CI ещё проверяется; T14 не закрыта.
 
 12.10.2026: exact CI38265050069/2dd8d29: Go и schemas success, container-functional failure в первом full run за9s. Hosted raw отсутствуют в исходном workflow, error не содержал stage; причина пока не установлена. Добавлены stage context к typed errors и bounded private failed-run diagnostics. Linux race reproduction прошёл: actual390 events/73.91s, поэтому hosted причина ещё не доказана. Не считать milestone hosted verified; CLI изменения пока отдельная незакоммиченная работа.

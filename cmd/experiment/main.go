@@ -28,6 +28,9 @@ func run(args []string, output io.Writer) error {
 	return runContext(context.Background(), args, output)
 }
 func runContext(ctx context.Context, args []string, output io.Writer) error {
+	if len(args) != 0 && args[0] == "run-compose" {
+		return composeRunCommand(ctx, args[1:], output)
+	}
 	if len(args) != 0 && args[0] == "run-native" {
 		return nativeRunCommand(ctx, args[1:], output)
 	}
@@ -41,7 +44,7 @@ func runContext(ctx context.Context, args []string, output io.Writer) error {
 		return jobCommand(args, output)
 	}
 	if len(args) == 0 || args[0] != "plan" {
-		return errors.New("experiment: use validate, resolve, resolve-job, plan, run-native or --version; full Compose run/collect is not implemented yet")
+		return errors.New("experiment: use validate, resolve, resolve-job, plan, run-native, run-compose or --version; batch/repeats remain separate")
 	}
 	flags := flag.NewFlagSet("experiment plan", flag.ContinueOnError)
 	flags.SetOutput(output)

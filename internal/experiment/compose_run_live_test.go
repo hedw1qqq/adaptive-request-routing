@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -22,8 +23,11 @@ func TestRunComposeLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	mode := os.Getenv("ARR_COMPOSE_RUN_MODE")
-	if mode != "" && mode != "faults" && mode != "interrupt" {
+	if mode != "" && mode != "faults" && mode != "interrupt" && mode != "cli" && mode != "cli-interrupt" {
 		t.Fatal("unsupported fixture mode")
+	}
+	if mode == "cli-interrupt" && runtime.GOOS == "windows" {
+		t.Skip("actual SIGINT delivery requires Unix executable")
 	}
 	c, o := deploymentFixture(t)
 	o.Directory = root
@@ -62,7 +66,7 @@ func TestRunComposeLive(t *testing.T) {
 	c.Arrivals.Stages = []ArrivalStage{{DurationS: 3, RateRPS: 30, Transition: "hold"}}
 	c.Arrivals.PreallocatedVUs, c.Arrivals.MaxVUs = 16, 16
 	c.Events = []ConfigEvent{}
-	if mode == "faults" || mode == "interrupt" {
+	if mode == "faults" || mode == "interrupt" || mode == "cli-interrupt" {
 		c.Arrivals.Stages[0].DurationS = 20
 		c.Events = []ConfigEvent{
 			{OffsetS: 0, EventID: "fixture-degrade", Type: "state", ReplicaIDs: []string{"replica-4"}, State: &FaultState{ServiceMultiplier: 2, Available: true}},
@@ -113,10 +117,16 @@ func TestRunComposeLive(t *testing.T) {
 	} else {
 		close(watchDone)
 	}
-	receipt, err := RunCompose(ctx, r, ComposeRunOptions{Deployment: o, Context: strings.TrimSpace(string(contextName)), Purpose: "functional", ArtifactBudgetBytes: 64 << 20, AdminTimeout: time.Second, DockerTimeout: 5 * time.Second, CleanupTimeout: 3 * time.Minute})
+	options := ComposeRunOptions{Deployment: o, Context: strings.TrimSpace(string(contextName)), Purpose: "functional", ArtifactBudgetBytes: 64 << 20, AdminTimeout: time.Second, DockerTimeout: 5 * time.Second, CleanupTimeout: 3 * time.Minute}
+	var receipt ComposeExecutionReceipt
+	if mode == "cli" || mode == "cli-interrupt" {
+		receipt, err = composeCLILive(t, r, options, mode == "cli-interrupt")
+	} else {
+		receipt, err = RunCompose(ctx, r, options)
+	}
 	cancel()
 	<-watchDone
-	if mode == "interrupt" {
+	if mode == "interrupt" || mode == "cli-interrupt" {
 		if err == nil || receipt.Status != "aborted" || !receipt.CleanupVerified || receipt.ResearchResults || receipt.H1Eligible || receipt.H2Eligible {
 			t.Fatal("interrupted execution not safely retained", err, receipt)
 		}
@@ -149,4 +159,70 @@ func TestRunComposeLive(t *testing.T) {
 		}
 	}
 	t.Logf("actual owned Compose run: %d clients, all tasks joined, logs/config/timeline/binding/hashes retained", receipt.ClientEvents)
+}
+
+func composeCLILive(t *testing.T, r LoadResolution, o ComposeRunOptions, interrupt bool) (ComposeExecutionReceipt, error) {
+	t.Helper()
+	binary := os.Getenv("ARR_COMPOSE_EXPERIMENT_BINARY")
+	if binary == "" {
+		t.Fatal("compiled CLI binary required for cli fixture mode")
+	}
+	input := o.Deployment.Directory + ".cli-input.json"
+	f, err := os.OpenFile(input, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = json.NewEncoder(f).Encode(r)
+	closeErr := f.Close()
+	if err != nil || closeErr != nil {
+		t.Fatal(err, closeErr)
+	}
+	// CLI owns its five-minute deadline plus two teardown budgets. The fixture's
+	// observation deadline must leave time for that cleanup even after SIGINT.
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
+	defer cancel()
+	args := []string{"run-compose", "--resolution", input, "--output", o.Deployment.Directory, "--source-root", o.Deployment.SourceRoot, "--context", o.Context,
+		"--app-image", o.Deployment.AppImage, "--purpose", "functional", "--aux-cpus", "0", "--timeout", "5m", "--cleanup-timeout", "3m"}
+	command := exec.CommandContext(ctx, binary, args...)
+	out, stderr := &boundedDockerOutput{limit: maxDockerStdout, cancel: cancel}, &boundedDockerOutput{limit: maxDockerStderr, cancel: cancel}
+	command.Stdout, command.Stderr, command.WaitDelay = out, stderr, time.Second
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	watchDone := make(chan error, 1)
+	if interrupt {
+		go func() {
+			tick := time.NewTicker(50 * time.Millisecond)
+			defer tick.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					watchDone <- ctx.Err()
+					return
+				case <-tick.C:
+					_, bindingErr := os.Stat(filepath.Join(o.Deployment.Directory, "producer-binding.json"))
+					clients, clientsErr := os.Stat(filepath.Join(o.Deployment.Directory, "client-events.jsonl"))
+					if bindingErr == nil && clientsErr == nil && clients.Size() > 0 {
+						watchDone <- command.Process.Signal(os.Interrupt)
+						return
+					}
+				}
+			}
+		}()
+	} else {
+		watchDone <- nil
+	}
+	err = command.Wait()
+	cancel()
+	if watchErr := <-watchDone; watchErr != nil {
+		t.Fatal("SIGINT observer", watchErr)
+	}
+	var receipt ComposeExecutionReceipt
+	if out.overflow || stderr.overflow || json.Unmarshal(out.buffer.Bytes(), &receipt) != nil {
+		t.Fatal("missing bounded CLI receipt", err, stderr.buffer.String())
+	}
+	if err != nil && !interrupt {
+		t.Log("CLI stderr", stderr.buffer.String())
+	}
+	return receipt, err
 }

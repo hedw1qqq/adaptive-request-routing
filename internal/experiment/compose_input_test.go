@@ -10,6 +10,11 @@ import (
 )
 
 func TestComposePrometheusConfigReadableCopy(t *testing.T) {
+	verifyComposeReadableCopy(t)
+}
+
+func verifyComposeReadableCopy(t *testing.T) {
+	t.Helper()
 	c, o := deploymentFixture(t)
 	r, err := ResolveLoad(c, ResolveOptions{RunID: "readable_config", Endpoint: "http://router:8080/v1/work", WarmupSeconds: 1, DrainSeconds: 5})
 	if err != nil {

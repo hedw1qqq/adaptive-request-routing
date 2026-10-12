@@ -98,12 +98,17 @@ jobs:
       - name: Owned full runs, process faults, interruption and independent raw audit
         run: |
           export ARR_COMPOSE_APP_IMAGE="$(docker image inspect --format '{{.Id}}' adaptive-request-routing-functional:fixture)"
-          for mode in normal faults interrupt; do
+          go build -race -o "$RUNNER_TEMP/compose-experiment" ./cmd/experiment
+          export ARR_COMPOSE_EXPERIMENT_BINARY="$RUNNER_TEMP/compose-experiment"
+          for mode in normal faults interrupt cli cli-interrupt; do
             export ARR_COMPOSE_RUN_MODE="$mode"
             if [ "$mode" = normal ]; then unset ARR_COMPOSE_RUN_MODE; fi
             export ARR_COMPOSE_RUN_FIXTURE_DIR="$RUNNER_TEMP/compose-run-$mode"
             go test -race ./internal/experiment -run RunComposeLive -count=1 -v
-            python -m tests.compose_run_check --input "$ARR_COMPOSE_RUN_FIXTURE_DIR" --mode "$mode" --verify-daemon
+            audit_mode="$mode"
+            if [ "$mode" = cli ]; then audit_mode=normal; fi
+            if [ "$mode" = cli-interrupt ]; then audit_mode=interrupt; fi
+            python -m tests.compose_run_check --input "$ARR_COMPOSE_RUN_FIXTURE_DIR" --mode "$audit_mode" --verify-daemon
           done
       - name: Retain bounded failed-run diagnostics in the private job log
         if: failure()

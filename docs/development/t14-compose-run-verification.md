@@ -1,6 +1,6 @@
 # T14 — owned Compose single-run API
 
-12.10.2026. [ADR0021](../adr/0021-owned-compose-execution.md), [план](../architecture/compose-execution-plan.md). RunCompose выполняет один functional run: сохранение exact config/spec → fresh owned create → HostConfig requests → app/relay readiness → strict startup projection/hash/runtime GOMAXPROCS → boot → initial ACK → owned producer/private clock → timeline → joins → stop/collect → verified cleanup → hashes/receipt. Общий CLI и batch/repeats ещё не реализованы; T14/AC08 остаются открыты.
+12.10.2026. [ADR0021](../adr/0021-owned-compose-execution.md), [план](../architecture/compose-execution-plan.md). RunCompose выполняет один functional run: сохранение exact config/spec → fresh owned create → HostConfig requests → app/relay readiness → strict startup projection/hash/runtime GOMAXPROCS → boot → initial ACK → owned producer/private clock → timeline → joins → stop/collect → verified cleanup → hashes/receipt. Последующая [CLI run-compose](compose-run-cli.md) реализована; batch/repeats ещё открыты, T14/AC08 не закрыты.
 
 ## Проверенные реальные запуски
 

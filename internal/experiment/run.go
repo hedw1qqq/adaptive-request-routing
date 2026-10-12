@@ -24,6 +24,18 @@ import (
 var ErrNativeRun = errors.New("run: invalid native execution or lifecycle failure")
 
 func LoadResolutionFile(path string) (LoadResolution, error) {
+	return loadResolutionFile(path, validateNativeResolution)
+}
+
+func LoadComposeResolutionFile(path string) (LoadResolution, error) {
+	r, err := loadResolutionFile(path, validateComposeResolution)
+	if err != nil {
+		return r, errors.Join(ErrComposeRun, err)
+	}
+	return r, nil
+}
+
+func loadResolutionFile(path string, validate func(LoadResolution) (LoadResolution, error)) (LoadResolution, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return LoadResolution{}, err
@@ -49,7 +61,7 @@ func LoadResolutionFile(path string) (LoadResolution, error) {
 	if contracts.DecodeStrict(raw, &r) != nil {
 		return r, ErrNativeRun
 	}
-	return validateNativeResolution(r)
+	return validate(r)
 }
 
 type NativeRunOptions struct {

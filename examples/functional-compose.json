@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "protocol_version": 2,
+  "experiment_id": "functional_smoke_fixture",
+  "scenario": "E01",
+  "algorithm": "p2c_dae",
+  "variant": "default",
+  "seeds": {
+    "workload": 1001,
+    "routing": 101001,
+    "fault": 201001,
+    "order": 301001
+  },
+  "replicas": {
+    "count": 4,
+    "workers": 2,
+    "queue_capacity": 4,
+    "endpoints": [
+      {
+        "id": "replica-1",
+        "url": "http://replica-1:8080"
+      },
+      {
+        "id": "replica-2",
+        "url": "http://replica-2:8080"
+      },
+      {
+        "id": "replica-3",
+        "url": "http://replica-3:8080"
+      },
+      {
+        "id": "replica-4",
+        "url": "http://replica-4:8080"
+      }
+    ]
+  },
+  "workload": {
+    "profile": "delay",
+    "distribution": "deterministic",
+    "mean_service_ms": 10,
+    "response_bytes": 256,
+    "long_fraction": 0,
+    "short_ms": 10,
+    "long_ms": 10,
+    "cpu_iterations": 0
+  },
+  "arrivals": {
+    "reference_capacity_rps": 1000,
+    "start_rate_rps": 30,
+    "stages": [
+      {
+        "duration_s": 3,
+        "rate_rps": 30,
+        "transition": "hold"
+      }
+    ],
+    "preallocated_vus": 16,
+    "max_vus": 16
+  },
+  "deadlines": {
+    "router_ms": 2000,
+    "client_ms": 2500,
+    "dial_ms": 200
+  },
+  "router": {
+    "max_inflight": 4096,
+    "request_limit_bytes": 4096
+  },
+  "health": {
+    "probe_interval_ms": 200,
+    "probe_timeout_ms": 100,
+    "failures": 3,
+    "successes": 2,
+    "cooldown_ms": 2000
+  },
+  "policy": {
+    "tau_fast_ms": 500,
+    "tau_slow_ms": 5000,
+    "prior_ms": 10,
+    "min_ms": 0.001,
+    "epsilon": 0.02,
+    "beta": 0.5
+  },
+  "observations": {
+    "slo_ms": 100,
+    "scrape_interval_ms": 1000,
+    "window_s": 5,
+    "adaptation_window_s": 10,
+    "pair_trace_fraction": 0.01,
+    "seed": 401001,
+    "raw_buffer_capacity": 65536
+  },
+  "resources": {
+    "router": {
+      "cpus": "0",
+      "memory_mb": 512,
+      "gomaxprocs": 2
+    },
+    "replica": {
+      "cpus": "0",
+      "memory_mb": 512,
+      "gomaxprocs": 2
+    },
+    "generator": {
+      "cpus": "0",
+      "memory_mb": 512,
+      "gomaxprocs": 2
+    }
+  },
+  "events": []
+}
