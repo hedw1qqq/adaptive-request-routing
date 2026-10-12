@@ -22,6 +22,7 @@ type runArtifacts struct {
 	mu          sync.Mutex
 	directory   string
 	limit, used int64
+	reserve     int64
 	files       map[string]*runFile
 	closed      bool
 	allowed     map[string]bool
@@ -32,7 +33,18 @@ type runFile struct {
 }
 
 func newRunArtifacts(directory string, budget int64) (*runArtifacts, error) {
-	if budget < 64<<10 || budget > 1<<40 || directory == "" {
+	return newRunArtifactsWithReserve(directory, budget, receiptReserve)
+}
+
+func newComposeRunArtifacts(directory string, budget int64, members int) (*runArtifacts, error) {
+	if members < 1 || members > 128 {
+		return nil, ErrRunArtifacts
+	}
+	return newRunArtifactsWithReserve(directory, budget, receiptReserve+int64(members)*512)
+}
+
+func newRunArtifactsWithReserve(directory string, budget, reserve int64) (*runArtifacts, error) {
+	if budget < 64<<10 || budget > 1<<40 || directory == "" || reserve < receiptReserve || reserve > 128<<10 || budget <= reserve {
 		return nil, ErrRunArtifacts
 	}
 	path, err := filepath.Abs(directory)
@@ -46,7 +58,7 @@ func newRunArtifacts(directory string, budget int64) (*runArtifacts, error) {
 	for name, ok := range runFiles {
 		allowed[name] = ok
 	}
-	return &runArtifacts{directory: path, limit: budget, files: map[string]*runFile{}, allowed: allowed}, nil
+	return &runArtifacts{directory: path, limit: budget, reserve: reserve, files: map[string]*runFile{}, allowed: allowed}, nil
 }
 func (a *runArtifacts) file(name string) (*runFile, error) {
 	a.mu.Lock()
@@ -69,7 +81,7 @@ func (f *runFile) Write(p []byte) (int, error) {
 	a := f.owner
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.closed || int64(len(p)) > a.limit-receiptReserve-a.used {
+	if a.closed || int64(len(p)) > a.limit-a.reserve-a.used {
 		return 0, ErrRunArtifacts
 	}
 	n, err := f.file.Write(p)
@@ -143,7 +155,7 @@ func (a *runArtifacts) closePayloads() (map[string]string, error) {
 }
 func (a *runArtifacts) receipt(value any) error {
 	raw, err := json.Marshal(value)
-	if err != nil || len(raw)+1 > receiptReserve {
+	if err != nil || int64(len(raw)+1) > a.reserve {
 		return ErrRunArtifacts
 	}
 	raw = append(raw, '\n')

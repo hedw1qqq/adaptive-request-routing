@@ -1,0 +1,13 @@
+# T14 — immutable canonical batch preparation
+
+12.10.2026. [ADR0022](../adr/0022-serial-batch-and-budget.md). Реализованы NewPreparedBatch/Schedule/Resolve и private Compose receipt reserve. Serial runtime/ledger/CLI/repeats и actual batch fixture ещё не реализованы; это очередной prerequisite полного runner, не закрытие T14.
+
+NewPreparedBatch принимает PlanOptions, отдельные profile templates, explicit CellKey/Block selections и BatchLimits. BuildPlan определяет порядок и полный состав contiguous groups; нельзя выбрать отдельный algorithm. Template validator/canonical resolver проверяют ресурсы/параметры и scenario mapping. Cached values независимы от caller; Schedule возвращает copy, Resolve новый JobResolution для нового run_id без изменения config/seeds/order. execution_authorized=false/research_results=false: подготовка не scientific gate.
+
+Budget проверяет load+drain против per-run timeout, две attempts всех jobs, run timeout+2cleanup stages+producer Close30s+canonical cooldown. Storage включает per-run final payload ceilings и отдельный metadata reserve (две schedule copies,4KiB на каждый possible run attempt, fixed64KiB). Это conservative envelope при bounded callbacks, не filesystem quota или доказанный runtime hardware limit. Startup headroom не назван измеренным. Unverified prerequisites остаются открытыми.
+
+Tests RED→GREEN: E01/block2001 полностью8methods, block2006 полностью4methods; обе DAE/no_age присутствуют, selection ordering не меняет canonical order; caller mutations не меняют cached template/schedule; новый run ID сохраняет treatment/seeds. Бюджет12runs/24possible attempts проверяется буквально:24×720000ms,24×1MiB+metadata reserve. Это synthetic arithmetic, не измеренные результаты. Unknown/duplicate/empty selections, missing CPU template, insufficient wall/storage, cleanup0 и timeout ниже load extent отклоняются.
+
+Receipt fix: native16KiB неизменён, Compose16KiB+512×N для1..128. Max-length128member stdout/stderr hash keys + fixed names помещаются; payload writer не потребляет reserve, total budget сохраняется. Недостаточный budget/count отклоняются до directory. Serialization fixture содержит искусственные hash values и не является run evidence;128containers не запускались.
+
+Go all/race, vet/build и focused tests passed. Последние hosted CLI3f8d249/CI38271315160 и be38ea4/CI38272260484 all3success; hosted verification новых preparation/reserve changes — отдельный commit. Следующий шаг точно по ADR0022: exclusive batch root, durable assignments с fresh IDs, serial invoke+verifier, external-only whole-block repeat/two-invalid stop, cancellation/partial receipt; затем short actual owned fixture и independent audit.

@@ -73,7 +73,7 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	if _, err := regularProducerPath(filepath.Join(o.Deployment.SourceRoot, "load", "workload.mjs")); err != nil {
 		return receipt, err
 	}
-	a, err := newRunArtifacts(o.Deployment.Directory, o.ArtifactBudgetBytes)
+	a, err := newComposeRunArtifacts(o.Deployment.Directory, o.ArtifactBudgetBytes, r.Config.Replicas.Count)
 	if err != nil {
 		return receipt, err
 	}
