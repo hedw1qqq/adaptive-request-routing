@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -126,7 +127,7 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	token := hex.EncodeToString(tokenBytes[:])
 	owner, err := NewComposeOwner(parent, r.Config, ComposeOwnerOptions{Context: o.Context, RunID: r.LoadPlan.RunID, Deployment: o.Deployment, CommandTimeout: o.DockerTimeout, Record: func(row ComposeOwnership) error { return a.writeJSON("ownership.jsonl", row, true) }}, token)
 	if err != nil {
-		return receipt, err
+		return receipt, fmt.Errorf("compose owner preflight: %w", err)
 	}
 	defer func() {
 		collectErr, cleanupErr := composeTeardown(o.CleanupTimeout, func(ctx context.Context) error {
@@ -136,13 +137,13 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		result = errors.Join(result, collectErr, cleanupErr)
 	}()
 	if err := owner.Create(parent); err != nil {
-		return receipt, err
+		return receipt, fmt.Errorf("compose create: %w", err)
 	}
 	var settings []ComposeSettingsSnapshot
 	for service := range owner.expected {
 		s, err := owner.VerifySettings(parent, service)
 		if err != nil {
-			return receipt, err
+			return receipt, fmt.Errorf("compose settings %s: %w", service, err)
 		}
 		settings = append(settings, s)
 	}
@@ -152,20 +153,20 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	receipt.SettingsRequestsVerified = true
 	for _, e := range r.Config.Replicas.Endpoints {
 		if err := owner.Start(parent, e.ID); err != nil {
-			return receipt, err
+			return receipt, fmt.Errorf("compose start %s: %w", e.ID, err)
 		}
 	}
 	for _, service := range []string{"router", "clock-relay", "prometheus", "grafana"} {
 		if err := owner.Start(parent, service); err != nil {
-			return receipt, err
+			return receipt, fmt.Errorf("compose start %s: %w", service, err)
 		}
 	}
 	if err := waitComposeReadiness(parent, d.Targets, d.RouterAdminOrigin, d.ClockOrigin, r.LoadPlan.RunID, token); err != nil {
-		return receipt, err
+		return receipt, fmt.Errorf("compose readiness: %w", err)
 	}
 	receipt.ReadinessVerified = true
 	if err := owner.verifyStartup(parent, r.Config, a); err != nil {
-		return receipt, err
+		return receipt, fmt.Errorf("compose startup diagnostic: %w", err)
 	}
 	var bindings []DockerBinding
 	for i, e := range r.Config.Replicas.Endpoints {
@@ -177,10 +178,10 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	}
 	processes, err := NewOwnedDocker(parent, DockerOptions{Context: o.Context, Project: o.Deployment.Project, RunID: r.LoadPlan.RunID, Bindings: bindings, CommandTimeout: o.DockerTimeout})
 	if err != nil {
-		return receipt, err
+		return receipt, fmt.Errorf("compose process adapter: %w", err)
 	}
 	if err := owner.bindProcesses(processes); err != nil {
-		return receipt, err
+		return receipt, fmt.Errorf("compose process binding: %w", err)
 	}
 	controller, err := NewController(r.LoadPlan.RunID, d.Targets, ControlOptions{Timeout: o.AdminTimeout, ProcessTimeout: 45 * time.Second, Processes: processes, Record: func(row TimelineEvent) error { return a.writeJSON("timeline.jsonl", row, true) }, RecordBinding: func(row ProducerBinding) error { return a.writeJSON("producer-binding.json", row, true) }})
 	if err != nil {

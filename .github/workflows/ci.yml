@@ -105,3 +105,20 @@ jobs:
             go test -race ./internal/experiment -run RunComposeLive -count=1 -v
             python -m tests.compose_run_check --input "$ARR_COMPOSE_RUN_FIXTURE_DIR" --mode "$mode" --verify-daemon
           done
+      - name: Retain bounded failed-run diagnostics in the private job log
+        if: failure()
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP'])
+          for directory in sorted(root.glob('compose-run-*')):
+              names = ['execution-receipt.json', 'ownership.jsonl', 'startup-observations.jsonl', 'settings.json', 'router.stderr', 'k6.stderr']
+              names += [path.name for path in sorted(directory.glob('replica-*.stderr'))]
+              for name in names:
+                  path = directory / name
+                  if path.is_file():
+                      print(str(path))
+                      with path.open('rb') as stream:
+                          print(stream.read(16384).decode('utf-8', errors='replace'))
+          PY
