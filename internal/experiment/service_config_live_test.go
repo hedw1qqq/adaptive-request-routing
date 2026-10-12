@@ -24,9 +24,10 @@ import (
 
 // All output is retained, but bounded; readiness is the actual ServePair notice.
 type serviceCapture struct {
-	mu    sync.Mutex
-	b     bytes.Buffer
-	ready chan [2]string
+	mu        sync.Mutex
+	b         bytes.Buffer
+	ready     chan [2]string
+	lineStart int
 }
 
 func (s *serviceCapture) Write(b []byte) (int, error) {
@@ -35,10 +36,20 @@ func (s *serviceCapture) Write(b []byte) (int, error) {
 	if s.b.Len()+len(b) > 2<<20 {
 		return 0, io.ErrShortWrite
 	}
+	previous := s.b.Len()
 	_, _ = s.b.Write(b)
-	if strings.HasPrefix(string(b), "listening data=") {
+	raw := s.b.Bytes()
+	for i := previous; i < len(raw); i++ {
+		if raw[i] != '\n' {
+			continue
+		}
+		line := string(raw[s.lineStart:i])
+		s.lineStart = i + 1
+		if !strings.HasPrefix(line, "listening data=") {
+			continue
+		}
 		var pair [2]string
-		if _, err := fmt.Sscanf(string(b), "listening data=%s admin=%s", &pair[0], &pair[1]); err == nil {
+		if _, err := fmt.Sscanf(line, "listening data=%s admin=%s", &pair[0], &pair[1]); err == nil {
 			select {
 			case s.ready <- pair:
 			default:

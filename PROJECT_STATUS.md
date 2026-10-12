@@ -4,6 +4,8 @@
 
 ## Прогресс и evidence
 
+12.10.2026: CI38237625850/933d46f: Go+container-functional success, schemas failure в старой compiled-service fixture. Pipe chunk boundaries ошибочно считались log line boundaries; incremental framing исправлено и RED→GREEN подтверждено, actual race33request/Python audit прошёл. [Evidence](docs/development/t14-service-config-verification.md); hosted fix CI проверяется отдельно.
+
 12.10.2026: VerifySettings и bounded app/relay readiness helpers добавлены к Compose owner; [evidence](docs/development/t14-compose-owner-verification.md). Actual9settings snapshots и4replica/router/relay ready прошли, Python verified config/spec/identity/cleanup. Full clock probe URL исправлен до запуска генератора. Env request не называется actual runtime GOMAXPROCS; source-path translation остаётся явно unverified. Общий coordinator/boot/startup/initial ACK/producer/collect/repeats/T15 открыты.
 
 12.10.2026: pure generated Compose deployment и базовый NewComposeOwner/Create/Start/Cleanup реализованы по [ADR0021](docs/adr/0021-owned-compose-execution.md); [actual evidence](docs/development/t14-compose-owner-verification.md). Real9containers/3networks,8starts с fresh generator; independent Python и daemon inventory подтвердили cleanup. Scientific source/resource/H1/H2=false. Resource/readiness verification, общий RunCompose/collect/repeats и T15 ещё требуются; T14 In Progress.

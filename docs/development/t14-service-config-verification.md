@@ -31,6 +31,8 @@ python -m tests.service_config_check --input /tmp/arr-service-fixture-new
 
 ## Ограничения
 
+CI38237625850 (933d46f) завершилась schemas failure: первая replica не распознана ready за45s, child killed по parent deadline. Container-functional/Go прошли, включая actual settings/readiness. Root cause подтверждён RED test: exec pipe объединяет/дробит writes, а fixture читала readiness только по prefix отдельного chunk. Исправлено incremental newline framing с линейным scan и bounded сохранением stdout/stderr. Coalesced/fragmented cases GREEN; actual Linux race fixture `tmp/service-framing-20261012`8.38s, независимый Python33logical+1direct audit прошёл. Budgets и service behavior не ослаблялись; failed CI не скрыта и не переименована в success.
+
 Fresh whole-diff reviewer нашёл два P2: data URL aliases с/без `/` отклонялись поздно после raw files; replica ID с `=` невозможно передать mandatory admin flag. Оба воспроизведены failing pure/CLI tests, исправлены bounded startup validation и прошли повторную проверку. В service membership `=` запрещён; normalized URL uniqueness проверяется без изменения сохранённого config/hash.
 
 Общие локальные проверки прошли: Windows `go vet ./...`, `go test ./...`, `go build ./...`; Linux `go test -race ./...` и внешний `tests/consumer` с race; Python unittest27tests. Новая compiled fixture дополнительно прошла с race-instrumented router и replicas.
