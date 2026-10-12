@@ -8,7 +8,11 @@ import (
 
 var ErrBatchPlan = errors.New("batch: invalid selection, configuration or budget")
 
-const batchMaxAttempts = 2
+const (
+	batchMaxAttempts        = 2
+	batchAssignmentMaxBytes = 64 << 10
+	batchResultReserveBytes = 8 << 10
+)
 
 type BatchSelection struct {
 	CellKey string `json:"cell_key"`
@@ -115,14 +119,14 @@ func NewPreparedBatch(options PlanOptions, templates map[string]Config, selected
 	b.schedule.WorstRunAttempts = b.schedule.Runs * batchMaxAttempts
 	perRun := limits.RunTimeoutMS + 2*limits.CleanupTimeoutMS + 30000 + int64(plan.CooldownSeconds)*1000
 	b.schedule.WorstWallMS = int64(b.schedule.WorstRunAttempts) * perRun
-	// Two copies of the schedule plus bounded 4KiB assignment/result rows for
+	// Two copies of the schedule plus bounded assignment/result rows for
 	// every possible run attempt, and fixed receipt/header space. Raw caps below
 	// cover retained per-run payloads, not a filesystem quota for staging.
 	raw, err := json.Marshal(b.schedule)
 	if err != nil {
 		return nil, err
 	}
-	b.schedule.MetadataReserveBytes = 64<<10 + 2*int64(len(raw)) + int64(b.schedule.WorstRunAttempts)*4096
+	b.schedule.MetadataReserveBytes = 64<<10 + 2*int64(len(raw)) + int64(b.schedule.WorstRunAttempts)*(batchAssignmentMaxBytes+batchResultReserveBytes)
 	b.schedule.WorstArtifactBytes = int64(b.schedule.WorstRunAttempts)*limits.PerRunArtifactBytes + b.schedule.MetadataReserveBytes
 	if b.schedule.WorstWallMS > limits.WallBudgetMS || b.schedule.WorstArtifactBytes > limits.ArtifactBudgetBytes {
 		return nil, ErrBatchPlan
