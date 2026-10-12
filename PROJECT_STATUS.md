@@ -4,6 +4,8 @@
 
 ## Прогресс и evidence
 
+12.10.2026: pure generated Compose deployment и базовый NewComposeOwner/Create/Start/Cleanup реализованы по [ADR0021](docs/adr/0021-owned-compose-execution.md); [actual evidence](docs/development/t14-compose-owner-verification.md). Real9containers/3networks,8starts с fresh generator; independent Python и daemon inventory подтвердили cleanup. Scientific source/resource/H1/H2=false. Resource/readiness verification, общий RunCompose/collect/repeats и T15 ещё требуются; T14 In Progress.
+
 12.10.2026: router/replica исполняют explicit resolved config через `--config`, pure startup projections и diagnostic hash/runtime по [ADR0020](docs/adr/0020-service-config-projection.md), [evidence](docs/development/t14-service-config-verification.md). Actual Linux race binaries:33router successes/33traces/34physical terminals (один direct до initial ACK), включая работу3.23s при deadline4.01s. Python independently verified config/raw; science/resource/H1/H2=false. Это prerequisite общего Compose creator/run/collect; T14 In Progress.
 
 12.10.2026: private container clock relay/host forwarder/CLI готовы по [ADR0019](docs/adr/0019-container-clock-relay.md), [evidence](docs/development/t14-container-clock-verification.md). Actual pinned Docker k6:300clients/1summary/3owned probes; wrong setup token:0clients/0summary и nonzero exit. Python независимо пересчитывает conditional interval; accuracy unknown/H1/H2=false. Relay cancellation/IO/UTF-8/order/one-use и Linux race проверены. Общий Compose creator/run/collect/resources/repeats/O08/T15 ещё требуются; T14 In Progress.

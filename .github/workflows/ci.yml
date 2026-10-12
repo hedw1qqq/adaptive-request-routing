@@ -90,3 +90,8 @@ jobs:
           CGO_ENABLED=0 go build -trimpath -o "$RUNNER_TEMP/clock-relay" ./cmd/clock-relay
           ARR_CLOCK_RELAY_BINARY="$RUNNER_TEMP/clock-relay" ARR_DOCKER_CLOCK_FIXTURE_DIR="$RUNNER_TEMP/docker-clock-fixtures" go test -race ./internal/experiment -run ClockRelayDockerLive -count=1 -v
           python -m tests.docker_clock_check --input "$RUNNER_TEMP/docker-clock-fixtures"
+      - name: Owned generated Compose creation and independent cleanup audit
+        run: |
+          ARR_COMPOSE_SPEC_FIXTURE_DIR="$RUNNER_TEMP/compose-spec-fixtures" go test ./internal/experiment -run ComposeDeploymentCLI -count=1 -v
+          ARR_COMPOSE_APP_IMAGE="$(docker image inspect --format '{{.Id}}' adaptive-request-routing-functional:fixture)" ARR_COMPOSE_OWNER_FIXTURE_DIR="$RUNNER_TEMP/compose-owner-fixtures" go test -race ./internal/experiment -run ComposeOwnerLive -count=1 -v
+          python -m tests.compose_owner_check --input "$RUNNER_TEMP/compose-owner-fixtures" --verify-daemon

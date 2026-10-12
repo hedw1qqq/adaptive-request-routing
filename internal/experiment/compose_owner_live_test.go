@@ -1,0 +1,165 @@
+package experiment
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestComposeOwnerLive(t *testing.T) {
+	root, appImage := os.Getenv("ARR_COMPOSE_OWNER_FIXTURE_DIR"), os.Getenv("ARR_COMPOSE_APP_IMAGE")
+	if root == "" {
+		t.Skip("ARR_COMPOSE_OWNER_FIXTURE_DIR not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	t.Cleanup(cancel)
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"input", "staging"} {
+		mode := os.FileMode(0755)
+		if dir == "staging" {
+			mode = 0777
+		}
+		if err := os.Mkdir(filepath.Join(root, dir), mode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(filepath.Join(root, dir), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, o := deploymentFixture(t)
+	o.Directory = root
+	o.AppImage = appImage
+	var err error
+	o.SourceRoot, err = filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.AppUID, o.AppGID = 65532, 65532
+	if os.Getuid() > 0 && os.Getgid() > 0 {
+		o.AppUID, o.AppGID = os.Getuid(), os.Getgid()
+	}
+	o.Lifetime = 2 * time.Minute
+	c.Resources.Router.CPUs, c.Resources.Replica.CPUs, c.Resources.Generator.CPUs = "0", "0", "0" // functional shared CPU; not a calibrated profile.
+	var tokenBytes [32]byte
+	if _, err := rand.Read(tokenBytes[:]); err != nil {
+		t.Fatal(err)
+	}
+	token := hex.EncodeToString(tokenBytes[:])
+	var nonce [6]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		t.Fatal(err)
+	}
+	suffix := hex.EncodeToString(nonce[:])
+	o.Project = "arr-run-" + suffix
+	run := "owned_create_" + suffix
+	raw, err := os.ReadFile(filepath.Join(o.SourceRoot, "infra", "images.lock.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lock struct {
+		Images map[string]struct{ Reference string }
+	}
+	if json.Unmarshal(raw, &lock) != nil {
+		t.Fatal("invalid image lock")
+	}
+	o.Images = ComposeImages{Generator: lock.Images["k6"].Reference, Prometheus: lock.Images["prometheus"].Reference, Grafana: lock.Images["grafana"].Reference}
+	var leases []net.Listener
+	for i := 0; i < c.Replicas.Count+5; i++ {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		leases = append(leases, l)
+		t.Cleanup(func() { _ = l.Close() })
+		port := uint16(l.Addr().(*net.TCPAddr).Port)
+		if i < c.Replicas.Count {
+			o.ReplicaAdminPorts[i] = port
+		} else {
+			switch i - c.Replicas.Count {
+			case 0:
+				o.RouterPort = port
+			case 1:
+				o.RouterAdminPort = port
+			case 2:
+				o.ClockPort = port
+			case 3:
+				o.PrometheusPort = port
+			case 4:
+				o.GrafanaPort = port
+			}
+		}
+	}
+	d, err := BuildComposeDeployment(c, run, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(path string, b []byte) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, path), b, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("compose.json", d.JSON)
+	write("prometheus.json", d.PrometheusJSON)
+	config, _ := json.Marshal(c)
+	write("input/resolved-config.json", append(config, '\n'))
+	write("input/k6-config.json", []byte("{}\n"))
+	contextOutput, err := exec.CommandContext(ctx, "docker", "context", "show").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records []ComposeOwnership
+	p, err := NewComposeOwner(ctx, c, ComposeOwnerOptions{Context: strings.TrimSpace(string(contextOutput)), RunID: run, Deployment: o, CommandTimeout: 5 * time.Second, Record: func(row ComposeOwnership) error { records = append(records, row); return nil }}, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup, stop := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer stop()
+		if err := p.Cleanup(cleanup); err != nil {
+			t.Error("owned cleanup unverified", err)
+		}
+		b, _ := json.Marshal(records)
+		if err := os.WriteFile(filepath.Join(root, "ownership.json"), b, 0600); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := p.Create(ctx); err != nil {
+		t.Fatal("actual Compose create", err)
+	}
+	if err := p.Create(ctx); err == nil {
+		t.Fatal("second create dispatch accepted")
+	}
+	if err := p.Start(ctx, "generator"); err == nil {
+		t.Fatal("owner bypassed producer sole Start")
+	}
+	for _, lease := range leases {
+		_ = lease.Close()
+	}
+	for _, e := range c.Replicas.Endpoints {
+		if err := p.Start(ctx, e.ID); err != nil {
+			t.Fatal(e.ID, err)
+		}
+	}
+	for _, service := range []string{"router", "clock-relay", "prometheus", "grafana"} {
+		if err := p.Start(ctx, service); err != nil {
+			t.Fatal(service, err)
+		}
+	}
+	if id, err := p.ContainerID("generator"); err != nil || !dockerFullID.MatchString(id) {
+		t.Fatal("missing fresh generator", id, err)
+	}
+	proof, _ := json.Marshal(map[string]any{"schema_version": 1, "protocol_version": 2, "kind": "owned_compose_creation_fixture", "project": o.Project, "run_id": run, "created_services": 9, "research_results": false, "resource_verified": false, "source_verified": false, "h1_eligible": false, "h2_eligible": false})
+	write("fixture.json", proof)
+	t.Log("actual Compose created9owned services/3networks;8started, generator intentionally fresh; cleanup verified separately")
+}
