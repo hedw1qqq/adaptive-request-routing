@@ -4,6 +4,8 @@
 
 ## Прогресс и evidence
 
+12.10.2026: owned single-run RunCompose API исполняется: create/settings/readiness/startup/boot/ACK/producer/clock/timeline/collect/cleanup/hash receipt. Actual normal390/state+stop-start900/interruption188 client events и independent Python audits прошли; [evidence](docs/development/t14-compose-run-verification.md). Go all/race/vet/build и Python27 tests прошли. Fresh review нашёл три P2; исправлены с негативными tests и повторным actual race fault run900. Milestone фиксируется отдельным T14 commit; hosted CI по нему проверяется отдельно. CLI/batch/repeats/T15 и source/runtime/precision gates остаются; T14 In Progress.
+
 12.10.2026: CI38237625850/933d46f: Go+container-functional success, schemas failure в старой compiled-service fixture. Pipe chunk boundaries ошибочно считались log line boundaries; incremental framing исправлено и RED→GREEN подтверждено, actual race33request/Python audit прошёл. [Evidence](docs/development/t14-service-config-verification.md); hosted fix CI проверяется отдельно.
 
 12.10.2026: VerifySettings и bounded app/relay readiness helpers добавлены к Compose owner; [evidence](docs/development/t14-compose-owner-verification.md). Actual9settings snapshots и4replica/router/relay ready прошли, Python verified config/spec/identity/cleanup. Full clock probe URL исправлен до запуска генератора. Env request не называется actual runtime GOMAXPROCS; source-path translation остаётся явно unverified. Общий coordinator/boot/startup/initial ACK/producer/collect/repeats/T15 открыты.

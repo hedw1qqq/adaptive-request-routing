@@ -50,6 +50,8 @@ type ComposeOwner struct {
 	expected                 map[string]string // service -> inspected immutable image ID
 	containers               map[string]string
 	networks                 map[string]string
+	generations              map[string]string // initial owned starts, including auxiliary services
+	processes                *OwnedDocker      // replica generation updated only by verified controller Start
 	claimed, created, closed bool
 	uncertainCreation        bool
 }
@@ -90,7 +92,7 @@ func newComposeOwner(ctx context.Context, c Config, o ComposeOwnerOptions, invok
 	if err := exactComposeFile(filepath.Join(o.Deployment.Directory, "input", "resolved-config.json"), raw); err != nil {
 		return nil, err
 	}
-	p := &ComposeOwner{opts: o, deployment: d, daemon: &OwnedDocker{context: o.Context, project: o.Deployment.Project, runID: o.RunID, timeout: o.CommandTimeout, invoke: invoke}, compose: compose, expected: map[string]string{}, containers: map[string]string{}, networks: map[string]string{}}
+	p := &ComposeOwner{opts: o, deployment: d, daemon: &OwnedDocker{context: o.Context, project: o.Deployment.Project, runID: o.RunID, timeout: o.CommandTimeout, invoke: invoke}, compose: compose, expected: map[string]string{}, containers: map[string]string{}, networks: map[string]string{}, generations: map[string]string{}}
 	p.daemon.endpoint, p.daemon.daemonID, err = p.daemon.fingerprint(ctx)
 	if err != nil {
 		return nil, err
@@ -221,6 +223,15 @@ func (p *ComposeOwner) inspectContainer(ctx context.Context, id string) (dockerI
 	}
 	if known := p.containers[s.Service]; known != "" && known != id {
 		return s, ErrComposeOwnership
+	}
+	generation := p.generations[s.Service]
+	if p.processes != nil {
+		if target := p.processes.targets[s.Service]; target != nil {
+			generation = target.startedUTC.Load().(string)
+		}
+	}
+	if generation != "" && s.StartedUTC != generation {
+		return s, errors.Join(ErrComposeOwnership, ErrDockerState)
 	}
 	return s, nil
 }
@@ -355,6 +366,10 @@ func (p *ComposeOwner) Start(ctx context.Context, service string) error {
 	if err != nil || !s.Running || s.Status != "running" {
 		return errors.Join(ErrComposeOwnership, err)
 	}
+	if !validUTC(s.StartedUTC) || s.StartedUTC == "0001-01-01T00:00:00Z" {
+		return ErrComposeOwnership
+	}
+	p.generations[service] = s.StartedUTC
 	return p.record("started_"+service, false)
 }
 
@@ -368,6 +383,26 @@ func (p *ComposeOwner) ContainerID(service string) (string, error) {
 		return "", ErrComposeOwnership
 	}
 	return id, nil
+}
+
+// Adoption must not bless an external restart between initial Start and the
+// process adapter constructor. Later changes come from its verified Start only.
+func (p *ComposeOwner) bindProcesses(processes *OwnedDocker) error {
+	if !p.busy.CompareAndSwap(false, true) {
+		return ErrDockerBusy
+	}
+	defer p.busy.Store(false)
+	if processes == nil || p.processes != nil || !p.created || p.closed {
+		return ErrComposeOwnership
+	}
+	for service, target := range processes.targets {
+		generation := p.generations[service]
+		if generation == "" || generation != target.startedUTC.Load().(string) || target.binding.ContainerID != p.containers[service] {
+			return ErrComposeOwnership
+		}
+	}
+	p.processes = processes
+	return nil
 }
 
 func (p *ComposeOwner) Cleanup(ctx context.Context) error {

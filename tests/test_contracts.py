@@ -37,6 +37,17 @@ class ContractTests(unittest.TestCase):
                        {'observed_completion_relation': None}, {'estimated_measurement_origin_utc': None}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate_document('native-execution', receipt | change)
+        owned = receipt | dict(kind='owned_compose_functional_execution', project='arr-run-'+'a'*12,
+                               cleanup_verified=True, readiness_verified=True,
+                               settings_requests_verified=True, source_verified=False)
+        validate_document('compose-execution', owned)
+        for key in ('measurement_completion_verified', 'research_results', 'h1_eligible',
+                    'h2_eligible', 'physical_complete', 'resource_verified', 'source_verified'):
+            with self.subTest(owned=key), self.assertRaises(ValueError):
+                validate_document('compose-execution', owned | {key: True})
+        for key in ('cleanup_verified', 'readiness_verified', 'settings_requests_verified'):
+            with self.subTest(owned=key), self.assertRaises(ValueError):
+                validate_document('compose-execution', owned | {key: False})
 
     def test_producer_anchor_contract(self):
         anchor = dict(schema_version=1, protocol_version=2, kind='producer_anchor',

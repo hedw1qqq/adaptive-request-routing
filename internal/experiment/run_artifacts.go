@@ -24,6 +24,7 @@ type runArtifacts struct {
 	limit, used int64
 	files       map[string]*runFile
 	closed      bool
+	allowed     map[string]bool
 }
 type runFile struct {
 	owner *runArtifacts
@@ -41,12 +42,16 @@ func newRunArtifacts(directory string, budget int64) (*runArtifacts, error) {
 	if err := os.Mkdir(path, 0700); err != nil {
 		return nil, errors.Join(ErrRunArtifacts, err)
 	}
-	return &runArtifacts{directory: path, limit: budget, files: map[string]*runFile{}}, nil
+	allowed := make(map[string]bool, len(runFiles))
+	for name, ok := range runFiles {
+		allowed[name] = ok
+	}
+	return &runArtifacts{directory: path, limit: budget, files: map[string]*runFile{}, allowed: allowed}, nil
 }
 func (a *runArtifacts) file(name string) (*runFile, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if !runFiles[name] || a.closed {
+	if !a.allowed[name] || a.closed {
 		return nil, ErrRunArtifacts
 	}
 	if f := a.files[name]; f != nil {

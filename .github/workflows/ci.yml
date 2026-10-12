@@ -95,3 +95,13 @@ jobs:
           ARR_COMPOSE_SPEC_FIXTURE_DIR="$RUNNER_TEMP/compose-spec-fixtures" go test ./internal/experiment -run ComposeDeploymentCLI -count=1 -v
           ARR_COMPOSE_APP_IMAGE="$(docker image inspect --format '{{.Id}}' adaptive-request-routing-functional:fixture)" ARR_COMPOSE_OWNER_FIXTURE_DIR="$RUNNER_TEMP/compose-owner-fixtures" go test -race ./internal/experiment -run ComposeOwnerLive -count=1 -v
           python -m tests.compose_owner_check --input "$RUNNER_TEMP/compose-owner-fixtures" --verify-daemon
+      - name: Owned full runs, process faults, interruption and independent raw audit
+        run: |
+          export ARR_COMPOSE_APP_IMAGE="$(docker image inspect --format '{{.Id}}' adaptive-request-routing-functional:fixture)"
+          for mode in normal faults interrupt; do
+            export ARR_COMPOSE_RUN_MODE="$mode"
+            if [ "$mode" = normal ]; then unset ARR_COMPOSE_RUN_MODE; fi
+            export ARR_COMPOSE_RUN_FIXTURE_DIR="$RUNNER_TEMP/compose-run-$mode"
+            go test -race ./internal/experiment -run RunComposeLive -count=1 -v
+            python -m tests.compose_run_check --input "$ARR_COMPOSE_RUN_FIXTURE_DIR" --mode "$mode" --verify-daemon
+          done

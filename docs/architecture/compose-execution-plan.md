@@ -15,7 +15,7 @@
 Нельзя сокращать реализацию до native/caller-owned или state-only общего пути. Полный конечный scope включает stop/start, owned Compose provenance/resources, run/collect, interruption и repeats. Отдельные small commits допустимы, но T14/AC08 остаются открыты до всех критериев. Confirmation study не запускается; калибровка/limited pilot допускаются только после измерительных prerequisites.
 
 - [x] Pure builder RED→GREEN, Compose config validation.
-- [ ] Creator и ownership/resource/cleanup tests, actual fresh containers.
+- [x] Creator и ownership/HostConfig requests/cleanup tests, actual fresh containers; runtime resource proof отдельно открыт.
 - [ ] Run/collect API+CLI, producer/forwarder/timeline lifecycle.
 - [ ] Actual state/process faults+interruptions и independent raw audit.
 - [ ] Serial jobs/repeats и invalid log.
@@ -26,3 +26,7 @@ Ledger start: defb60e / CI38229551889 all3success, service config milestone за
 Ledger12.10: builder и базовый owner исполняются; actual9services/3networks/8starts/fresh generator и independent cleanup audit прошли. Failed runs/recovery не смешаны с passing data; [evidence](../development/t14-compose-owner-verification.md). Resource/readiness/actual membership checks и общий coordinator остаются следующим шагом. Whole executable-boundary review предусмотрено после интеграции, до закрытия T14.
 
 Ledger дополнение: VerifySettings + readiness helpers прошли pure/race/actual Docker/Python checks; clock endpoint path regression RED→GREEN. HostConfig и Env requests не заменяют runtime/cgroup/source proof. Next: coordinator startup/boot/ACK/owned producer+clock/timeline joins и collection, затем process faults/repeats.
+
+Ledger12.10 single-run API: normal390, state/process-fault900 и parent-interruption188 actual client events; retained raw hashes/strict startup/bootstrap/timeline и independent daemon cleanup audit прошли. API/collector готова к review; CLI/batch/repeats/T15 не закрыты. [Evidence](../development/t14-compose-run-verification.md). Предыдущий goal turn и текущий — progress, не no-progress. Первый fresh review usage-limited, повтор запрошен; без результата не утверждать review passed.
+
+Ledger review: fresh reviewer вернул три P2 (collector budget vs cleanup, external generation, lost typed writer IO). Все исправлены с negative tests RED→GREEN; adopted planned generation проверяется отдельно от initial owner generation. Actual post-fix race fault run запущен в новом каталоге; ждать тот же handle, не перезапускать по observation timeout. T14 остаётся IP.

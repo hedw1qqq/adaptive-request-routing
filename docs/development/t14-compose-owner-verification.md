@@ -1,6 +1,6 @@
 # T14 — generated deployment и базовый Compose owner
 
-12.10.2026. [ADR0021](../adr/0021-owned-compose-execution.md), [общий план](../architecture/compose-execution-plan.md). Реализована первая граница создания/владения, общий RunCompose/CLI ещё не реализован.
+12.10.2026. [ADR0021](../adr/0021-owned-compose-execution.md), [общий план](../architecture/compose-execution-plan.md). Этот документ фиксирует milestone создания/владения. Последующая single-run API интеграция описана в [RunCompose evidence](t14-compose-run-verification.md); CLI/batch ещё открыты.
 
 BuildComposeDeployment — pure builder JSON-spec: exact config CLI, image pins, явные UID/GID/CPU sets/memory, N replicas + router/generator/relay/Prometheus/Grafana, data/internal-clock/relay-only-control networks и loopback publications. Все научные настройки остаются в saved config. Read-only input mount отдельный от root0700/staging; token только placeholder в spec. Paths с interpolation и неподдерживаемый scrape interval rejected до IO.
 

@@ -46,6 +46,60 @@ type composeFake struct {
 	partial                  bool
 }
 
+func TestComposeOwnerRejectsExternalGenerationBeforeCleanup(t *testing.T) {
+	p, f, ctx := composeOwnerModel(t)
+	if err := p.Create(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Start(ctx, "replica-4"); err != nil {
+		t.Fatal(err)
+	}
+	id := p.containers["replica-4"]
+	s := f.states[id]
+	s.StartedUTC = "2026-10-12T00:00:02Z"
+	f.states[id] = s
+	if err := p.Cleanup(ctx); !errors.Is(err, ErrComposeOwnership) || f.removeCalls != 0 {
+		t.Fatal("external restart accepted for cleanup", err, f.removeCalls)
+	}
+}
+
+func TestComposeOwnerUsesVerifiedProcessGeneration(t *testing.T) {
+	p, f, ctx := composeOwnerModel(t)
+	if err := p.Create(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Start(ctx, "replica-4"); err != nil {
+		t.Fatal(err)
+	}
+	id := p.containers["replica-4"]
+	bound := &ownedDockerTarget{binding: DockerBinding{ContainerID: id}}
+	bound.startedUTC.Store(f.states[id].StartedUTC)
+	processes := &OwnedDocker{targets: map[string]*ownedDockerTarget{"replica-4": bound}}
+	bound.startedUTC.Store("2026-10-12T00:00:01Z")
+	if err := p.bindProcesses(processes); err == nil {
+		t.Fatal("external initial generation adopted")
+	}
+	bound.startedUTC.Store(f.states[id].StartedUTC)
+	if err := p.bindProcesses(processes); err != nil {
+		t.Fatal(err)
+	}
+	s := f.states[id]
+	s.StartedUTC = "2026-10-12T00:00:02Z"
+	f.states[id] = s
+	if _, err := p.inspectContainer(ctx, id); err == nil {
+		t.Fatal("unregistered restart accepted")
+	}
+	// The actual OwnedDocker.Start transition is tested by the process suite;
+	// the coordinator reads its adopted generation instead of a stale initial one.
+	bound.startedUTC.Store(s.StartedUTC)
+	if _, err := p.inspectContainer(ctx, id); err != nil {
+		t.Fatal("verified scheduled start rejected", err)
+	}
+	if err := p.Cleanup(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func composeOwnerModel(t *testing.T) (*ComposeOwner, *composeFake, context.Context) {
 	t.Helper()
 	c, o := deploymentFixture(t)
