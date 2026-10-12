@@ -46,6 +46,8 @@ def check(root, mode, verify_daemon=False):
     assert required <= proof['artifact_sha256'].keys()
     assert read(root / 'input' / 'resolved-config.json') == c
     assert read(root / 'input' / 'load-plan.json') == read(root / 'load-plan.json')
+    if 'input/prometheus.json' in read(root / 'compose.json')['services']['prometheus']['volumes'][0]['source']:
+        assert read(root / 'input' / 'prometheus.json') == read(root / 'prometheus.json')
     ownership, spec = rows(root / 'ownership.jsonl'), read(root / 'compose.json')
     assert ownership[0]['phase'] == 'creation_intent'
     assert ownership[-1]['phase'] == 'removed' and ownership[-1]['cleanup_verified'] is True

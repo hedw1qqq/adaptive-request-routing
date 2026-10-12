@@ -1,6 +1,6 @@
 # ADR 0021 — общий owned Compose run/collect
 
-12.10.2026, T14. Scoped senior-architect plan. Статус: deployment/base owner реализованы; RunCompose/coordinator/batch/CLI ниже пока проектируются. Routing/HTTP/schema1/protocol2 сохраняются.
+12.10.2026, T14. Scoped senior-architect plan. Статус: deployment/base owner и single-run API/coordinator реализованы; CLI/batch продолжаются. Routing/HTTP/schema1/protocol2 сохраняются.
 
 ## Граница и переиспользование
 
@@ -36,6 +36,8 @@ Router trace/health staging находится внутри нового owned �
 Stop/start events используют существующий OwnedDocker, стабильный host admin port и readiness отдельно от Start. Kill под нагрузкой исполняется для инженерной проверки, но unknown physical tail сохраняется null; O08 scientific eligibility отдельно, без выдуманных terminals.
 
 ## Collector, repeats и проверка
+
+POSIX permission correction: Prometheus работает UID65534, поэтому generated config монтируется из отдельного input/prometheus.json0644; root0700 и private hashed prometheus.json0600 не расширяют права. Input copy содержит только не секретную generated scrape config, bind read-only. Функциональная fixture owner также готовит эту copy. Failure на старом mount подтверждён реальным stderr; Windows/NTFS успех не заменяет Linux permission test. [Evidence](../development/t14-compose-run-verification.md).
 
 Raw payloads остаются неизменными; stdout/stderr разделены, source markers/client rows/summary сохраняются до parsing failures. Application logs и lifecycle domains коррелируются по run/replica/boot/sequence; matching counts не заменяет proof completeness. Receipt отделён от T15 manifest и precision gates; unknown clock error/H2 timing остаются explicit null/false.
 

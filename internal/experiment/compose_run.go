@@ -117,7 +117,7 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 			return receipt, err
 		}
 	}
-	if err := prepareComposeInput(a, r); err != nil {
+	if err := prepareComposeInput(a, r, d.PrometheusJSON); err != nil {
 		return receipt, err
 	}
 	var tokenBytes [32]byte
@@ -312,7 +312,7 @@ func composeTeardown(timeout time.Duration, collect, cleanup func(context.Contex
 	return collectErr, cleanup(ctx)
 }
 
-func prepareComposeInput(a *runArtifacts, r LoadResolution) error {
+func prepareComposeInput(a *runArtifacts, r LoadResolution, prometheusJSON []byte) error {
 	input := filepath.Join(a.directory, "input")
 	staging := filepath.Join(a.directory, "staging")
 	if err := os.Mkdir(input, 0755); err != nil {
@@ -327,7 +327,7 @@ func prepareComposeInput(a *runArtifacts, r LoadResolution) error {
 	if err := os.Chmod(staging, 0777); err != nil {
 		return errors.Join(ErrRunArtifacts, err)
 	}
-	for name, value := range map[string]any{"resolved-config.json": r.Config, "load-plan.json": r.LoadPlan, "k6-config.json": map[string]any{}} {
+	for name, value := range map[string]any{"resolved-config.json": r.Config, "load-plan.json": r.LoadPlan, "k6-config.json": map[string]any{}, "prometheus.json": json.RawMessage(prometheusJSON)} {
 		raw, err := json.Marshal(value)
 		if err != nil {
 			return err

@@ -4,6 +4,8 @@
 
 ## Прогресс и evidence
 
+12.10.2026: CI38266382893/5068f86 локализовал failure в Start(prometheus). POSIX reproduction старой CLI подтвердил `open /etc/prometheus/prometheus.yml: permission denied`: private payload0600 принадлежит host UID1000/1001, процесс Prometheus65534. Generated spec теперь монтирует отдельную input/prometheus.json0644, private payload остаётся0600. Negative test RED→GREEN и POSIX fixed compiled CLI390events/72.56s+independent raw/daemon audit прошли. Hosted fix CI ещё проверяется; T14 не закрыта.
+
 12.10.2026: exact CI38265050069/2dd8d29: Go и schemas success, container-functional failure в первом full run за9s. Hosted raw отсутствуют в исходном workflow, error не содержал stage; причина пока не установлена. Добавлены stage context к typed errors и bounded private failed-run diagnostics. Linux race reproduction прошёл: actual390 events/73.91s, поэтому hosted причина ещё не доказана. Не считать milestone hosted verified; CLI изменения пока отдельная незакоммиченная работа.
 
 12.10.2026: owned single-run RunCompose API исполняется: create/settings/readiness/startup/boot/ACK/producer/clock/timeline/collect/cleanup/hash receipt. Actual normal390/state+stop-start900/interruption188 client events и independent Python audits прошли; [evidence](docs/development/t14-compose-run-verification.md). Go all/race/vet/build и Python27 tests прошли. Fresh review нашёл три P2; исправлены с негативными tests и повторным actual race fault run900. Milestone фиксируется отдельным T14 commit; hosted CI по нему проверяется отдельно. CLI/batch/repeats/T15 и source/runtime/precision gates остаются; T14 In Progress.

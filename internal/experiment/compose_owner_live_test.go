@@ -111,6 +111,7 @@ func TestComposeOwnerLive(t *testing.T) {
 	}
 	write("compose.json", d.JSON)
 	write("prometheus.json", d.PrometheusJSON)
+	write("input/prometheus.json", d.PrometheusJSON)
 	config, _ := json.Marshal(c)
 	write("input/resolved-config.json", append(config, '\n'))
 	write("input/k6-config.json", []byte("{}\n"))

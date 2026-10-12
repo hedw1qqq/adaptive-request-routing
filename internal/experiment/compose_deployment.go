@@ -166,7 +166,7 @@ func BuildComposeDeployment(c Config, run string, o ComposeDeploymentOptions) (C
 	prom["user"] = "65534:65534"
 	prom["ports"] = []string{port(o.PrometheusPort, 9090)}
 	prom["tmpfs"] = []string{"/prometheus:uid=65534,gid=65534"}
-	prom["volumes"] = []any{bind(filepath.Join(o.Directory, "prometheus.json"), "/etc/prometheus/prometheus.yml", true)}
+	prom["volumes"] = []any{bind(filepath.Join(o.Directory, "input", "prometheus.json"), "/etc/prometheus/prometheus.yml", true)}
 	services["prometheus"] = prom
 	graf := service("grafana", o.Images.Grafana, o.AuxiliaryResources, []string{"data"})
 	graf["user"] = "472:0"
