@@ -11,6 +11,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ContractTests(unittest.TestCase):
+    def test_health_timeout_must_fit_inside_probe_interval(self):
+        config = load_document((ROOT / 'tests/fixtures/contracts/config-valid.json').read_text('utf-8'))
+        config['health']['probe_timeout_ms'] = config['health']['probe_interval_ms']
+        with self.assertRaises(ValueError):
+            validate_document('config', config)
+
     def test_native_receipt_cannot_claim_scientific_or_completion_accuracy(self):
         receipt = dict(schema_version=1, protocol_version=2, kind='native_functional_execution',
                        run_id='synthetic_test_fixture', status='completed',

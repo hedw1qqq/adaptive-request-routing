@@ -88,6 +88,15 @@ go run ./cmd/experiment run-native --resolution tmp/resolution.json --admin-targ
 
 Resolution — полный JSON output `resolve`, admin-targets — массив id/origin всех реплик с matching run identity; новый output directory не существует, родитель существует. Проверяются boot/readiness, initial ACK; k6/control сохраняют raw/hash/receipt. Только state events. [API/CLI fixture и ограничения](docs/development/t14-native-run-verification.md). Completed receipt не подтверждает научный seal или полное measurement window.
 
+Service config mode использует сохранённый normalized config JSON/YAML (не весь resolution envelope):
+
+```text
+go run ./cmd/replica --config tmp/config.json --run-id my-run --id replica-1 --listen 127.0.0.1:8081 --admin-listen 127.0.0.1:9081
+go run ./cmd/router --config tmp/config.json --run-id my-run --replica-admin replica-1=http://127.0.0.1:9081 --replica-admin replica-2=http://127.0.0.1:9082 --health-file tmp/my-run-health.jsonl --trace-file tmp/my-run-trace.jsonl
+```
+
+Пример предполагает N2 и соответствующие data URLs в config; обе replicas запускаются отдельно с разными id/listeners. Пути raw должны быть новыми. Experiment flags вместе с config запрещены; начальные состояния и timeline применяет runner через Controller, сервисы их самостоятельно не исполняют. [Точный contract и actual CLI verification](docs/development/t14-service-config-verification.md). Общий Compose runner ещё в T14.
+
 ## Честность и воспроизводимость
 
 Источники проверены 09.10.2026; изменяемые API/версии перепроверяются при реализации. Условия кафедры предварительны. Гипотезы, проектные пороги и измеренные результаты разделяются. Raw data хранятся отдельно от Git с manifest/checksums и резервной копией; каждый публикуемый вывод должен быть восстановим из них.

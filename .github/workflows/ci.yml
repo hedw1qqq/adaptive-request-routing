@@ -44,6 +44,12 @@ jobs:
         run: |
           ARR_CONTROL_FIXTURE_DIR="$RUNNER_TEMP/control-fixtures" go test ./internal/experiment -run Controller -count=1
           python -m tests.control_timeline_check --input "$RUNNER_TEMP/control-fixtures"
+      - name: Compiled services execute exact resolved config and preserve raw
+        run: |
+          go build -race -o "$RUNNER_TEMP/service-router" ./cmd/router
+          go build -race -o "$RUNNER_TEMP/service-replica" ./cmd/replica
+          ARR_ROUTER_BINARY="$RUNNER_TEMP/service-router" ARR_REPLICA_BINARY="$RUNNER_TEMP/service-replica" ARR_SERVICE_CONFIG_FIXTURE_DIR="$RUNNER_TEMP/service-config-fixtures" go test -race ./internal/experiment -run ServiceConfigLive -count=1 -v
+          python -m tests.service_config_check --input "$RUNNER_TEMP/service-config-fixtures"
       - name: Pinned k6 functional checks
         run: |
           curl -fsSL https://github.com/grafana/k6/releases/download/v2.3.0/k6-v2.3.0-linux-amd64.tar.gz -o "$RUNNER_TEMP/k6.tar.gz"

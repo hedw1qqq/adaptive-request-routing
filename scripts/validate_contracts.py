@@ -118,7 +118,7 @@ def validate_document(name, document):
         require(d['arrivals']['preallocated_vus'] == d['arrivals']['max_vus'], 'VU settings must be equal')
         require(d['deadlines']['dial_ms'] <= d['deadlines']['router_ms']
                 < d['deadlines']['client_ms'], 'deadline ordering')
-        require(d['health']['probe_timeout_ms'] <= d['health']['probe_interval_ms'], 'probe timeout ordering')
+        require(d['health']['probe_timeout_ms'] < d['health']['probe_interval_ms'], 'probe timeout ordering')
         workload = d['workload']
         if workload['profile'] == 'cpu':
             require(workload['cpu_iterations'] > 0, 'CPU profile requires fixed positive iterations')

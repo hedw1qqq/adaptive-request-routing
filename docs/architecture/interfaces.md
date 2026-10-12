@@ -2,6 +2,12 @@
 
 Канонические контракты проекта; реализованный объём и evidence находятся в PROJECT_STATUS.md. Machine-readable schemas v1 добавлены в T02. Канонический список параметров: [configurations.md](../experiments/configurations.md).
 
+## Исполнение service config (internal)
+
+`Config.RouterStartup(runID)` / `Config.ReplicaStartup(runID,id)` по [ADR0020](../adr/0020-service-config-projection.md) возвращают validated независимые projections, canonical config SHA256 и resource requests. Они не запускают IO/goroutines и не применяют initial states. Router/replica CLI принимают `--config <JSON/YAML>`; scientific overrides запрещены, run/id/raw paths должны быть явными, admin targets точно покрывают membership. Config resources задают actual GOMAXPROCS, cpu/memory enforcement и inspection принадлежат creator.
+
+`WriteDiagnostic(io.Writer)` пишет один bounded ARR_SERVICE_CONFIG JSON в stderr; nested Go field names/durations ns и replica `http_write_timeout_ns` описаны ADR. Writer failure/short write прекращает startup. Collector сравнивает hash и projection с сохранённым normalized config; diagnostic не заменяет seal/resource verification. [Compiled CLI / Python evidence](../development/t14-service-config-verification.md).
+
 ## HTTP dataplane
 
 `POST /v1/work`, Content-Type application/json. Обязательные поля: `schema_version`=1, `run_id` (строка до 64), `request_id` (строка до 128, уникальная в run), `work_index` (uint64), `work_class` (`short`/`long`). Seed workload передаётся репликам через конфигурацию, не берётся из запроса. Router пересылает body без чтения класса policy; class-aware routing не входит в v1.

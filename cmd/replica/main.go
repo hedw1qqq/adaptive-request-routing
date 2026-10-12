@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/command"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/eventlog"
+	"github.com/hedw1qqq/adaptive-request-routing/internal/experiment"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/observability"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/replica"
 	"github.com/hedw1qqq/adaptive-request-routing/routing"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 )
@@ -32,6 +34,7 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	flags := flag.NewFlagSet("replica", flag.ContinueOnError)
 	flags.SetOutput(logs)
 	version := flags.Bool("version", false, "print contract/toolchain versions")
+	configPath := flags.String("config", "", "explicit resolved JSON/YAML; rejects experiment overrides")
 	data := flags.String("listen", "127.0.0.1:8081", "data listener")
 	admin := flags.String("admin-listen", "127.0.0.1:9081", "control/health listener")
 	c := replica.Config{}
@@ -57,8 +60,30 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	if flags.NArg() != 0 {
 		return errors.New("unexpected positional arguments")
 	}
+	configured, err := command.ConfigMode(flags, []string{"config", "run-id", "id", "listen", "admin-listen"}, []string{"config", "run-id", "id"})
+	if err != nil {
+		return err
+	}
 	if *version {
 		return command.VersionOnly("replica", []string{"--version"}, output)
+	}
+	writeTimeout := 3 * time.Second
+	if configured {
+		source, loadErr := experiment.LoadConfig(*configPath)
+		if loadErr != nil {
+			return loadErr
+		}
+		s, loadErr := source.ReplicaStartup(c.RunID, c.ID)
+		if loadErr != nil {
+			return loadErr
+		}
+		c, *rawBuffer = s.Pool, s.RawBufferCapacity
+		writeTimeout = s.HTTPWriteTimeout
+		previous := runtime.GOMAXPROCS(s.Resources.GOMAXPROCS)
+		defer runtime.GOMAXPROCS(previous)
+		if err = s.WriteDiagnostic(logs); err != nil {
+			return err
+		}
 	}
 	if output == nil || *rawBuffer < 1 {
 		return errors.New("invalid event writer")
@@ -92,7 +117,7 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	adminHandler := http.NewServeMux()
 	adminHandler.Handle("GET /metrics", metrics.Handler())
 	adminHandler.Handle("/", replica.AdminHandler(p))
-	err = command.ServePair(ctx, *data, *admin, replica.DataHandler(p), adminHandler, logs)
+	err = command.ServePairWithTimeout(ctx, *data, *admin, replica.DataHandler(p), adminHandler, logs, writeTimeout)
 	closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	poolErr := p.Close(closeCtx)

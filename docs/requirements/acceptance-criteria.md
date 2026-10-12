@@ -18,6 +18,8 @@
 | AC15 Library | Внешний consumer импортирует routing без internal; lifecycle безопасен | Foreign/duplicate/invalid/Close/race tests и clean consumer reproduction | F15 |
 | AC14 Thesis | Выводы следуют из данных, ограничения включены | Traceability claim→figure→artifact | NF10 |
 
+Для AC02/AC08 сервисы должны исполнять exact saved normalized config по ADR0020: explicit policy/health/workload/observation/seeds/limits и actual GOMAXPROCS, без scientific CLI overrides; startup diagnostic/hash сравниваются с ожидаемой projection. Fail-before-artifacts negatives и compiled service/raw audit обязательны. Diagnostic не подтверждает cpu/memory enforcement или scientific seal — эти доказательства проверяются отдельно creator/collector.
+
 Фактическое выполнение инженерных задач отражает PROJECT_STATUS.md; эта таблица задаёт полные gates системы и исследования, не объявляет их закрытыми. Дополнительные gate-specific условия и способы проверки указаны в каждой T-задаче. Budget plan с нулевыми фазами не проходит AC10; registered planner проверяет только параметры/происхождение файлов, все научные и budget prerequisites проверяются отдельно.
 
 Блокирующие дефекты: скрытые retries, подмена неотправленного запроса успешным, потеря events, смешение training/main, алгоритм с доступом к fault ground truth, неверная единица latency. Косметические недостатки dashboards не равны провалу научной части, но фиксируются в handoff.

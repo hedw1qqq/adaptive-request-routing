@@ -235,7 +235,7 @@ func (c Config) Validate() error {
 	if c.Deadlines.DialMS > c.Deadlines.RouterMS || c.Deadlines.RouterMS >= c.Deadlines.ClientMS {
 		return errors.New("deadline ordering")
 	}
-	if c.Health.ProbeTimeoutMS > c.Health.ProbeIntervalMS {
+	if c.Health.ProbeTimeoutMS >= c.Health.ProbeIntervalMS {
 		return errors.New("probe timeout ordering")
 	}
 	for _, v := range []float64{c.Deadlines.RouterMS, c.Deadlines.ClientMS, c.Deadlines.DialMS, c.Health.ProbeIntervalMS, c.Health.ProbeTimeoutMS, c.Health.CooldownMS, c.Observations.SLOMS, c.Observations.ScrapeIntervalMS} {

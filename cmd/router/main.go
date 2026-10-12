@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/command"
+	"github.com/hedw1qqq/adaptive-request-routing/internal/experiment"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/health"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/observability"
 	"github.com/hedw1qqq/adaptive-request-routing/internal/router"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -39,6 +41,7 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	flags := flag.NewFlagSet("router", flag.ContinueOnError)
 	flags.SetOutput(logs)
 	version := flags.Bool("version", false, "print contract/toolchain versions")
+	configPath := flags.String("config", "", "explicit resolved JSON/YAML; rejects experiment overrides")
 	listen := flags.String("listen", "127.0.0.1:8080", "data listener")
 	admin := flags.String("admin-listen", "127.0.0.1:9080", "health listener")
 	policy := flags.String("policy", string(routing.RoundRobin), "registered policy ID (implemented policies only)")
@@ -74,32 +77,59 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	if flags.NArg() != 0 {
 		return errors.New("unexpected positional arguments")
 	}
+	configured, err := command.ConfigMode(flags, []string{"config", "run-id", "listen", "admin-listen", "replica-admin", "trace-file", "health-file"}, []string{"config", "run-id", "health-file"})
+	if err != nil {
+		return err
+	}
 	if *version {
 		return command.VersionOnly("router", []string{"--version"}, output)
 	}
-	config, err := routing.ConfigFor(routing.PolicyID(*policy), routing.Variant(*variant))
-	if err != nil {
-		return err
+	var config routing.Config
+	var startup *experiment.RouterStartup
+	writeTimeout := 3 * time.Second
+	if configured {
+		source, loadErr := experiment.LoadConfig(*configPath)
+		if loadErr != nil {
+			return loadErr
+		}
+		s, loadErr := source.RouterStartup(c.RunID)
+		if loadErr != nil {
+			return loadErr
+		}
+		if s.TraceFraction > 0 && *traceFilePath == "" {
+			return errors.New("config mode requires trace file for nonzero sampling")
+		}
+		startup = &s
+		c, config, healthConfig = s.HTTP, s.Policy, s.Health
+		*seed, *rawBuffer, *observationSeed, *traceFraction = s.RoutingSeed, s.RawBufferCapacity, s.ObservationSeed, s.TraceFraction
+		writeTimeout = c.Deadline + time.Second
+	} else {
+		config, err = routing.ConfigFor(routing.PolicyID(*policy), routing.Variant(*variant))
+		if err != nil {
+			return err
+		}
+		config.MaxInflight = c.MaxInflight
+		config.FeedbackPenalty = c.Deadline
 	}
 	if math.IsNaN(*traceFraction) || math.IsInf(*traceFraction, 0) || *traceFraction < 0 || *traceFraction > 1 || *rawBuffer < 1 || *rawBuffer > 1048576 {
 		return errors.New("invalid observation flags")
 	}
-	config.MaxInflight = c.MaxInflight
-	config.FeedbackPenalty = c.Deadline
-	if len(endpoints) == 0 {
+	if !configured && len(endpoints) == 0 {
 		endpoints = append(endpoints, "replica-1=http://127.0.0.1:8081")
 		if len(admins) == 0 {
 			admins = append(admins, "replica-1=http://127.0.0.1:9081")
 		}
 	}
-	replicas := make([]routing.Replica, 0, len(endpoints))
 	for _, value := range endpoints {
 		id, address, ok := strings.Cut(value, "=")
 		if !ok || strings.TrimSpace(id) == "" {
 			return errors.New("replica must be ID=URL")
 		}
 		c.Endpoints = append(c.Endpoints, router.Endpoint{ID: routing.ReplicaID(id), URL: address})
-		replicas = append(replicas, routing.Replica{ID: routing.ReplicaID(id), InitiallyAvailable: true})
+	}
+	replicas := make([]routing.Replica, 0, len(c.Endpoints))
+	for _, e := range c.Endpoints {
+		replicas = append(replicas, routing.Replica{ID: e.ID, InitiallyAvailable: true})
 	}
 	adminURLs := make(map[routing.ReplicaID]string, len(admins))
 	knownIDs := make(map[routing.ReplicaID]bool, len(replicas))
@@ -139,6 +169,13 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 		return err
 	}
 	defer prober.Close()
+	if startup != nil {
+		previous := runtime.GOMAXPROCS(startup.Resources.GOMAXPROCS)
+		defer runtime.GOMAXPROCS(previous)
+		if err = startup.WriteDiagnostic(logs); err != nil {
+			return errors.Join(err, m.Close(context.Background()))
+		}
+	}
 	var traceFile *os.File
 	var healthFile *os.File
 	var healthOutput io.Writer
@@ -208,7 +245,7 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	adminHandler := http.NewServeMux()
 	adminHandler.Handle("GET /metrics", metrics.Handler())
 	adminHandler.Handle("/", h.AdminHandler())
-	err = command.ServePair(runtimeCtx, *listen, *admin, h, adminHandler, logs)
+	err = command.ServePairWithTimeout(runtimeCtx, *listen, *admin, h, adminHandler, logs, writeTimeout)
 	stop()
 	healthErr := <-healthDone
 	h.CloseIdleConnections()

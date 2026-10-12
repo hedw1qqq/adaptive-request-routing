@@ -149,6 +149,8 @@ P0 — блокирует достоверный результат; P1 — об
 
 ## T14 — Реализовать runner и fault timeline
 
+- **Service configuration prerequisite (ADR0020):** creator передаёт exact config в router/replica `--config`, сравнивает startup projection/hash/actual GOMAXPROCS; scientific overrides запрещены. Controller применяет initial states с ACK. Acceptance включает uint64/zeros/all variants, CLI fail-before-artifacts, diagnostic failure, actual compiled race services с независимым Python audit и >3s response при разрешающем deadline. [Evidence](t14-service-config-verification.md); эта граница выполнена, общий run/collect остаётся открыт.
+
 - **Описание:** validate/plan/run/collect, Compose project isolation, warmup/barrier/events/drain/cleanup.
 - **Цель:** автоматизировать воспроизводимую процедуру без ручного вмешательства.
 - **Предусловия:** k6, admin API и контейнеры доступны.

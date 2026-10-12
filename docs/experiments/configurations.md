@@ -32,7 +32,7 @@
 | arrivals.preallocated_vus / max_vus | Из калибровки генератора; в серии фиксированы и равны для исключения динамического allocation |
 | deadlines.router_ms / client_ms / dial_ms | 2000 / 2500 / 200 |
 | router.max_inflight / request_limit_bytes | 4096 / 4096 |
-| health.probe_interval_ms / probe_timeout_ms | 200 / 100 |
+| health.probe_interval_ms / probe_timeout_ms | 200 / 100; timeout строго меньше interval (runtime health contract) |
 | health.failures / successes / cooldown_ms | 3 / 2 / 2000, точная state machine в interfaces |
 | policy.* | τ и коэффициенты по algorithms; неизвестные поля для выбранной policy отклоняются |
 | observations.slo_ms / scrape_interval_ms | 100 / 1000 |
