@@ -1,0 +1,71 @@
+package experiment
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func settingsFixture(t *testing.T) (composeServiceSettings, composeActualSettings) {
+	t.Helper()
+	c, o := deploymentFixture(t)
+	d, err := BuildComposeDeployment(c, "settings_run", o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var spec struct {
+		Services map[string]composeServiceSettings
+	}
+	if err := json.Unmarshal(d.JSON, &spec); err != nil {
+		t.Fatal(err)
+	}
+	w := spec.Services["router"]
+	a := composeActualSettings{CPUs: w.CPUs, MemoryBytes: w.MemoryBytes, PIDsLimit: w.PIDsLimit, User: w.User, ReadOnly: w.ReadOnly, Env: []string{"GOMAXPROCS=" + w.Environment["GOMAXPROCS"], "UNRELATED_PRIVATE=value"}, Networks: map[string]json.RawMessage{o.Project + "-data": json.RawMessage(`{}`)}, Ports: map[string][]DockerPortBinding{"8080/tcp": {{HostIP: "127.0.0.1", HostPort: "12005"}}, "9080/tcp": {{HostIP: "127.0.0.1", HostPort: "12006"}}}}
+	for _, m := range w.Volumes {
+		a.Mounts = append(a.Mounts, composeMount{Type: m.Type, Source: m.Source, Destination: m.Target, RW: !m.ReadOnly})
+	}
+	return w, a
+}
+
+func TestComposeSettingsRejectsChangedSurfaces(t *testing.T) {
+	for _, change := range []func(*composeActualSettings){
+		func(a *composeActualSettings) { a.CPUs = "4095" },
+		func(a *composeActualSettings) { a.MemoryBytes = 1 },
+		func(a *composeActualSettings) { a.PIDsLimit = 0 },
+		func(a *composeActualSettings) { a.User = "0:0" },
+		func(a *composeActualSettings) { a.ReadOnly = false },
+		func(a *composeActualSettings) { a.Env = append(a.Env, "GOMAXPROCS=9") },
+		func(a *composeActualSettings) { a.Networks["foreign"] = json.RawMessage(`{}`) },
+		func(a *composeActualSettings) { a.Ports["9080/tcp"][0].HostIP = "0.0.0.0" },
+		func(a *composeActualSettings) { a.Ports["9080/tcp"][0].HostPort = "13000" },
+		func(a *composeActualSettings) { a.Mounts[0].RW = true },
+		func(a *composeActualSettings) { a.Mounts[0].Destination = "/wrong" },
+	} {
+		w, a := settingsFixture(t)
+		change(&a)
+		if _, err := verifyComposeSettings("arr-run-0123456789ab", w, a); err == nil {
+			t.Fatal("changed settings accepted")
+		}
+	}
+}
+
+func TestComposeSettingsKeepsPrivateEnvOutOfSnapshot(t *testing.T) {
+	w, a := settingsFixture(t)
+	s, err := verifyComposeSettings("arr-run-0123456789ab", w, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(s)
+	if string(raw) == "" || s.EnvGOMAXPROCS != w.Environment["GOMAXPROCS"] || !s.SourcePathsMatch {
+		t.Fatal(s)
+	}
+	var snapshot map[string]any
+	_ = json.Unmarshal(raw, &snapshot)
+	if _, ok := snapshot["env"]; ok {
+		t.Fatal("full environment exposed")
+	}
+	a.Mounts[0].Source = "/provider/path/translation"
+	s, err = verifyComposeSettings("arr-run-0123456789ab", w, a)
+	if err != nil || s.SourcePathsMatch {
+		t.Fatal("provider path must remain explicitly unverified", s, err)
+	}
+}

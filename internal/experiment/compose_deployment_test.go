@@ -61,7 +61,7 @@ func TestComposeDeploymentExactConfigTopology(t *testing.T) {
 		t.Fatal(g)
 	}
 	env := g["environment"].(map[string]any)
-	if env["ARR_CLOCK_TOKEN"] != "${ARR_CLOCK_TOKEN:?required}" || env["ARR_CLOCK_ENDPOINT"] != "http://clock-relay:9082" {
+	if env["ARR_CLOCK_TOKEN"] != "${ARR_CLOCK_TOKEN:?required}" || env["ARR_CLOCK_ENDPOINT"] != "http://clock-relay:9082/clock/v1/probe" {
 		t.Fatal(env)
 	}
 	h := services["clock-relay"].(map[string]any)

@@ -24,3 +24,5 @@
 Ledger start: defb60e / CI38229551889 all3success, service config milestone завершён, предыдущий goal turn — progress. Общая execution граница на старте этого плана ещё не реализована.
 
 Ledger12.10: builder и базовый owner исполняются; actual9services/3networks/8starts/fresh generator и independent cleanup audit прошли. Failed runs/recovery не смешаны с passing data; [evidence](../development/t14-compose-owner-verification.md). Resource/readiness/actual membership checks и общий coordinator остаются следующим шагом. Whole executable-boundary review предусмотрено после интеграции, до закрытия T14.
+
+Ledger дополнение: VerifySettings + readiness helpers прошли pure/race/actual Docker/Python checks; clock endpoint path regression RED→GREEN. HostConfig и Env requests не заменяют runtime/cgroup/source proof. Next: coordinator startup/boot/ACK/owned producer+clock/timeline joins и collection, затем process faults/repeats.

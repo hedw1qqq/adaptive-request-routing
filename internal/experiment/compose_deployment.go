@@ -154,7 +154,7 @@ func BuildComposeDeployment(c Config, run string, o ComposeDeploymentOptions) (C
 	g := service("generator", o.Images.Generator, c.Resources.Generator, []string{"data", "clock"})
 	g["command"] = generatorArgs()
 	g["volumes"] = []any{configMount(), bind(filepath.Join(o.SourceRoot, "load"), "/work/load", true)}
-	g["environment"] = map[string]string{"GOMAXPROCS": strconv.Itoa(c.Resources.Generator.GOMAXPROCS), "ARR_LOAD_PLAN": "/data/load-plan.json", "ARR_CLOCK_ENDPOINT": "http://clock-relay:9082", "ARR_CLOCK_TOKEN": "${ARR_CLOCK_TOKEN:?required}"}
+	g["environment"] = map[string]string{"GOMAXPROCS": strconv.Itoa(c.Resources.Generator.GOMAXPROCS), "ARR_LOAD_PLAN": "/data/load-plan.json", "ARR_CLOCK_ENDPOINT": "http://clock-relay:9082/clock/v1/probe", "ARR_CLOCK_TOKEN": "${ARR_CLOCK_TOKEN:?required}"}
 	services["generator"] = g
 	h := service("clock-relay", o.AppImage, o.AuxiliaryResources, []string{"clock", "control"})
 	h["entrypoint"] = []string{"/clock-relay"}

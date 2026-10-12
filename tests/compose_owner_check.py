@@ -39,6 +39,17 @@ def check(root, verify_daemon=False):
     assert spec['networks']['clock']['internal'] is True
     assert spec['services']['generator']['networks'] == ['data', 'clock']
     assert spec['services']['clock-relay']['networks'] == ['clock', 'control']
+    if (root / 'settings.json').exists():
+        settings = read(root / 'settings.json')
+        assert {r['service'] for r in settings} == names and len(settings) == len(names)
+        for row in settings:
+            want = spec['services'][row['service']]
+            assert row['container_id'] == created[0]['container_ids'][row['service']]
+            assert (row['cpu_set'], row['memory_bytes'], row['pids_limit'], row['user'], row['read_only']) == (
+                want['cpuset'], want['mem_limit'], want['pids_limit'], want['user'], want['read_only'])
+            assert row['env_gomaxprocs'] == want['environment']['GOMAXPROCS']
+            assert set(row['networks']) == {proof['project'] + '-' + n for n in want['networks']}
+            assert isinstance(row['source_paths_match'], bool) and 'env' not in row
     for service, value in spec['services'].items():
         assert value['labels']['io.arr.run-id'] == proof['run_id']
         if service in ('generator', 'clock-relay'):

@@ -137,6 +137,16 @@ func TestComposeOwnerLive(t *testing.T) {
 	if err := p.Create(ctx); err != nil {
 		t.Fatal("actual Compose create", err)
 	}
+	var settings []ComposeSettingsSnapshot
+	for _, service := range []string{"router", "replica-1", "replica-2", "replica-3", "replica-4", "generator", "clock-relay", "prometheus", "grafana"} {
+		s, err := p.VerifySettings(ctx, service)
+		if err != nil {
+			t.Fatal("actual settings", service, err)
+		}
+		settings = append(settings, s)
+	}
+	settingsJSON, _ := json.Marshal(settings)
+	write("settings.json", settingsJSON)
 	if err := p.Create(ctx); err == nil {
 		t.Fatal("second create dispatch accepted")
 	}
@@ -155,6 +165,12 @@ func TestComposeOwnerLive(t *testing.T) {
 		if err := p.Start(ctx, service); err != nil {
 			t.Fatal(service, err)
 		}
+	}
+	readyCtx, readyCancel := context.WithTimeout(ctx, 15*time.Second)
+	readyErr := waitComposeReadiness(readyCtx, d.Targets, d.RouterAdminOrigin, d.ClockOrigin, run, token)
+	readyCancel()
+	if readyErr != nil {
+		t.Fatal("actual app/relay readiness", readyErr)
 	}
 	if id, err := p.ContainerID("generator"); err != nil || !dockerFullID.MatchString(id) {
 		t.Fatal("missing fresh generator", id, err)

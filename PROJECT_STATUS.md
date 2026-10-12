@@ -4,6 +4,8 @@
 
 ## Прогресс и evidence
 
+12.10.2026: VerifySettings и bounded app/relay readiness helpers добавлены к Compose owner; [evidence](docs/development/t14-compose-owner-verification.md). Actual9settings snapshots и4replica/router/relay ready прошли, Python verified config/spec/identity/cleanup. Full clock probe URL исправлен до запуска генератора. Env request не называется actual runtime GOMAXPROCS; source-path translation остаётся явно unverified. Общий coordinator/boot/startup/initial ACK/producer/collect/repeats/T15 открыты.
+
 12.10.2026: pure generated Compose deployment и базовый NewComposeOwner/Create/Start/Cleanup реализованы по [ADR0021](docs/adr/0021-owned-compose-execution.md); [actual evidence](docs/development/t14-compose-owner-verification.md). Real9containers/3networks,8starts с fresh generator; independent Python и daemon inventory подтвердили cleanup. Scientific source/resource/H1/H2=false. Resource/readiness verification, общий RunCompose/collect/repeats и T15 ещё требуются; T14 In Progress.
 
 12.10.2026: router/replica исполняют explicit resolved config через `--config`, pure startup projections и diagnostic hash/runtime по [ADR0020](docs/adr/0020-service-config-projection.md), [evidence](docs/development/t14-service-config-verification.md). Actual Linux race binaries:33router successes/33traces/34physical terminals (один direct до initial ACK), включая работу3.23s при deadline4.01s. Python independently verified config/raw; science/resource/H1/H2=false. Это prerequisite общего Compose creator/run/collect; T14 In Progress.
