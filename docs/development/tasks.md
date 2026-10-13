@@ -172,7 +172,7 @@ Committed snapshot/local image build mapping реализован по ADR0024; 
 
 ADR0026 step1 сохраняет actual container image_id и app execution arrays; [actual owned fixture](t15-owned-image-identity-verification.md). Для source pass ещё нужны immutable committed generator scripts, offline build/binary/run dependency verification и canonical manifest; старые runs не backfilled.
 
-Step2 owned generator inputs реализован, [evidence](t15-generator-input-verification.md). ADR0027 добавляет committed runner capture, before/after executable observations и полный offline app+generator+runner binder; [commands/evidence](t15-source-binding-verification.md). Новый committed compiled CLI/full-chain audit и остальные T15 gates ещё обязательны, Issue IP. Старые API fixtures без compiled runner proof остаются source unknown.
+Step2 owned generator inputs реализован, [evidence](t15-generator-input-verification.md). ADR0027 добавляет committed runner capture, before/after executable observations и полный offline app+generator+runner binder; [commands/evidence](t15-source-binding-verification.md). Actual committed58389f1 compiled CLI/full-chain source PASS; corrupted runner copy rejected, original pass; generator drops отдельно quality-invalid. Runtime/resources по [плану](../architecture/runtime-evidence-plan.md), canonical manifest, native/batch/index ещё обязательны, Issue IP. Старые API fixtures без compiled runner proof остаются source unknown.
 
 - **Описание:** manifest/checksum seal, event validation/reconciliation и external storage index.
 - **Цель:** исключить невосстановимые или неполные результаты.

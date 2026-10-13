@@ -22,4 +22,14 @@
 - В этом fixture planned390/actual383/drops7/gap0: generator gate **fail**, другие реализованные gates pass; source/runtime/precision/completion unknown. Functional completion не означает пригодность данных к исследованию. Report: `tmp/t15-runner-observation-normal-20261013.observed.json` вне raw.
 - Fresh whole-boundary reviewer: actual generator execution не был связан, failure marker ошибочно терялся при missing proof, empty/multiple inspect не отклонялся явно. Исправлены с negative tests. Дополнительный review compiler selection/verifier bridge/CI не выявил P1/P2; YAML/heredocs/bash syntax проверены.
 
-CI c63fb432 / 38460229964 all3SUCCESS подтверждён. Новый committed full-chain run и hosted CI проверяются после фиксации этого изменения; до их результата source pass не заявлен. T15 In Progress: runtime/host resources, canonical manifest/seal, native/batch integration и immutable attempt index остаются обязательными. Source pass доказывает consistency относительно trusted capture/OS/daemon, не authorship, точность времени или научный результат.
+## Actual committed full-chain run
+
+Commit `58389f1509dff9a20bb9b8b67d3a1e79877e9d5c`, evidence root `tmp/t15-full-source-3hj4aebj`: snapshot357files/2160141bytes, inventory `d741c9c52f85dd753aa5bd91f116c44905ff353af36349233ebc8a3afca4b67d`. Image `sha256:100370ba6ddece1b66621e7ee2a23136ee557c67aace6670dd75d99aaeb01bf9`; native runner Go1.27.2/windows/amd64 SHA `0ff16e7cca4cb5d8b54d49653f1b485a049e79547181b94d6cb5e970f32e5116`. Runner собран из build/source и запущен с generator SourceRoot этого же snapshot.
+
+Run `functional_source_3hj4aebj` completed/CLI exit0, actual daemon cleanup/raw/timeline/43payload hashes PASS. Offline binder и optional verify_run source gate **pass** для всей app+generator+runner chain; immutable full run inventory52files/1269864bytes SHA `07c3e2c70d1bdceaeb72fcdd65ae004dc06aaa1c92a900d6a872f2805fb3f2e3`. Before/after executable match. Original receipt остаётся functional и не backfilled. Внешний verification.json хранит independent source result.
+
+Planned390/actual386/terminal386/drops4/gap0: generator gate **fail**, classification `quality_invalid_generator_drops`. Standalone source_binding CLI exit0, strict verify_run CLI exit1 по качеству нагрузки; oracle не переписывает gate. Runtime/precision/measurement_completion unknown, research/H1/H2 false. Никакого scientific result.
+
+Actual negative: отдельная копия runner evidence с изменённым последним байтом executable отклонена source binder (`fail`, source_dependency_or_identity_invalid). Повторная проверка неизменённого оригинала pass. Negative report хранится отдельно; оригинальные proofs/raw не изменялись.
+
+CI c63fb432 / 38460229964 all3SUCCESS подтверждён. CI нового58389f1 / 38465429946 ещё выполняется (Go/schemas SUCCESS, container-functional in progress). T15 In Progress: runtime/host resources по [следующему плану](../architecture/runtime-evidence-plan.md), canonical manifest/seal, native/batch integration и immutable attempt index остаются обязательными. Source pass доказывает consistency относительно trusted capture/OS/daemon, не authorship, точность времени или научный результат.
