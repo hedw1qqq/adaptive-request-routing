@@ -97,6 +97,7 @@ jobs:
           import os, subprocess
           from pathlib import Path
           from scripts.build_provenance import prepare_snapshot, build_image
+          from scripts.image_binary_provenance import capture_binaries
           output = Path(os.environ['RUNNER_TEMP']) / 'committed-build-evidence'
           commit = subprocess.run(['git', '--no-replace-objects', 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
           prepared = prepare_snapshot(Path.cwd(), commit, output)
@@ -105,6 +106,13 @@ jobs:
           assert proof['status'] == 'built' and proof['commit'] == commit and not proof['source_dirty']
           assert not proof['compiler_verified'] and not proof['runtime_verified'] and not proof['research_results']
           print(commit, proof['image_id'], len(proof['source_files']), 'build evidence only; compiler/runtime gates pending')
+          binary = capture_binaries(output, Path(os.environ['RUNNER_TEMP']) / 'image-binary-evidence', context=context)
+          assert binary['status'] == 'captured' and binary['compiler_verified']
+          assert binary['image_id'] == proof['image_id'] and binary['commit'] == commit
+          assert all(binary[key] is False for key in ('source_verified', 'runtime_verified', 'resource_verified',
+                                                     'precision_verified', 'research_results', 'h1_eligible', 'h2_eligible'))
+          print(binary['image_id'], {role: value['buildinfo']['GoVersion'] for role, value in binary['binaries'].items()},
+                'actual binary metadata verified; run source/runtime binding pending')
           PY
       - name: Owned pinned Docker producer lifecycle and raw audit
         run: |
@@ -155,20 +163,14 @@ jobs:
           import os
           from pathlib import Path
           from scripts.verify_run import verify_run
+          from tests.observed_run_check import check_report
           root = Path(os.environ['RUNNER_TEMP'])
           for mode in ('normal', 'interrupt'):
               for directory in sorted((root / ('compose-batch-' + mode) / 'runs').iterdir()):
                   report = verify_run(directory)
-                  assert not report['research_results'] and not report['h1_eligible'] and not report['h2_eligible']
-                  assert report['gates']['integrity']['status'] == 'pass'
-                  for name in ('source', 'runtime', 'precision', 'measurement_completion'):
-                      assert report['gates'][name]['status'] == 'unknown'
-                  if report['receipt_status'] == 'completed':
-                      assert all(g['status'] == 'pass' for name, g in report['gates'].items()
-                                 if name not in ('source', 'runtime', 'precision', 'measurement_completion')), report
-                  else:
-                      assert report['receipt_status'] == 'aborted' and report['gates']['execution']['status'] == 'fail'
-                  print(mode, directory.name, {name: g['status'] for name, g in report['gates'].items()})
+                  classification = check_report(report)
+                  print(mode, directory.name, classification, report['observations'].get('arrival_counts'),
+                        {name: g['status'] for name, g in report['gates'].items()})
           PY
       - name: Offline normal and aborted batch retention round trip
         run: |

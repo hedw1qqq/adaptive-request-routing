@@ -168,7 +168,7 @@ P0 — блокирует достоверный результат; P1 — об
 
 Observed Compose per-run reconciliation реализован и проверен на actual completed/aborted artifacts; source/runtime/precision/completion gates unknown. Native/batch integration, canonical provenance/manifest и storage index остаются до полной приёмки.
 
-Committed snapshot/local image build mapping реализован по ADR0024 и [evidence](t15-build-provenance-verification.md); actual binary metadata и owned run image binding ещё обязательны. Requested toolchain не является observed compiler proof.
+Committed snapshot/local image build mapping реализован по ADR0024; actual binary metadata/hash mapping добавлен по ADR0025 и [evidence](t15-image-binary-verification.md). Owned run image binding ещё обязателен. Requested toolchain не является observed compiler proof; отдельный binary proof подтверждает GoVersion всех трёх ELF, не runtime или scientific eligibility.
 
 - **Описание:** manifest/checksum seal, event validation/reconciliation и external storage index.
 - **Цель:** исключить невосстановимые или неполные результаты.
