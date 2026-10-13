@@ -31,7 +31,7 @@ DAE — экспериментальная комбинация известны
 
 ## 4. Последовательность реализации
 
-Serial runtime `RunPreparedBatch` и owned `ComposeBatchInvoke` готовы, [evidence/ограничения](docs/development/t14-batch-runtime-verification.md). Reuse durable ledger и BatchRunLimits из frozen schedule; IO/cancel/unknown cleanup не отдавать external-invalid classifier. Следующая конкретная работа: separate short functional fixture schedule (не сокращать canonical jobs), actual serial batch и interruption с независимым ledger/hash audit, затем batch CLI и T15 verifier. Пока only synthetic executor fixtures/pure adapter checks; actual batch success не утверждается.
+Serial runtime `RunPreparedBatch`/`ComposeBatchInvoke` и отдельный `NewFunctionalBatch`/`RunFunctionalBatch` готовы, [evidence/ограничения](docs/development/t14-batch-runtime-verification.md). Actual normal и interruption raw прошли independent ledger/hash/daemon audit; fixture не сокращает canonical jobs и не scientific data. Reuse durable ledger и frozen BatchRunLimits; IO/cancel/unknown cleanup не отдавать external-invalid classifier. Следующая конкретная работа: batch CLI, ledger IO negative, затем T15 verifier. Hosted CI текущей ревизии и полностью завершённый fresh review второго milestone ещё не подтверждены.
 
 Batch preparation реализована по [ADR0022](docs/adr/0022-serial-batch-and-budget.md), [tests/evidence](docs/development/t14-batch-preparation-verification.md). Reuse NewPreparedBatch/Schedule/Resolve; только whole CellKey/Block groups, immutable templates, conservative two-attempt budgets. Не превращать preparation или functional completed в scientific validity. Compose receipt reserve теперь16KiB+512×N, native16KiB; не возвращать fixed16KiB для большого SHA map.
 

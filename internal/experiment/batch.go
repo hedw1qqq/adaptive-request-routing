@@ -81,10 +81,29 @@ type batchLedgerRow struct {
 	FailureReason   *string          `json:"failure_reason"`
 }
 
+type batchExecutionSource interface {
+	Schedule() BatchSchedule
+	resolveBatchLoad(int, int, string) (LoadResolution, *JobResolution, error)
+}
+
+func batchBlockRunCount(block BatchBlock) int {
+	if len(block.FunctionalRuns) > 0 {
+		return len(block.FunctionalRuns)
+	}
+	return len(block.Jobs)
+}
+
 // RunPreparedBatch performs functional serial orchestration. Invoke must own and
 // join its run lifecycle; Verify supplies evidence-backed external exclusions.
 // Neither callback nor a completed batch grants scientific eligibility.
 func RunPreparedBatch(parent context.Context, b *PreparedBatch, o BatchRuntimeOptions) (receipt BatchReceipt, result error) {
+	if b == nil {
+		return receipt, ErrBatchExecution
+	}
+	return runBatch(parent, b, o)
+}
+
+func runBatch(parent context.Context, b batchExecutionSource, o BatchRuntimeOptions) (receipt BatchReceipt, result error) {
 	if _, ok := parent.Deadline(); !ok || parent.Err() != nil || b == nil || o.Invoke == nil || o.Purpose != "functional" || !validControlID(o.BatchID) {
 		return receipt, ErrBatchExecution
 	}
@@ -149,11 +168,11 @@ func RunPreparedBatch(parent context.Context, b *PreparedBatch, o BatchRuntimeOp
 	for bi, block := range schedule.Blocks {
 		for attempt := 1; attempt <= batchMaxAttempts; attempt++ {
 			external := false
-			for ji := range block.Jobs {
+			for ji := 0; ji < batchBlockRunCount(block); ji++ {
 				if err := ctx.Err(); err != nil {
 					return receipt, err
 				}
-				assignment, err := newBatchAssignment(b, bi, ji, attempt, a.directory)
+				assignment, err := newBatchAssignment(b, bi, ji, attempt, a.directory, schedule.Limits)
 				if err != nil {
 					return receipt, err
 				}
@@ -204,7 +223,7 @@ func RunPreparedBatch(parent context.Context, b *PreparedBatch, o BatchRuntimeOp
 				if verdict.Kind == "external_invalid" {
 					external = true
 					receipt.ExternalInvalidAttempts++
-					for pending := ji + 1; pending < len(block.Jobs); pending++ {
+					for pending := ji + 1; pending < batchBlockRunCount(block); pending++ {
 						reason := "block_attempt_invalid"
 						if err := record(batchLedgerRow{Phase: "not_attempted", BlockIndex: bi, Attempt: attempt, JobIndex: pending, FailureReason: &reason}); err != nil {
 							return receipt, err
@@ -238,7 +257,7 @@ func RunPreparedBatch(parent context.Context, b *PreparedBatch, o BatchRuntimeOp
 	return receipt, nil
 }
 
-func newBatchAssignment(b *PreparedBatch, bi, ji, attempt int, directory string) (BatchAssignment, error) {
+func newBatchAssignment(b batchExecutionSource, bi, ji, attempt int, directory string, limits BatchLimits) (BatchAssignment, error) {
 	var runNonce [16]byte
 	var projectNonce [6]byte
 	if _, err := rand.Read(runNonce[:]); err != nil {
@@ -248,16 +267,11 @@ func newBatchAssignment(b *PreparedBatch, bi, ji, attempt int, directory string)
 		return BatchAssignment{}, err
 	}
 	runID := "br_" + hex.EncodeToString(runNonce[:])
-	job, err := b.Resolve(bi, ji, runID)
+	load, job, err := b.resolveBatchLoad(bi, ji, runID)
 	if err != nil {
 		return BatchAssignment{}, err
 	}
-	load, err := ResolveLoad(job.Config, ResolveOptions{RunID: runID, Endpoint: "http://router:8080/v1/work", WarmupSeconds: job.Plan.WarmupSeconds, DrainSeconds: job.Plan.DrainSeconds})
-	if err != nil {
-		return BatchAssignment{}, err
-	}
-	limits := b.schedule.Limits
-	return BatchAssignment{BlockIndex: bi, Attempt: attempt, JobIndex: ji, RunID: runID, Project: "arr-run-" + hex.EncodeToString(projectNonce[:]), Directory: filepath.Join(directory, "runs", runID), Resolution: load, CanonicalJob: &job, Limits: BatchRunLimits{RunTimeoutMS: limits.RunTimeoutMS, CleanupTimeoutMS: limits.CleanupTimeoutMS, ArtifactBudgetBytes: limits.PerRunArtifactBytes}}, nil
+	return BatchAssignment{BlockIndex: bi, Attempt: attempt, JobIndex: ji, RunID: runID, Project: "arr-run-" + hex.EncodeToString(projectNonce[:]), Directory: filepath.Join(directory, "runs", runID), Resolution: load, CanonicalJob: job, Limits: BatchRunLimits{RunTimeoutMS: limits.RunTimeoutMS, CleanupTimeoutMS: limits.CleanupTimeoutMS, ArtifactBudgetBytes: limits.PerRunArtifactBytes}}, nil
 }
 func cloneBatchAssignment(a BatchAssignment) BatchAssignment {
 	raw, _ := json.Marshal(a)

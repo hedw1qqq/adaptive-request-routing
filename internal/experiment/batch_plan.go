@@ -26,8 +26,9 @@ type BatchLimits struct {
 	ArtifactBudgetBytes int64 `json:"artifact_budget_bytes"`
 }
 type BatchBlock struct {
-	Selection BatchSelection `json:"selection"`
-	Jobs      []Job          `json:"jobs"`
+	Selection      BatchSelection   `json:"selection"`
+	Jobs           []Job            `json:"jobs"`
+	FunctionalRuns []LoadResolution `json:"functional_runs,omitempty"`
 }
 type BatchSchedule struct {
 	SchemaVersion        int               `json:"schema_version"`
@@ -54,8 +55,12 @@ type PreparedBatch struct {
 	resolvers map[string]*JobResolver
 }
 
+func validBatchLimits(limits BatchLimits) bool {
+	return limits.RunTimeoutMS > 0 && limits.RunTimeoutMS <= 900000 && limits.CleanupTimeoutMS > 0 && limits.CleanupTimeoutMS <= 300000 && limits.PerRunArtifactBytes >= 64<<10 && limits.PerRunArtifactBytes <= 1<<40 && limits.WallBudgetMS > 0 && limits.WallBudgetMS <= 90*24*60*60*1000 && limits.ArtifactBudgetBytes >= 64<<10 && limits.ArtifactBudgetBytes <= 1<<40
+}
+
 func NewPreparedBatch(options PlanOptions, templates map[string]Config, selected []BatchSelection, limits BatchLimits) (*PreparedBatch, error) {
-	if len(selected) == 0 || len(selected) > 1024 || limits.RunTimeoutMS <= 0 || limits.RunTimeoutMS > 900000 || limits.CleanupTimeoutMS <= 0 || limits.CleanupTimeoutMS > 300000 || limits.PerRunArtifactBytes < 64<<10 || limits.PerRunArtifactBytes > 1<<40 || limits.WallBudgetMS <= 0 || limits.WallBudgetMS > 90*24*60*60*1000 || limits.ArtifactBudgetBytes < 64<<10 || limits.ArtifactBudgetBytes > 1<<40 {
+	if len(selected) == 0 || len(selected) > 1024 || !validBatchLimits(limits) {
 		return nil, ErrBatchPlan
 	}
 	plan, err := BuildPlan(options)
@@ -116,22 +121,30 @@ func NewPreparedBatch(options PlanOptions, templates map[string]Config, selected
 	if len(wanted) != 0 || len(b.schedule.Blocks) == 0 {
 		return nil, ErrBatchPlan
 	}
-	b.schedule.WorstRunAttempts = b.schedule.Runs * batchMaxAttempts
-	perRun := limits.RunTimeoutMS + 2*limits.CleanupTimeoutMS + 30000 + int64(plan.CooldownSeconds)*1000
-	b.schedule.WorstWallMS = int64(b.schedule.WorstRunAttempts) * perRun
+	if err := completeBatchBudget(&b.schedule); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+func completeBatchBudget(schedule *BatchSchedule) error {
+	limits := schedule.Limits
+	schedule.WorstRunAttempts = schedule.Runs * batchMaxAttempts
+	perRun := limits.RunTimeoutMS + 2*limits.CleanupTimeoutMS + 30000 + int64(schedule.Plan.CooldownSeconds)*1000
+	schedule.WorstWallMS = int64(schedule.WorstRunAttempts) * perRun
 	// Two copies of the schedule plus bounded assignment/result rows for
 	// every possible run attempt, and fixed receipt/header space. Raw caps below
 	// cover retained per-run payloads, not a filesystem quota for staging.
-	raw, err := json.Marshal(b.schedule)
+	raw, err := json.Marshal(schedule)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	b.schedule.MetadataReserveBytes = 64<<10 + 2*int64(len(raw)) + int64(b.schedule.WorstRunAttempts)*(batchAssignmentMaxBytes+batchResultReserveBytes)
-	b.schedule.WorstArtifactBytes = int64(b.schedule.WorstRunAttempts)*limits.PerRunArtifactBytes + b.schedule.MetadataReserveBytes
-	if b.schedule.WorstWallMS > limits.WallBudgetMS || b.schedule.WorstArtifactBytes > limits.ArtifactBudgetBytes {
-		return nil, ErrBatchPlan
+	schedule.MetadataReserveBytes = 64<<10 + 2*int64(len(raw)) + int64(schedule.WorstRunAttempts)*(batchAssignmentMaxBytes+batchResultReserveBytes)
+	schedule.WorstArtifactBytes = int64(schedule.WorstRunAttempts)*limits.PerRunArtifactBytes + schedule.MetadataReserveBytes
+	if schedule.WorstWallMS > limits.WallBudgetMS || schedule.WorstArtifactBytes > limits.ArtifactBudgetBytes {
+		return ErrBatchPlan
 	}
-	return b, nil
+	return nil
 }
 
 func (b *PreparedBatch) Schedule() BatchSchedule {
@@ -150,4 +163,13 @@ func (b *PreparedBatch) Resolve(blockIndex, jobIndex int, runID string) (JobReso
 	}
 	job := b.schedule.Blocks[blockIndex].Jobs[jobIndex]
 	return b.resolvers[job.Profile].Resolve(job.PlanKey, LoadIdentity{RunID: runID, Endpoint: "http://router:8080/v1/work"})
+}
+
+func (b *PreparedBatch) resolveBatchLoad(bi, ji int, runID string) (LoadResolution, *JobResolution, error) {
+	job, err := b.Resolve(bi, ji, runID)
+	if err != nil {
+		return LoadResolution{}, nil, err
+	}
+	load, err := ResolveLoad(job.Config, ResolveOptions{RunID: runID, Endpoint: "http://router:8080/v1/work", WarmupSeconds: job.Plan.WarmupSeconds, DrainSeconds: job.Plan.DrainSeconds})
+	return load, &job, err
 }

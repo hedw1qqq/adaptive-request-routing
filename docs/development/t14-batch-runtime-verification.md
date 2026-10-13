@@ -22,4 +22,14 @@ Pure adapter tests проверяют projection identity/time/storage limits, �
 
 ## Осталось до завершения T14
 
-Отдельный short functional fixture schedule, actual serial owned runs и parent interruption, независимый Python ledger/hash audit, batch CLI. Нужны негативные проверки отказа durable записи и interruption в cooldown. T15 должен проверять payload hashes/config/runtime/source/completeness и frozen exclusion rules; текущая сверка receipt этого не доказывает. Все research/H1/H2 flags false. Ни batch preparation, ни completed execution не разрешают длительную main series.
+Batch CLI и негативная проверка отказа durable ledger записи. T15 должен проверять general payload/config/runtime/source/completeness и frozen exclusion rules; текущая сверка receipt этого не доказывает. Все research/H1/H2 flags false. Ни batch preparation, ни completed execution не разрешают длительную main series.
+
+## Short owned batch milestone
+
+13.10.2026: добавлен immutable `NewFunctionalBatch`/`RunFunctionalBatch`, отдельный functional_fixture_batch_schedule, максимум32runs/16blocks и короткие measurement/warmup. Private execution source переиспользует runtime и budget helper; канонические jobs/durations/seed/order не меняются. CanonicalJob у fixture null. Контрольный cancellation-in-cooldown test подтверждает один dispatch и отсутствие второго run.
+
+Фактический normal race run в `tmp/compose-batch-normal-20261012` завершился за312.02s:390/389clients,37hashes на каждый run, fresh projects и verified cleanup. Interrupted fixture в `tmp/compose-batch-interrupt-20261012` сохранила completed389 и aborted118clients/36hashes; общий receipt aborted, runs_attempted2/blocks_observed0. После смены tool session финальный exit code interruption test недоступен; не выдаём его за сохранённый PASS. Retained raw/ledger/receipts обоих batches прошли независимый `python -m tests.batch_check ... --verify-daemon` (для второго также --interrupt), включая отсутствие owned containers/networks в daemon. Hosted новый fixture даст отдельное свидетельство Go process exit.
+
+Auditor проверяет ровно один двух-run fixture: порядок assigned/finished, обязательный observed block summary для completed и его отсутствие для interrupted, полный scheduled set, config/load-plan связь с assignment, уникальные fresh identities, raw/receipt hashes, limits и cleanup. Это не general scientific verifier. Четыре негативных metadata-пробы сначала упали (missing summary/job, чужой retained config/plan принимались), после исправления проходят. Synthetic probes подменяют per-run checker только для изоляции batch metadata; реальные audits проверяют полный owned-run raw.
+
+Независимый reviewer подтвердил P2 completeness и указал config linkage; затем review прерван usage limit. Исправления проверены RED→GREEN, остальные изменения просмотрены исполнителем; полностью завершённое fresh review этой второй границы не утверждается. Исходный runtime прошёл отдельное полное review с исправлением IO failure. Scientific/resource/source/precision gates по-прежнему false; Docker app image f8bbacfa… построен ранее из dirty tree, не clean HEAD proof.

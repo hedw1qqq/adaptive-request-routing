@@ -65,6 +65,17 @@ jobs:
           ARR_K6_BINARY="$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" ARR_EXPERIMENT_BINARY="$RUNNER_TEMP/experiment" ARR_NATIVE_RUN_FIXTURE_DIR="$RUNNER_TEMP/native-run-fixtures" go test -race ./internal/experiment -run NativeRunLive -count=1 -v
           python -m tests.native_run_check --input "$RUNNER_TEMP/native-run-fixtures"
           python -m tests.job_resolution_check --experiment "$RUNNER_TEMP/experiment" --k6 "$RUNNER_TEMP/k6-v2.3.0-linux-amd64/k6" --output tmp
+      - name: Retain functional arrival-accounting failure diagnostics
+        if: failure()
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for directory in sorted(Path('tmp').glob('t13-synthetic_test_fixture-*')):
+              for path in sorted(directory.glob('*/generator-summary.json')) + sorted(directory.glob('*/arrival-accounting.json')):
+                  print(str(path))
+                  with path.open('rb') as stream:
+                      print(stream.read(16384).decode('utf-8', errors='replace'))
+          PY
   container-functional:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -110,6 +121,18 @@ jobs:
             if [ "$mode" = cli-interrupt ]; then audit_mode=interrupt; fi
             python -m tests.compose_run_check --input "$ARR_COMPOSE_RUN_FIXTURE_DIR" --mode "$audit_mode" --verify-daemon
           done
+      - name: Short serial owned batches and parent interruption (not research data)
+        run: |
+          export ARR_COMPOSE_APP_IMAGE="$(docker image inspect --format '{{.Id}}' adaptive-request-routing-functional:fixture)"
+          for mode in normal interrupt; do
+            export ARR_BATCH_COMPOSE_FIXTURE_DIR="$RUNNER_TEMP/compose-batch-$mode"
+            export ARR_BATCH_COMPOSE_MODE="$mode"
+            if [ "$mode" = normal ]; then unset ARR_BATCH_COMPOSE_MODE; fi
+            go test -race ./internal/experiment -run '^TestFunctionalBatchComposeLive$' -count=1 -v
+            audit_args=""
+            if [ "$mode" = interrupt ]; then audit_args="--interrupt"; fi
+            python -m tests.batch_check --input "$ARR_BATCH_COMPOSE_FIXTURE_DIR" $audit_args --verify-daemon
+          done
       - name: Retain bounded failed-run diagnostics in the private job log
         if: failure()
         run: |
@@ -117,7 +140,16 @@ jobs:
           import os
           from pathlib import Path
           root = Path(os.environ['RUNNER_TEMP'])
-          for directory in sorted(root.glob('compose-run-*')):
+          directories = list(root.glob('compose-run-*'))
+          for batch in sorted(root.glob('compose-batch-*')):
+              for name in ('execution-receipt.json', 'batch-ledger.jsonl'):
+                  path = batch / name
+                  if path.is_file():
+                      print(str(path))
+                      with path.open('rb') as stream:
+                          print(stream.read(16384).decode('utf-8', errors='replace'))
+              directories.extend((batch / 'runs').glob('*'))
+          for directory in sorted(directories):
               names = ['execution-receipt.json', 'ownership.jsonl', 'startup-observations.jsonl', 'settings.json', 'router.stderr', 'prometheus.stderr', 'grafana.stderr', 'k6.stderr']
               names += [path.name for path in sorted(directory.glob('replica-*.stderr'))]
               for name in names:
