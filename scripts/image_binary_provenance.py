@@ -139,8 +139,14 @@ def parse_image_export(raw, inspection, *, max_archive_bytes=MAX_ARCHIVE, max_un
                         isinstance(root.get('manifests'),list) and 0<len(root['manifests'])<=128 and
                         all(isinstance(d,dict) for d in root['manifests']), 'invalid root index shape')
                 roots = [d for d in root['manifests'] if d['digest'] == image_id]
-                require(len(roots) == 1, 'export root does not identify inspected image')
-                desc, visited = roots[0], set()
+                # Classic Docker storage identifies an image by config digest,
+                # while its OCI export root still describes the manifest/index.
+                # Only a single export root is allowed in that case, and the
+                # selected config must prove identity below; never guess by tag.
+                config_identity = not roots
+                require(len(roots) == 1 or (config_identity and len(root['manifests']) == 1),
+                        'export root does not uniquely identify inspected image')
+                desc, visited = (root['manifests'][0] if config_identity else roots[0]), set()
                 for _ in range(4):
                     require(desc['digest'] not in visited, 'cyclic image index')
                     visited.add(desc['digest'])
@@ -160,6 +166,7 @@ def parse_image_export(raw, inspection, *, max_archive_bytes=MAX_ARCHIVE, max_un
                         value['config']['mediaType'] == CONFIG, 'unsupported runtime manifest/config')
                 config_data = descriptor_blob(value['config'])
                 config_id, manifest_id = value['config']['digest'], desc['digest']
+                require(not config_identity or config_id == image_id, 'export config does not identify inspected image')
                 require(isinstance(value.get('layers'),list) and 0 < len(value['layers']) <= 128 and
                         all(isinstance(l,dict) for l in value['layers']), 'image layer count bound')
                 layers = value['layers']

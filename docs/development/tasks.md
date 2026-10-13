@@ -170,6 +170,8 @@ Observed Compose per-run reconciliation реализован и проверен
 
 Committed snapshot/local image build mapping реализован по ADR0024; actual binary metadata/hash mapping добавлен по ADR0025 и [evidence](t15-image-binary-verification.md). Owned run image binding ещё обязателен. Requested toolchain не является observed compiler proof; отдельный binary proof подтверждает GoVersion всех трёх ELF, не runtime или scientific eligibility.
 
+ADR0026 step1 сохраняет actual container image_id и app execution arrays; [actual owned fixture](t15-owned-image-identity-verification.md). Для source pass ещё нужны immutable committed generator scripts, offline build/binary/run dependency verification и canonical manifest; старые runs не backfilled.
+
 - **Описание:** manifest/checksum seal, event validation/reconciliation и external storage index.
 - **Цель:** исключить невосстановимые или неполные результаты.
 - **Предусловия:** определено резервируемое приватное хранилище raw.

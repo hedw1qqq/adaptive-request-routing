@@ -67,6 +67,15 @@ def metadata(role='router'):
 
 
 class ImageBinaryProvenanceTests(unittest.TestCase):
+    def test_oci_export_with_inspected_config_identity(self):
+        raw, inspection = fixture(oci=True)
+        expected = parse_image_export(raw, inspection)
+        result = parse_image_export(raw, inspection | {'Id': expected['config_id']})
+        self.assertEqual(result['image_id'], expected['config_id'])
+        self.assertEqual(result['binaries'], expected['binaries'])
+        with self.assertRaises(BinaryProvenanceError):
+            parse_image_export(raw, inspection | {'Id': 'sha256:'+'f'*64})
+
     def test_repeated_layer_refs_are_not_materialized_before_budget_check(self):
         layer = tar([('router',b'x'*(256<<10)),('replica',b'p'),('clock-relay',b'c')])
         diffs = [sha(layer)]*128

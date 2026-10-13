@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -13,6 +15,8 @@ type composeBind struct {
 	ReadOnly             bool `json:"read_only"`
 }
 type composeServiceSettings struct {
+	Entrypoint  []string          `json:"entrypoint"`
+	Command     []string          `json:"command"`
 	CPUs        string            `json:"cpuset"`
 	MemoryBytes int64             `json:"mem_limit"`
 	PIDsLimit   int64             `json:"pids_limit"`
@@ -28,6 +32,9 @@ type composeMount struct {
 	RW                        bool
 }
 type composeActualSettings struct {
+	ImageID     string                         `json:"image_id"`
+	Entrypoint  []string                       `json:"entrypoint"`
+	Command     []string                       `json:"command"`
 	CPUs        string                         `json:"cpu_set"`
 	MemoryBytes int64                          `json:"memory_bytes"`
 	PIDsLimit   int64                          `json:"pids_limit"`
@@ -44,6 +51,9 @@ type composeActualSettings struct {
 type ComposeSettingsSnapshot struct {
 	Service          string   `json:"service"`
 	ContainerID      string   `json:"container_id"`
+	ImageID          string   `json:"image_id"`
+	Entrypoint       []string `json:"entrypoint,omitempty"`
+	Command          []string `json:"command,omitempty"`
 	CPUSet           string   `json:"cpu_set"`
 	MemoryBytes      int64    `json:"memory_bytes"`
 	PIDsLimit        int64    `json:"pids_limit"`
@@ -56,6 +66,20 @@ type ComposeSettingsSnapshot struct {
 
 func verifyComposeSettings(project string, w composeServiceSettings, a composeActualSettings) (ComposeSettingsSnapshot, error) {
 	var s ComposeSettingsSnapshot
+	if len(w.Entrypoint) > 0 {
+		if !slices.Equal(a.Entrypoint, w.Entrypoint) || !slices.Equal(a.Command, w.Command) {
+			return s, ErrComposeOwnership
+		}
+		for _, mount := range a.Mounts {
+			root := path.Clean(mount.Destination)
+			for _, binary := range []string{"/router", "/replica", "/clock-relay"} {
+				if root == "/" || root == binary || strings.HasPrefix(binary, root+"/") {
+					return s, ErrComposeOwnership
+				}
+			}
+		}
+		s.Entrypoint, s.Command = slices.Clone(a.Entrypoint), slices.Clone(a.Command)
+	}
 	if a.CPUs != w.CPUs || a.MemoryBytes != w.MemoryBytes || a.PIDsLimit != w.PIDsLimit || a.User != w.User || a.ReadOnly != w.ReadOnly {
 		return s, ErrComposeOwnership
 	}
@@ -129,7 +153,8 @@ func (p *ComposeOwner) VerifySettings(ctx context.Context, service string) (Comp
 		return snapshot, ErrComposeOwnership
 	}
 	id := p.containers[service]
-	if _, err := p.inspectContainer(ctx, id); err != nil {
+	identity, err := p.inspectContainer(ctx, id)
+	if err != nil {
 		return snapshot, err
 	}
 	var spec struct {
@@ -142,7 +167,7 @@ func (p *ComposeOwner) VerifySettings(ctx context.Context, service string) (Comp
 	if !ok {
 		return snapshot, ErrComposeOwnership
 	}
-	format := `{"cpu_set":{{json .HostConfig.CpusetCpus}},"memory_bytes":{{json .HostConfig.Memory}},"pids_limit":{{json .HostConfig.PidsLimit}},"user":{{json .Config.User}},"read_only":{{json .HostConfig.ReadonlyRootfs}},"env":{{json .Config.Env}},"networks":{{json .NetworkSettings.Networks}},"ports":{{json .HostConfig.PortBindings}},"mounts":{{json .Mounts}}}`
+	format := `{"image_id":{{json .Image}},"entrypoint":{{json .Config.Entrypoint}},"command":{{json .Config.Cmd}},"cpu_set":{{json .HostConfig.CpusetCpus}},"memory_bytes":{{json .HostConfig.Memory}},"pids_limit":{{json .HostConfig.PidsLimit}},"user":{{json .Config.User}},"read_only":{{json .HostConfig.ReadonlyRootfs}},"env":{{json .Config.Env}},"networks":{{json .NetworkSettings.Networks}},"ports":{{json .HostConfig.PortBindings}},"mounts":{{json .Mounts}}}`
 	raw, err := p.daemon.command(ctx, "container", "inspect", "--format", format, id)
 	if err != nil {
 		return snapshot, err
@@ -151,10 +176,14 @@ func (p *ComposeOwner) VerifySettings(ctx context.Context, service string) (Comp
 	if err := json.Unmarshal(raw, &actual); err != nil {
 		return snapshot, errors.Join(ErrComposeOwnership, err)
 	}
+	if actual.ImageID != identity.ImageID {
+		return snapshot, ErrComposeOwnership
+	}
 	snapshot, err = verifyComposeSettings(p.opts.Deployment.Project, w, actual)
 	if err != nil {
 		return snapshot, err
 	}
 	snapshot.Service, snapshot.ContainerID = service, id
+	snapshot.ImageID = actual.ImageID
 	return snapshot, nil
 }
