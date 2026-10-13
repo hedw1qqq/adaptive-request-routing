@@ -15,6 +15,24 @@ validate_document = None
 load_document = json.loads
 
 
+def arrival_accounting(summary, *, backpressure=False):
+    planned, actual, dropped = (summary[key] for key in ('planned', 'actual', 'dropped_iterations'))
+    assert all(isinstance(value, int) and not isinstance(value, bool) and value >= 0
+               for value in (planned, actual, dropped))
+    gap = planned - actual - dropped
+    if backpressure:
+        # Pinned k6 may return on regDurationDone before processing remaining
+        # scheduled arrivals (executor/ramping_arrival_rate.go). An intentionally
+        # stalled observer fixture therefore cannot promise a one-arrival gap.
+        assert gap >= 0, ('backpressure observed counts exceed plan', planned, actual, dropped)
+    else:
+        assert abs(gap) <= 1, ('arrival boundary discrepancy', planned, actual, dropped)
+    return dict(schema_version=1, kind='functional_generator_arrival_accounting',
+                planned=planned, actual=actual, dropped_iterations=dropped,
+                unaccounted_planned=gap, within_one_boundary_arrival=abs(gap) <= 1,
+                observer_backpressure_fixture=backpressure, research_results=False)
+
+
 def run_case(binary, root, name, mode, rate=20, vus=8, delay=0, deadline=500, stall=False):
     case = root / name
     case.mkdir()
@@ -115,6 +133,9 @@ def run_case(binary, root, name, mode, rate=20, vus=8, delay=0, deadline=500, st
     assert len(summaries) == 1, (name, out)
     assert len(anchors) == 1 and anchors[0]['run_id'] == plan['run_id'] and anchors[0]['clock_probes'] == [], (name, anchors)
     summary = summaries[0]
+    # Retain parsed evidence even when a later accounting assertion fails.
+    (case / 'client-events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in events), 'utf-8')
+    (case / 'generator-summary.json').write_text(json.dumps(summary, indent=2), 'utf-8')
     if validate_document:
         validate_document('generator-summary', summary)
         validate_document('producer-anchor', anchors[0])
@@ -134,12 +155,10 @@ def run_case(binary, root, name, mode, rate=20, vus=8, delay=0, deadline=500, st
     elif name == 'success':
         assert summary['dropped_iterations'] == 0 and len(events) >= 20
         assert all(e['native_http_duration_ms'] is not None for e in events)
-    # The arrival exactly at scenario end can be cancelled by the executor;
-    # retain the boundary discrepancy rather than inventing a dropped iteration.
-    assert abs(summary['planned'] - summary['actual'] - summary['dropped_iterations']) <= 1
-    (case / 'client-events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in events), 'utf-8')
-    (case / 'generator-summary.json').write_text(json.dumps(summary, indent=2), 'utf-8')
-    print(name, 'functional pass', 'events=', len(events), 'drops=', summary['dropped_iterations'])
+    accounting = arrival_accounting(summary, backpressure=stall)
+    (case / 'arrival-accounting.json').write_text(json.dumps(dict(accounting, run_id=summary['run_id']), indent=2), 'utf-8')
+    print(name, 'functional pass', 'events=', len(events), 'drops=', summary['dropped_iterations'],
+          'unaccounted_planned=', accounting['unaccounted_planned'], 'research_results=false')
 
 
 def main():
