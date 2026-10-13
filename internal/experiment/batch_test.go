@@ -171,3 +171,34 @@ func TestBatchExecutorRejectsReceiptMismatchAndUnknownFailure(t *testing.T) {
 		})
 	}
 }
+
+func TestBatchLedgerWriteFailureStopsFurtherDispatch(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	b := runtimeBatchFixture(t)
+	root := filepath.Join(t.TempDir(), "batch")
+	var artifacts *runArtifacts
+	factory := func(directory string, budget, reserve int64) (*runArtifacts, error) {
+		a, err := newRunArtifactsWithReserve(directory, budget, reserve)
+		artifacts = a
+		return a, err
+	}
+	invoke := syntheticBatchInvoke(t, func(a BatchAssignment) {
+		// Close the actual descriptor after durable assignment. The subsequent
+		// finished record must hit a real OS write failure, not a fake verdict.
+		if err := artifacts.files["batch-ledger.jsonl"].file.Close(); err != nil {
+			t.Fatal(err)
+		}
+	})
+	r, err := runBatchWithArtifacts(ctx, b, BatchRuntimeOptions{Directory: root, BatchID: "ledger_io_failure", Purpose: "functional", Invoke: invoke}, factory)
+	if !errors.Is(err, ErrRunArtifacts) || r.RunsAttempted != 1 || r.BlocksObserved != 0 || r.ArtifactIOSuccess || r.Status != "invalid" {
+		t.Fatal("continued after loss of ledger durability", r, err)
+	}
+	rows, readErr := os.ReadFile(filepath.Join(root, "batch-ledger.jsonl"))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if strings.Count(string(rows), "\"phase\":\"assigned\"") != 1 || strings.Contains(string(rows), "\"phase\":\"finished\"") {
+		t.Fatal("fabricated durable completion", string(rows))
+	}
+}

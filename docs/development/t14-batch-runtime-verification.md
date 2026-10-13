@@ -22,7 +22,7 @@ Pure adapter tests проверяют projection identity/time/storage limits, �
 
 ## Осталось до завершения T14
 
-Batch CLI и негативная проверка отказа durable ledger записи. T15 должен проверять general payload/config/runtime/source/completeness и frozen exclusion rules; текущая сверка receipt этого не доказывает. Все research/H1/H2 flags false. Ни batch preparation, ни completed execution не разрешают длительную main series.
+General T15 verifier, storage/source/runtime/completeness и frozen exclusion rules; текущая сверка receipt этого не доказывает. Все research/H1/H2 flags false. Ни batch preparation, ни completed execution не разрешают длительную main series. CLI и ledger IO checks добавлены отдельным следующим milestone ниже.
 
 ## Short owned batch milestone
 
@@ -33,3 +33,5 @@ Batch CLI и негативная проверка отказа durable ledger �
 Auditor проверяет ровно один двух-run fixture: порядок assigned/finished, обязательный observed block summary для completed и его отсутствие для interrupted, полный scheduled set, config/load-plan связь с assignment, уникальные fresh identities, raw/receipt hashes, limits и cleanup. Это не general scientific verifier. Четыре негативных metadata-пробы сначала упали (missing summary/job, чужой retained config/plan принимались), после исправления проходят. Synthetic probes подменяют per-run checker только для изоляции batch metadata; реальные audits проверяют полный owned-run raw.
 
 Независимый reviewer подтвердил P2 completeness и указал config linkage; затем review прерван usage limit. Исправления проверены RED→GREEN, остальные изменения просмотрены исполнителем; полностью завершённое fresh review этой второй границы не утверждается. Исходный runtime прошёл отдельное полное review с исправлением IO failure. Scientific/resource/source/precision gates по-прежнему false; Docker app image f8bbacfa… построен ранее из dirty tree, не clean HEAD proof.
+
+13.10.2026: c5f31c3/CI38399353124 all3success, включая actual API normal/interruption и independent audit; hosted подтверждён Go process exit обеих fixtures. Старый локальный interruption exit остаётся недоступным, не заменяется задним числом. [CLI milestone и команды](batch-cli.md) проверены отдельно. `TestBatchLedgerWriteFailureStopsFurtherDispatch` закрывает реальный OS file descriptor после assignment и подтверждает один dispatch, отсутствие fabricated finished row, invalid receipt/IO=false. Private artifact factory доступна только внутренним tests, public BatchRuntimeOptions не позволяет заменить artifact owner.

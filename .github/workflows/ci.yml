@@ -124,13 +124,14 @@ jobs:
       - name: Short serial owned batches and parent interruption (not research data)
         run: |
           export ARR_COMPOSE_APP_IMAGE="$(docker image inspect --format '{{.Id}}' adaptive-request-routing-functional:fixture)"
-          for mode in normal interrupt; do
+          export ARR_BATCH_EXPERIMENT_BINARY="$RUNNER_TEMP/compose-experiment"
+          for mode in normal interrupt cli cli-interrupt; do
             export ARR_BATCH_COMPOSE_FIXTURE_DIR="$RUNNER_TEMP/compose-batch-$mode"
             export ARR_BATCH_COMPOSE_MODE="$mode"
             if [ "$mode" = normal ]; then unset ARR_BATCH_COMPOSE_MODE; fi
             go test -race ./internal/experiment -run '^TestFunctionalBatchComposeLive$' -count=1 -v
             audit_args=""
-            if [ "$mode" = interrupt ]; then audit_args="--interrupt"; fi
+            if [ "$mode" = interrupt ] || [ "$mode" = cli-interrupt ]; then audit_args="--interrupt"; fi
             python -m tests.batch_check --input "$ARR_BATCH_COMPOSE_FIXTURE_DIR" $audit_args --verify-daemon
           done
       - name: Retain bounded failed-run diagnostics in the private job log

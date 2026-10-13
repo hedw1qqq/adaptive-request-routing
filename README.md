@@ -4,7 +4,7 @@
 
 **Идёт инженерная реализация.** Реализованы все семь политик routing и абляции, публичный lifecycle, внешний consumer, single-attempt HTTP-router, common health, bounded HTTP-реплики и схемы/CI. Полный экспериментальный pipeline и научные результаты ещё не готовы. Начать с [HANDOFF_TO_SOL.md](HANDOFF_TO_SOL.md); фактическое состояние — [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
-T14: [owned single-run API](docs/development/t14-compose-run-verification.md) и [CLI run-compose](docs/development/compose-run-cli.md) выполняют create/startup/ACK/producer/clock/events/collect/cleanup; state, stop/start и cancellation проверены. Batch/repeats, T15 completeness/source/runtime и точность часов остаются открытыми.
+T14: [owned single-run API](docs/development/t14-compose-run-verification.md), [run-compose](docs/development/compose-run-cli.md) и [batch-plan/run-batch](docs/development/batch-cli.md) выполняют create/startup/ACK/producer/clock/events/collect/cleanup. Serial batch, whole-block repeat guards и interruption проверены; T15 general completeness/source/runtime и точность часов остаются открытыми.
 
 ## Что исследуем
 
@@ -40,7 +40,7 @@ flowchart LR
 
 1. Прочитать handoff, AGENTS и канонические контракты.
 2. Проверить фактический прогресс T01–T13 и открытые вопросы оборудования/кафедры в PROJECT_STATUS.
-3. Продолжить T14 batch/repeats/invalid guard и T15 accounting/provenance; [генератор](load/README.md), [control executor](docs/development/t14-control-verification.md) и [owned Docker adapter](docs/development/t14-docker-verification.md) реализованы, precision gates ещё не пройдены.
+3. Продолжить T15 accounting/provenance и общую приёмку T14; [генератор](load/README.md), [control executor](docs/development/t14-control-verification.md), [owned Docker](docs/development/t14-docker-verification.md) и [batch CLI](docs/development/batch-cli.md) реализованы, precision gates ещё не пройдены.
 4. До main runs завершить calibration, pilot и preregistration.
 
 Проверенные команды (Go1.27.2, Python≥3.10):
@@ -60,7 +60,7 @@ python -m unittest discover -s tests -p test_contracts.py
 
 По умолчанию mode=budget, preliminary=true: можно менять budgets и три E09 alpha через `--e09-rates`. Проверка зарегистрированных параметров: `go run ./cmd/experiment plan --mode registered --registration <path.json>`; файл и pilot provenance описаны в [configurations](docs/experiments/configurations.md). Registered mode проверяет phases/rates/hash sources, но не подтверждает precision/calibration и не разрешает main series.
 
-Функциональный Compose стенд: после установки `requirements/schema.lock` выполнить `python -m scripts.compose_functional` при доступном Docker engine Linux/amd64. Он собирает app image, запускает4replicas/router/Prometheus/Grafana/k6, проверяет raw и counters и очищает только свой project. Это короткая проверка ПО, не научный эксперимент. [Инструкция](infra/README.md), [evidence](docs/development/t14-compose-verification.md). Canonical job resolver и single owned run/collect готовы; batch/repeats и calibration provenance ещё не готовы. [Запуск через CLI](docs/development/compose-run-cli.md).
+Функциональный Compose стенд: после установки `requirements/schema.lock` выполнить `python -m scripts.compose_functional` при доступном Docker engine Linux/amd64. Он собирает app image, запускает4replicas/router/Prometheus/Grafana/k6, проверяет raw и counters и очищает только свой project. Это короткая проверка ПО, не научный эксперимент. [Инструкция](infra/README.md), [evidence](docs/development/t14-compose-verification.md). Canonical job resolver, owned run/collect и serial batch готовы; scientific classifier/calibration provenance ещё не готовы. [Single CLI](docs/development/compose-run-cli.md), [batch CLI](docs/development/batch-cli.md).
 
 Проверка конфигурации без запуска: `go run ./cmd/experiment validate --config tests/fixtures/contracts/config-valid.json`. Подготовка load-plan: `go run ./cmd/experiment resolve --config tests/fixtures/contracts/config-valid.json --run-id synthetic_check --endpoint http://router:8080/v1/work`. JSON output содержит explicit config, stages и проектные measurement offsets; C_ref/VU/resources fixture синтетические, `research_results=false`. [Контракт](docs/adr/0009-config-load-resolution.md), [проверка](docs/development/t14-config-verification.md). Canonical resolver доступен как `resolve-job --config <common-template> --plan-key <key from plan> --run-id <new-id> --endpoint <URL>`; [спецификация](docs/adr/0010-canonical-job-resolution.md) и [проверка72fixtures](docs/development/t14-job-verification.md). Single owned Compose run/collect доступен через run-compose; batch/repeats остаются T14.
 

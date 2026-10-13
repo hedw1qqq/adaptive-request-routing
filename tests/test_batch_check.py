@@ -91,3 +91,17 @@ class BatchAuditTests(unittest.TestCase):
 
     def test_retained_plan_linked_to_assignment(self):
         self.probe(run_mutation=lambda root: (root / 'load-plan.json').write_text('{"run_id":"foreign"}', 'utf-8'), should_fail=True)
+
+    def test_mapped_posix_root_is_explicit_and_rejects_foreign_identity(self):
+        def mutate(schedule, ledger):
+            for row in ledger:
+                if row['phase'] == 'assigned':
+                    a = row['assignment']
+                    a['directory'] = '/recorded/batch/runs/' + a['run_id']
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixture(root, mutate)
+            with patch('tests.batch_check.check_run'):
+                check(root, recorded_root='/recorded/batch')
+                with self.assertRaises(AssertionError):
+                    check(root, recorded_root='/foreign/batch')

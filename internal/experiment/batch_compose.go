@@ -3,6 +3,8 @@ package experiment
 import (
 	"context"
 	"errors"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -16,12 +18,33 @@ type ComposeBatchOptions struct {
 	AdminTimeout, DockerTimeout   time.Duration
 }
 
+// Validate checks deployment-wide syntax and bounds without daemon or file IO.
+// Image existence, source proof and actual requested settings remain run gates.
+func (o ComposeBatchOptions) Validate() error {
+	if !dockerContextName.MatchString(o.Context) || o.AdminTimeout <= 0 || o.AdminTimeout > 5*time.Second || o.DockerTimeout <= 0 || o.DockerTimeout > 5*time.Second || !dockerImageID.MatchString(o.AppImage) || !filepath.IsAbs(o.SourceRoot) || filepath.Clean(o.SourceRoot) != o.SourceRoot || strings.ContainsAny(o.SourceRoot, "\x00\r\n$") || o.AppUID < 1 || o.AppUID > 65535 || o.AppGID < 1 || o.AppGID > 65535 {
+		return ErrComposeRun
+	}
+	for _, image := range []string{o.Images.Generator, o.Images.Prometheus, o.Images.Grafana} {
+		if !composePinnedImage.MatchString(image) {
+			return ErrComposeRun
+		}
+	}
+	r := o.AuxiliaryResources
+	if !validCPUSet(r.CPUs) || r.MemoryMB < 1 || r.MemoryMB > 1048576 || r.GOMAXPROCS < 1 || r.GOMAXPROCS > 4096 {
+		return ErrComposeRun
+	}
+	return nil
+}
+
 // ComposeBatchInvoke owns a fresh Compose deployment per assignment. RunCompose
 // joins the producer and teardown before returning, including on cancellation.
 // A port bind race or any startup failure is returned without an adapter retry.
 func ComposeBatchInvoke(o ComposeBatchOptions) BatchInvoke {
 	return func(parent context.Context, a BatchAssignment) (ComposeExecutionReceipt, error) {
 		if err := parent.Err(); err != nil {
+			return ComposeExecutionReceipt{}, err
+		}
+		if err := o.Validate(); err != nil {
 			return ComposeExecutionReceipt{}, err
 		}
 		ports, release, err := ReserveComposePorts(a.Resolution.Config.Replicas.Count + 5)
@@ -45,7 +68,7 @@ func ComposeBatchInvoke(o ComposeBatchOptions) BatchInvoke {
 func composeBatchRunOptions(a BatchAssignment, o ComposeBatchOptions, ports []uint16) (ComposeRunOptions, error) {
 	var result ComposeRunOptions
 	l := a.Limits
-	if !dockerContextName.MatchString(o.Context) || o.AdminTimeout <= 0 || o.AdminTimeout > 5*time.Second || o.DockerTimeout <= 0 || o.DockerTimeout > 5*time.Second || a.RunID != a.Resolution.LoadPlan.RunID || l.RunTimeoutMS <= 0 || l.RunTimeoutMS > 900000 || l.CleanupTimeoutMS <= 0 || l.CleanupTimeoutMS > 300000 || l.ArtifactBudgetBytes < 64<<10 || l.ArtifactBudgetBytes > 1<<40 {
+	if o.Validate() != nil || a.RunID != a.Resolution.LoadPlan.RunID || l.RunTimeoutMS <= 0 || l.RunTimeoutMS > 900000 || l.CleanupTimeoutMS <= 0 || l.CleanupTimeoutMS > 300000 || l.ArtifactBudgetBytes < 64<<10 || l.ArtifactBudgetBytes > 1<<40 {
 		return result, ErrComposeRun
 	}
 	r, err := validateComposeResolution(a.Resolution)

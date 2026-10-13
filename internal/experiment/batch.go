@@ -104,13 +104,19 @@ func RunPreparedBatch(parent context.Context, b *PreparedBatch, o BatchRuntimeOp
 }
 
 func runBatch(parent context.Context, b batchExecutionSource, o BatchRuntimeOptions) (receipt BatchReceipt, result error) {
+	return runBatchWithArtifacts(parent, b, o, newRunArtifactsWithReserve)
+}
+
+// Private factory isolates filesystem failure tests; callers cannot replace the
+// production artifact owner through BatchRuntimeOptions or the CLI.
+func runBatchWithArtifacts(parent context.Context, b batchExecutionSource, o BatchRuntimeOptions, create func(string, int64, int64) (*runArtifacts, error)) (receipt BatchReceipt, result error) {
 	if _, ok := parent.Deadline(); !ok || parent.Err() != nil || b == nil || o.Invoke == nil || o.Purpose != "functional" || !validControlID(o.BatchID) {
 		return receipt, ErrBatchExecution
 	}
 	schedule := b.Schedule()
 	ctx, cancel := context.WithTimeout(parent, time.Duration(schedule.Limits.WallBudgetMS)*time.Millisecond)
 	defer cancel()
-	a, err := newRunArtifactsWithReserve(o.Directory, schedule.MetadataReserveBytes, receiptReserve)
+	a, err := create(o.Directory, schedule.MetadataReserveBytes, receiptReserve)
 	if err != nil {
 		return receipt, err
 	}

@@ -3,9 +3,11 @@ package experiment
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -17,8 +19,11 @@ func TestFunctionalBatchComposeLive(t *testing.T) {
 		t.Skip("ARR_BATCH_COMPOSE_FIXTURE_DIR not set")
 	}
 	mode := os.Getenv("ARR_BATCH_COMPOSE_MODE")
-	if mode != "" && mode != "interrupt" {
+	if mode != "" && mode != "interrupt" && mode != "cli" && mode != "cli-interrupt" {
 		t.Fatal("unsupported fixture mode")
+	}
+	if mode == "cli-interrupt" && runtime.GOOS == "windows" {
+		t.Skip("actual SIGINT requires Unix executable")
 	}
 	source, err := filepath.Abs("../..")
 	if err != nil {
@@ -50,7 +55,7 @@ func TestFunctionalBatchComposeLive(t *testing.T) {
 		c := runs[i].Config
 		c.Resources.Router.CPUs, c.Resources.Replica.CPUs, c.Resources.Generator.CPUs = "0", "0", "0"
 		c.Arrivals.PreallocatedVUs, c.Arrivals.MaxVUs = 16, 16
-		if mode == "interrupt" && i == 1 {
+		if (mode == "interrupt" || mode == "cli-interrupt") && i == 1 {
 			c.Arrivals.Stages[0].DurationS = 20
 			c.Events = []ConfigEvent{{OffsetS: 12, EventID: "fixture-pending", Type: "state", ReplicaIDs: []string{"replica-4"}, State: &FaultState{ServiceMultiplier: 2, Available: true}}}
 		}
@@ -96,11 +101,16 @@ func TestFunctionalBatchComposeLive(t *testing.T) {
 		<-done
 		return r, e
 	}
-	r, err := RunFunctionalBatch(ctx, b, BatchRuntimeOptions{Directory: root, BatchID: "owned_functional_fixture", Purpose: "functional", Invoke: invoke})
+	var r BatchReceipt
+	if mode == "cli" || mode == "cli-interrupt" {
+		r, err = batchCLILive(t, b, root, o, mode == "cli-interrupt")
+	} else {
+		r, err = RunFunctionalBatch(ctx, b, BatchRuntimeOptions{Directory: root, BatchID: "owned_functional_fixture", Purpose: "functional", Invoke: invoke})
+	}
 	if r.RunsAttempted != 2 || r.ExternalInvalidAttempts != 0 || !r.ArtifactIOSuccess || r.ResearchResults || r.H1Eligible || r.H2Eligible {
 		t.Fatal(r, err)
 	}
-	if mode == "interrupt" {
+	if mode == "interrupt" || mode == "cli-interrupt" {
 		if err == nil || r.Status != "aborted" || r.BlocksObserved != 0 {
 			t.Fatal(r, err)
 		}
@@ -108,4 +118,100 @@ func TestFunctionalBatchComposeLive(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	t.Logf("actual owned batch mode=%s runs=%d status=%s; no scientific seal", mode, r.RunsAttempted, r.Status)
+}
+
+func batchCLILive(t *testing.T, b *FunctionalBatch, root string, o ComposeBatchOptions, interrupt bool) (BatchReceipt, error) {
+	t.Helper()
+	binary := os.Getenv("ARR_BATCH_EXPERIMENT_BINARY")
+	if binary == "" {
+		t.Fatal("compiled batch binary required")
+	}
+	input := root + ".cli-inputs"
+	if err := os.Mkdir(input, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name string, value any) string {
+		path := filepath.Join(input, name)
+		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = json.NewEncoder(f).Encode(value)
+		closeErr := f.Close()
+		if err != nil || closeErr != nil {
+			t.Fatal(err, closeErr)
+		}
+		return path
+	}
+	s := b.Schedule()
+	limits := write("limits.json", s.Limits)
+	expected := write("schedule.json", s)
+	args := []string{"run-batch", "--limits", limits, "--expected-schedule", expected, "--output", root, "--batch-id", "owned_functional_fixture", "--purpose", "functional", "--timeout", "1h", "--source-root", o.SourceRoot, "--context", o.Context, "--app-image", o.AppImage, "--aux-cpus", o.AuxiliaryResources.CPUs}
+	for i, r := range s.Blocks[0].FunctionalRuns {
+		args = append(args, "--fixture-resolution", write(fmt.Sprintf("resolution-%d.json", i), r))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute)
+	defer cancel()
+	command := exec.CommandContext(ctx, binary, args...)
+	out, stderr := &boundedDockerOutput{limit: maxDockerStdout, cancel: cancel}, &boundedDockerOutput{limit: maxDockerStderr, cancel: cancel}
+	command.Stdout, command.Stderr, command.WaitDelay = out, stderr, time.Second
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	watchDone := make(chan error, 1)
+	if interrupt {
+		go func() {
+			tick := time.NewTicker(50 * time.Millisecond)
+			defer tick.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					watchDone <- ctx.Err()
+					return
+				case <-tick.C:
+					raw, err := os.ReadFile(filepath.Join(root, "batch-ledger.jsonl"))
+					if err != nil {
+						continue
+					}
+					for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+						var row batchLedgerRow
+						if json.Unmarshal([]byte(line), &row) != nil || row.Phase != "assigned" || row.JobIndex != 1 || row.Assignment == nil {
+							continue
+						}
+						directory := row.Assignment.Directory
+						_, bindingErr := os.Stat(filepath.Join(directory, "producer-binding.json"))
+						clients, clientErr := os.Stat(filepath.Join(directory, "client-events.jsonl"))
+						if bindingErr == nil && clientErr == nil && clients.Size() > 0 {
+							watchDone <- command.Process.Signal(os.Interrupt)
+							return
+						}
+					}
+				}
+			}
+		}()
+	} else {
+		watchDone <- nil
+	}
+	err := command.Wait()
+	cancel()
+	if watchErr := <-watchDone; watchErr != nil {
+		t.Fatal("batch CLI SIGINT observer", watchErr)
+	}
+	if out.overflow || stderr.overflow {
+		t.Fatal("batch CLI output exceeded bound")
+	}
+	if e := os.WriteFile(filepath.Join(input, "cli.stdout"), out.buffer.Bytes(), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(input, "cli.stderr"), stderr.buffer.Bytes(), 0600); e != nil {
+		t.Fatal(e)
+	}
+	var receipt BatchReceipt
+	if json.Unmarshal(out.buffer.Bytes(), &receipt) != nil {
+		t.Fatal("missing CLI receipt", err, stderr.buffer.String())
+	}
+	if err != nil && !interrupt {
+		t.Log(stderr.buffer.String())
+	}
+	return receipt, err
 }

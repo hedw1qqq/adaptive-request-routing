@@ -37,10 +37,19 @@ func newRunArtifacts(directory string, budget int64) (*runArtifacts, error) {
 }
 
 func newComposeRunArtifacts(directory string, budget int64, members int) (*runArtifacts, error) {
-	if members < 1 || members > 128 {
-		return nil, ErrRunArtifacts
+	if err := ValidateComposeArtifactBudget(budget, members); err != nil {
+		return nil, err
 	}
 	return newRunArtifactsWithReserve(directory, budget, receiptReserve+int64(members)*512)
+}
+
+// ValidateComposeArtifactBudget exposes the same pure reserve gate used before
+// creating per-run output, so a serial batch can reject all jobs up front.
+func ValidateComposeArtifactBudget(budget int64, members int) error {
+	if members < 1 || members > 128 || budget < 64<<10 || budget > 1<<40 || budget <= receiptReserve+int64(members)*512 {
+		return ErrRunArtifacts
+	}
+	return nil
 }
 
 func newRunArtifactsWithReserve(directory string, budget, reserve int64) (*runArtifacts, error) {

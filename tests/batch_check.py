@@ -1,7 +1,7 @@
 """Independent short owned-batch audit. This is not a scientific T15 seal."""
 import argparse
 import hashlib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 
 from tests.compose_run_check import check as check_run, read, rows
@@ -15,8 +15,12 @@ def digest(path):
     return h.hexdigest()
 
 
-def check(root, interrupted=False, verify_daemon=False):
+def check(root, interrupted=False, verify_daemon=False, recorded_root=None):
     root = root.resolve()
+    if recorded_root is not None:
+        recorded_root = PurePosixPath(recorded_root)
+        assert recorded_root.is_absolute() and '..' not in recorded_root.parts
+        assert '\\' not in str(recorded_root)
     receipt = read(root / 'execution-receipt.json')
     schedule = read(root / 'batch-schedule.json')
     ledger = rows(root / 'batch-ledger.jsonl')
@@ -63,7 +67,12 @@ def check(root, interrupted=False, verify_daemon=False):
             assert a['run_id'] == row['run_id'] and a['run_id'] not in identities and a['project'] not in identities
             identities.update((a['run_id'], a['project']))
             run_root = root / 'runs' / a['run_id']
-            assert Path(a['directory']).resolve() == run_root
+            if recorded_root is None:
+                assert Path(a['directory']).resolve() == run_root
+            else:
+                # Explicit archive/UNC mapping. All IO still stays under root;
+                # this only compares the original POSIX directory identity.
+                assert a['directory'] == str(recorded_root / 'runs' / a['run_id'])
             assert a['limits'] == {'run_timeout_ms': limits['run_timeout_ms'], 'cleanup_timeout_ms': limits['cleanup_timeout_ms'], 'artifact_budget_bytes': limits['per_run_artifact_bytes']}
             original = schedule['blocks'][a['block_index']]['functional_runs'][a['job_index']]
             resolution = a['resolution']
@@ -104,5 +113,6 @@ if __name__ == '__main__':
     parser.add_argument('--input', type=Path, required=True)
     parser.add_argument('--interrupt', action='store_true')
     parser.add_argument('--verify-daemon', action='store_true')
+    parser.add_argument('--recorded-root', help='original absolute POSIX batch root when auditing a mapped archive/UNC path')
     args = parser.parse_args()
-    check(args.input, args.interrupt, args.verify_daemon)
+    check(args.input, args.interrupt, args.verify_daemon, args.recorded_root)

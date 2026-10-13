@@ -32,6 +32,10 @@ Receipt reserve отдельно исправляется: native16KiB, Compose1
 
 ## Модули и checklist
 
+CLI boundary (scoped plan,13.10.2026): `batch-plan` выводит JSON schedule без IO/deployment; `run-batch` пересобирает его из тех же inputs и требует exact equality с `--expected-schedule` до dispatch. Canonical inputs: --delay-config/--cpu-config, repeated --select CellKey:Block, существующие shared plan flags (registered сохраняет source/frozen parameters). Functional inputs: repeated --fixture-resolution; смешивание с canonical/plan flags запрещено, kind остаётся отдельным. --limits — strict bounded JSON BatchLimits. Run CLI принимает --purpose functional, explicit --batch-id/output/context/app-image/aux-cpus, overall --timeout<=2h и требует покрытия conservative worst_wall_ms; это локальный execution guard, не изменение protocol или разрешение multiday study. Static options/lock validation перед runtime; callbacks classifier в CLI пока отсутствуют, поэтому неизвестная ошибка останавливает серию. Изменённый template/limit/order/registration между plan/run не silently accepted. SIGINT/SIGTERM родитель передаёт existing executor/owned teardown. New output directory exclusive; stdout compact receipt и nonzero error при invalid/aborted.
+
+Validation CLI: dry canonical whole-group count/order и fixture distinction, strict malformed/duplicate/unknown/oversize JSON, смешанные flags, ожидаемый schedule mismatch и слишком маленький/большой wall timeout до directory; actual compiled short batch и SIGINT с независимым retained raw/index audit. Source/precision/general T15 classifier остаются unverified. Не вводить CLI алгоритмические overrides.
+
 1. run_artifacts/compose_receipt_budget tests: private dynamic reserve, native regressions.
 2. batch_plan.go/tests: immutable canonical groups/resolution/budget, explicit selections и matched parameters.
 3. batch.go/ledger/tests: serial runtime, durable assignments/new IDs, whole-block repeats, two-invalid guard, canceled cooldown/recording/storage failures.

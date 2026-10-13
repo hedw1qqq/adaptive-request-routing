@@ -28,6 +28,12 @@ func run(args []string, output io.Writer) error {
 	return runContext(context.Background(), args, output)
 }
 func runContext(ctx context.Context, args []string, output io.Writer) error {
+	if len(args) != 0 && args[0] == "batch-plan" {
+		return batchPlanCommand(args[1:], output)
+	}
+	if len(args) != 0 && args[0] == "run-batch" {
+		return batchRunCommand(ctx, args[1:], output)
+	}
 	if len(args) != 0 && args[0] == "run-compose" {
 		return composeRunCommand(ctx, args[1:], output)
 	}
@@ -44,7 +50,7 @@ func runContext(ctx context.Context, args []string, output io.Writer) error {
 		return jobCommand(args, output)
 	}
 	if len(args) == 0 || args[0] != "plan" {
-		return errors.New("experiment: use validate, resolve, resolve-job, plan, run-native, run-compose or --version; batch/repeats remain separate")
+		return errors.New("experiment: use validate, resolve, resolve-job, plan, batch-plan, run-batch, run-native, run-compose or --version")
 	}
 	flags := flag.NewFlagSet("experiment plan", flag.ContinueOnError)
 	flags.SetOutput(output)
