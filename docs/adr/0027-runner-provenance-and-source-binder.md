@@ -1,0 +1,18 @@
+# ADR0027 — runner executable provenance и full source binder
+
+13.10.2026. Scoped senior-architect plan T15, продолжение ADR0026. Public API1/protocol2/formulas неизменны.
+
+## Контракты и порядок
+
+1. RunCompose до Create сохраняет runner-executable-before.json: actual os.Executable bytes/SHA256, runtime GoVersion/GOOS/GOARCH, run_id; без path/argv/Env. Regular stable file≤128MiB, streaming64KiB. После collect/cleanup повторяет observation в runner-executable-after.json, требует unchanged. IO/mutation — ErrRunArtifacts/fatal; raw/receipt source flags не повышаются. API test binary допустим как functional observation, но не как cmd/experiment source proof.
+2. `scripts/runner_provenance.py`: fresh output, compile cmd/experiment из verified committed build source snapshot через pinned local Go; native linux/amd64 или windows/amd64, CGO0/trimpath/buildvcs=false, scrub GO*/GIT* environment, GOTOOLCHAIN=local/GOWORK=off/GOENV=off. Record argv/tool SHA/version/raw buildinfo/executable SHA; source inventory before/after unchanged. Binary не исполняется этим capture. Atomic append-only runner-build-provenance.json, source/build proof SHA binding; failed output не становится compiled. Tool/compiler/daemon remain trusted, никакой authorship/attestation guarantee.
+3. Offline source binder проверяет Git commit/tree objects, complete bounded source/build/binary/runner payload hashes и image export descriptors/ELF/buildinfo; one commit/inventory across proofs. Owned run immutable inventory/receipt, app image/owner/settings/entrypoint/command/no executable overrides, generator copied scripts hashes against committed files, runner before/after against compiled executable. Missing historical evidence — unknown; known contradiction — fail. report source_verified=true только для полной app+generator+runner chain. Runtime/resource/precision/measurement completion/scientific flags отдельно и false/unknown. Не менять исходный receipt/raw.
+4. Integrate binder in observed verifier as explicit optional evidence inputs; canonical manifest/seal и native/batch/index по ADR0023 дальше. Bind source не означает valid science или completed execution. Будущие batch copies сохраняют dependencies/hash refs, не pathname guessing.
+
+## Risks и checks
+
+Go bootstrap executable может быть старее pinned module toolchain (actual Windows bootstrap1.23.6). При mismatch разрешён только explicit GOTOOLCHAIN=go<locked version> для SDK resolution; selected GOROOT/bin/go затем отдельно re-probed и используется с GOTOOLCHAIN=local. Bootstrap/selection/local observation и actual selected executable SHA сохраняются. Это не latest/auto выбор; при недоступном locked SDK capture fails. Возможен bounded SDK download через стандартный Go toolchain mechanism; compiler build дальше не меняет toolchain.
+
+Сравнение SHA доказывает consistency относительно trusted capture/OS, не защищает от контролирующего host/daemon злоумышленника. Before/after не исключает произвольную malicious mutation-and-restore; такая модель не заявлена. Loaded process observes current executable file; удалённый/replaced path приводит к fail/unknown, не к guessed digest. Capture cost вне measurement. Mutable checkout/old Docker tag не proof.
+
+RED→GREEN: executable bounds/symlink/mutation, matching self metadata without paths, compiler mismatch/GO env contamination, output no overwrite, source/proof mutation, wrong image/runner/script/commit/owner, missing legacy evidence. Actual committed build +compiled CLI run, independent full-chain audit, full relevant tests/race/fresh whole-boundary review/hosted CI; T15 IP до полного ADR0023 acceptance.

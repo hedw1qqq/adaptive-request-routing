@@ -82,6 +82,15 @@ def resign(root):
 
 
 class ReconciliationTests(unittest.TestCase):
+    def test_optional_source_evidence_is_explicit_and_not_science(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'run'; run_fixture(root)
+            evidence=dict(repo=tmp,build_root=Path(tmp)/'build',binary_root=Path(tmp)/'binary',runner_root=Path(tmp)/'runner')
+            report=verify_run(root,source_evidence=evidence)
+            self.assertEqual(report['gates']['source']['status'],'unknown')
+            self.assertFalse(report['h1_eligible']); self.assertFalse(report['h2_eligible'])
+            with self.assertRaises(ValueError): verify_run(root,source_evidence={'repo':tmp})
+
     def test_malformed_generator_mount_shape_returns_failed_gate(self):
         for spec in (dict(services=dict(generator=[])),dict(services=dict(generator=dict(volumes=[dict(target='/data',source=None)])))):
             with tempfile.TemporaryDirectory() as tmp:

@@ -14,6 +14,15 @@ def report():
 
 
 class ObservedRunCheckTests(unittest.TestCase):
+    def test_source_verified_fixture_requires_bound_inventory(self):
+        value=report(); value['gates']['source']['status']='pass'
+        value['input_inventory_sha256']='a'*64
+        value['observations']['source_binding']=dict(kind='owned_run_source_binding',status='pass',scope='app_generator_runner',
+                                                    source_verified=True,run_inventory_sha256='a'*64)
+        self.assertEqual(check_report(value,expected_source='pass'),'observed_consistent')
+        with self.assertRaises(ValueError): check_report(value)
+        value['observations']['source_binding']['run_inventory_sha256']='b'*64
+        with self.assertRaises(ValueError): check_report(value,expected_source='pass')
     def test_completed_fixture_cannot_hide_invalid_generator_input(self):
         value=report()
         value['gates']['generator_input']=dict(status='fail',reasons=['generator_input_invalid'])

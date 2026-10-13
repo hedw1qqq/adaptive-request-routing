@@ -291,8 +291,11 @@ def verify_timeline(reader, config, run_id, start, end):
     return gate('pass' if applied else 'fail', *([] if applied else ['control_not_applied']))
 
 
-def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 30):
+def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 30, source_evidence=None):
     require(type(max_events) is int and 1 <= max_events <= 10000000, 'invalid aggregate event bound')
+    require(source_evidence is None or (isinstance(source_evidence,dict) and
+            {'repo','build_root','binary_root','runner_root'} <= source_evidence.keys() <= {'repo','build_root','binary_root','runner_root','go'}),
+            'invalid source evidence options')
     root = Path(root).absolute()
     names = ('integrity', 'execution', 'configuration', 'events', 'generator', 'timeline', 'physical',
              'clock_binding', 'generator_input', 'source', 'runtime', 'precision', 'measurement_completion')
@@ -316,6 +319,14 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
         # early schema/config failures. Source mutation never stays integrity pass.
         if check('integrity', lambda: inventory(root, max_files=max_files, max_bytes=max_bytes) == before) is False:
             report['gates']['integrity'] = gate('fail', 'source_changed_during_verification')
+        if source_evidence is not None:
+            if report['gates']['integrity']['status']!='pass': report['gates']['source']=gate('fail','base_integrity_invalid')
+            else:
+                from scripts.source_binding import bind_source
+                bound=bind_source(run_root=root,**source_evidence)
+                require(bound['status']!='pass' or bound['run_inventory_sha256']==report['input_inventory_sha256'],'source binding inventory mismatch')
+                report['observations']['source_binding']=bound
+                report['gates']['source']=gate(bound['status'],*bound['reasons'])
         return report
     hashes = {e['path']: e['sha256'] for e in before['files']}
     reader = RunReader(root, hashes, max_events)
@@ -403,8 +414,14 @@ def main():
     parser.add_argument('--max-events', type=int, default=MAX_EVENTS)
     parser.add_argument('--max-files', type=int, default=10000)
     parser.add_argument('--max-bytes', type=int, default=1 << 30)
+    for name in ('build','binary','runner'): parser.add_argument('--source-'+name+'-root',type=Path)
+    parser.add_argument('--source-repo',type=Path,default=Path.cwd())
+    parser.add_argument('--source-go',default='go')
     args = parser.parse_args()
-    result = verify_run(args.input, max_events=args.max_events, max_files=args.max_files, max_bytes=args.max_bytes)
+    roots=[args.source_build_root,args.source_binary_root,args.source_runner_root]
+    if any(r is not None for r in roots) and not all(r is not None for r in roots): parser.error('all three source roots are required together')
+    evidence=None if roots[0] is None else dict(repo=args.source_repo,build_root=roots[0],binary_root=roots[1],runner_root=roots[2],go=args.source_go)
+    result = verify_run(args.input, max_events=args.max_events, max_files=args.max_files, max_bytes=args.max_bytes, source_evidence=evidence)
     print(json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False))
     # Unknown scientific prerequisites never become a valid-run exit code.
     return 1 if any(g['status'] == 'fail' for g in result['gates'].values()) else 0

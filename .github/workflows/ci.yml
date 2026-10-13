@@ -98,6 +98,7 @@ jobs:
           from pathlib import Path
           from scripts.build_provenance import prepare_snapshot, build_image
           from scripts.image_binary_provenance import capture_binaries
+          from scripts.runner_provenance import build_runner
           output = Path(os.environ['RUNNER_TEMP']) / 'committed-build-evidence'
           commit = subprocess.run(['git', '--no-replace-objects', 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
           prepared = prepare_snapshot(Path.cwd(), commit, output)
@@ -113,6 +114,9 @@ jobs:
                                                      'precision_verified', 'research_results', 'h1_eligible', 'h2_eligible'))
           print(binary['image_id'], {role: value['buildinfo']['GoVersion'] for role, value in binary['binaries'].items()},
                 'actual binary metadata verified; run source/runtime binding pending')
+          runner = build_runner(output, Path(os.environ['RUNNER_TEMP']) / 'runner-build-evidence')
+          assert runner['compiler_verified'] and not runner['source_verified'] and not runner['research_results']
+          print(runner['commit'], runner['binary_sha256'], runner['buildinfo']['GoVersion'], 'compiled runner only')
           PY
       - name: Owned pinned Docker producer lifecycle and raw audit
         run: |
@@ -134,7 +138,14 @@ jobs:
           export ARR_COMPOSE_APP_IMAGE="$(docker image inspect --format '{{.Id}}' adaptive-request-routing-functional:fixture)"
           go build -race -o "$RUNNER_TEMP/compose-experiment" ./cmd/experiment
           export ARR_COMPOSE_EXPERIMENT_BINARY="$RUNNER_TEMP/compose-experiment"
+          fixture_app_image="$ARR_COMPOSE_APP_IMAGE"
           for mode in normal faults interrupt cli cli-interrupt; do
+            export ARR_COMPOSE_APP_IMAGE="$fixture_app_image"
+            export ARR_COMPOSE_EXPERIMENT_BINARY="$RUNNER_TEMP/compose-experiment"
+            if [ "$mode" = cli ]; then
+              export ARR_COMPOSE_APP_IMAGE="$(cat "$RUNNER_TEMP/committed-build-evidence/image.id")"
+              export ARR_COMPOSE_EXPERIMENT_BINARY="$RUNNER_TEMP/runner-build-evidence/experiment"
+            fi
             export ARR_COMPOSE_RUN_MODE="$mode"
             if [ "$mode" = normal ]; then unset ARR_COMPOSE_RUN_MODE; fi
             export ARR_COMPOSE_RUN_FIXTURE_DIR="$RUNNER_TEMP/compose-run-$mode"
@@ -143,6 +154,25 @@ jobs:
             if [ "$mode" = cli ]; then audit_mode=normal; fi
             if [ "$mode" = cli-interrupt ]; then audit_mode=interrupt; fi
             python -m tests.compose_run_check --input "$ARR_COMPOSE_RUN_FIXTURE_DIR" --mode "$audit_mode" --verify-daemon
+            if [ "$mode" = cli ]; then
+              python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.verify_run import verify_run
+          from scripts.build_provenance import save_document
+          from tests.observed_run_check import check_report
+          root = Path(os.environ['RUNNER_TEMP'])
+          report = verify_run(Path(os.environ['ARR_COMPOSE_RUN_FIXTURE_DIR']), source_evidence=dict(
+              repo=Path.cwd(), build_root=root/'committed-build-evidence', binary_root=root/'image-binary-evidence',
+              runner_root=root/'runner-build-evidence'))
+          classification = check_report(report, expected_source='pass')
+          save_document(root/'cli-source-binding.json', report)
+          assert report['gates']['source']['status'] == 'pass'
+          assert not report['research_results'] and not report['h1_eligible'] and not report['h2_eligible']
+          assert all(report['gates'][name]['status'] == 'unknown' for name in ('runtime','precision','measurement_completion'))
+          print(classification, 'actual compiled CLI source chain PASS; runtime/precision/science pending')
+          PY
+            fi
           done
       - name: Short serial owned batches and parent interruption (not research data)
         run: |

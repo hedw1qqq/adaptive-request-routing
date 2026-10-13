@@ -125,6 +125,11 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		return receipt, err
 	}
 	defer func() { result = errors.Join(result, verifyComposeGenerator(a, inputs)) }()
+	runnerPath, runnerBefore, err := captureComposeRunner(a, r.LoadPlan.RunID)
+	if err != nil {
+		return receipt, err
+	}
+	defer func() { result = errors.Join(result, verifyComposeRunner(a, runnerPath, runnerBefore)) }()
 	var tokenBytes [32]byte
 	if _, err := rand.Read(tokenBytes[:]); err != nil {
 		return receipt, err

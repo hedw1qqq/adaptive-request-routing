@@ -2,11 +2,16 @@
 from scripts.validate_contracts import require
 
 
-def check_report(report):
+def check_report(report,expected_source='unknown'):
     require(all(report[key] is False for key in ('research_results','h1_eligible','h2_eligible')), 'functional report claimed science')
     gates = report['gates']
     require(gates['integrity']['status']=='pass', 'fixture integrity failed')
-    for name in ('source','runtime','precision','measurement_completion'):
+    require(expected_source in ('unknown','pass') and gates['source']['status']==expected_source,'unexpected source prerequisite')
+    if expected_source=='pass':
+        binding=report['observations']['source_binding']
+        require(binding['kind']=='owned_run_source_binding' and binding['status']=='pass' and binding['scope']=='app_generator_runner' and
+                binding['source_verified'] is True and binding['run_inventory_sha256']==report['input_inventory_sha256'],'unbound source promotion')
+    for name in ('runtime','precision','measurement_completion'):
         require(gates[name]['status']=='unknown', 'unverified fixture prerequisite promoted')
     if report['receipt_status']=='aborted':
         require(gates['execution']['status']=='fail', 'partial execution promoted')
