@@ -134,6 +134,23 @@ jobs:
             if [ "$mode" = interrupt ] || [ "$mode" = cli-interrupt ]; then audit_args="--interrupt"; fi
             python -m tests.batch_check --input "$ARR_BATCH_COMPOSE_FIXTURE_DIR" $audit_args --verify-daemon
           done
+      - name: Offline normal and aborted batch retention round trip
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.artifact_retention import inventory, archive, verify_archive, restore
+          root = Path(os.environ['RUNNER_TEMP'])
+          for mode in ('normal', 'interrupt'):
+              source = root / ('compose-batch-' + mode)
+              bundle = root / ('retained-batch-' + mode + '.zip')
+              restored = root / ('restored-batch-' + mode)
+              before = inventory(source)
+              archive(source, bundle)
+              restore(bundle, restored)
+              assert before == verify_archive(bundle) == inventory(restored) == inventory(source)
+              print(mode, len(before['files']), before['total_bytes'], before['receipt_identity']['status'], 'storage-only PASS')
+          PY
       - name: Retain bounded failed-run diagnostics in the private job log
         if: failure()
         run: |

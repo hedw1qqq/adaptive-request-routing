@@ -4,6 +4,8 @@
 
 ## Прогресс и evidence
 
+13.10.2026: T15 storage envelope реализован по [ADR0023](docs/adr/0023-artifact-verification-and-retention.md), [команды/evidence](docs/development/t15-retention-verification.md). Fresh review4P2 воспроизведены RED→GREEN; Windows/Linux16tests и полный Python52tests PASS. Actual normal91files/2553276bytes и aborted90files/2169438bytes прошли offline archive/restore с exact inventory equality, raw untouched. T15 In Progress: general verifier/provenance/canonical manifest/batch index ещё требуются. Exact T14 CLI80bb49a CI38403529831 all3success подтверждён; storage milestone hosted CI проверяется отдельно после push.
+
 13.10.2026: c5f31c3/CI38399353124 all3success (short API normal/interruption + audit). Добавлены batch-plan/run-batch, frozen typed schedule equality, static validation всех configs и receipt reserve. [Команды/evidence](docs/development/batch-cli.md): actual Windows CLI exit0/390+390, Linux real SIGINT race PASS151.77s/390+127 и independent raw/ledger/daemon audit. Fresh CLI review два P2, оба RED→GREEN; ledger real descriptor-write failure проверен. T14 IP до T15/general source/runtime/completeness/eligibility gates; hosted CI этой CLI ревизии ещё проверяется после push.
 
 13.10.2026: отдельный short functional batch schedule и shared executor реализованы. Actual normal312.02s/390+389clients и retained interrupted389+118clients прошли independent Python raw/ledger/hash/daemon audit; interrupted Go exit code после смены tool session недоступен. [Границы evidence](docs/development/t14-batch-runtime-verification.md). Partial fresh review нашёл P2 auditor completeness/config linkage, четыре probes RED→GREEN; review затем прерван usage limit. [Исправление functional backpressure harness](docs/development/t13-backpressure-accounting-verification.md) сохраняет unaccounted planned, не ослабляет scientific gates; локально9cases прошли, старый CI4dbb078 остаётся failed. Batch CLI/ledger IO negative/T15 ещё требуются; T14 IP.
@@ -52,7 +54,8 @@
 | T12 | Выполнено | e21b4c0 receipt, 7cc1a51 raw/trace/health/metrics/dashboard artifacts; hosted CI 38051882456 success; [проверка](docs/development/t12-verification.md); Grafana runtime gate — T14 |
 | T13 | Выполнено | 559138b; hosted CI 38052664739 success, включая k6 functional/schema checks; [проверка](docs/development/t13-verification.md); precision bound не установлен |
 | T14 | В работе: planner/jobs, owned Compose API/CLI, serial batch/adapter/fixture/CLI | [Actual runs/runtime](docs/development/t14-batch-runtime-verification.md), [batch CLI](docs/development/batch-cli.md); T15/general provenance/completeness и scientific prerequisite gates ещё требуются |
-| T15–T28 | Не выполнено | Artifacts, analysis, calibration/pilot и научная часть |
+| T15 | В работе | Bounded retention/actual archive restore готовы; general verifier, provenance/canonical manifest/index ещё требуются |
+| T16–T28 | Не выполнено | Analysis, calibration/pilot и научная часть |
 
 Producer clock milestone10.10.2026: actual k6 scenario.startTime/first-iteration ARR_ANCHOR, optional3setup probes, bounded host handler/one-shot Bind и offline-recomputable conditional interval реализованы по [ADR0013](docs/adr/0013-producer-clock-binding.md). Native pinned k6 bound/passive/failed-probe checks, Go/race, Python21tests и4Go→Python records проходят;161k6assertions и9functional scenarios/224client events/9anchors проверены. [Evidence](docs/development/t14-producer-clock-verification.md). Clock bound=null/H1/H2=false: это не precision certification. Docker producer/private listener/streaming runtime integration ещё требуется.
 

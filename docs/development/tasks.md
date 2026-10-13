@@ -164,6 +164,8 @@ P0 — блокирует достоверный результат; P1 — об
 
 ## T15 — Реализовать артефакты и архивирование
 
+**Текущее evidence:** bounded offline retention/actual normal+aborted round-trip готовы; [проверки](t15-retention-verification.md). General reconciliation, canonical manifest/provenance и immutable per-attempt index не завершены; Issue In Progress. Четыре reviewer P2 исправлены с негативными tests, gates не ослаблены.
+
 - **Описание:** manifest/checksum seal, event validation/reconciliation и external storage index.
 - **Цель:** исключить невосстановимые или неполные результаты.
 - **Предусловия:** определено резервируемое приватное хранилище raw.
