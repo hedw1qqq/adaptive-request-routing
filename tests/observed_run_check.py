@@ -12,6 +12,10 @@ def check_report(report):
         require(gates['execution']['status']=='fail', 'partial execution promoted')
         return 'aborted'
     require(report['receipt_status']=='completed', 'unexpected functional execution status')
+    if 'generator_input' in gates:
+        require(gates['generator_input']['status']=='pass' or
+                gates['generator_input']==dict(status='unknown',reasons=['legacy_without_generator_capture']),
+                'generator input contradiction')
     for name in ('execution','configuration','events','timeline','physical','clock_binding'):
         require(gates[name]['status']=='pass', 'functional observation contradiction')
     if gates['generator']['status']=='pass': return 'observed_consistent'

@@ -120,6 +120,11 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	if err := prepareComposeInput(a, r, d.PrometheusJSON); err != nil {
 		return receipt, err
 	}
+	inputs, err := prepareComposeGenerator(a, o.Deployment.SourceRoot)
+	if err != nil {
+		return receipt, err
+	}
+	defer func() { result = errors.Join(result, verifyComposeGenerator(a, inputs)) }()
 	var tokenBytes [32]byte
 	if _, err := rand.Read(tokenBytes[:]); err != nil {
 		return receipt, err

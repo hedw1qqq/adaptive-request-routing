@@ -38,6 +38,8 @@ Required: resolution/output/context/app-image/purpose=functional/aux-cpus. Optio
 
 Project name random arr-run12hex; host ports distinct и зарезервированы вместе, освобождаются перед RunCompose. Bind race — invalid без нового port/project retry. Actual ports и full identities сохраняются в compose/admin/ownership artifacts. Владелец не удаляет чужие IDs или внешнее поколение процесса.
 
+По ADR0026 generator читает owned `input/load` copies core.mjs/workload.mjs, а не изменяемый checkout bind. До Create сохраняются private scripts и generator-source-before.json; после cleanup — generator-source-after.json с проверкой неизменности. Каждый script≤1MiB/nonempty/regular; source_root служит только источником начальной копии. Payload budget включает private scripts, readable copies отдельно bounded2MiB; staging/input hard quota пока не подтверждена. Copy mismatch/IO — fatal ErrRunArtifacts, не scientific external_invalid.
+
 При failure после artifact ownership CLI печатает JSON receipt в stdout и возвращает nonzero; error — stderr. Ctrl+C/SIGTERM проходят через signal-aware main, сохраняют partial aborted receipt и независимый cleanup. Нельзя hard-kill CLI и считать cleanup verified. Timeout execution плюс две отдельные collection/deletion стадии могут занять до timeout+2×cleanup-timeout, дополнительно producer Close имеет собственный bounded budget. Payload budget не filesystem quota для staging.
 
 Prometheus config: hashed private payload0600 и отдельная input copy0644 для UID65534; bind read-only. Сохранение raw/settings/startup и статус completed не разрешают H1/H2 claims. Все scientific/source/resource/physical/measurement-completion flags=false. [API evidence](t14-compose-run-verification.md), [план](../architecture/compose-execution-plan.md).

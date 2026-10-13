@@ -13,6 +13,16 @@ Build/binary proofs ADR0024/25 идентифицируют image, но суще
 3. Offline binder: verify complete build/binary/run payload hashes и source snapshot, exact image/context/daemon/commit; all expected app services и owned container IDs, entrypoint/command/mount surfaces. Independently re-decode retained image/binary metadata. Source pass только при полной цепочке app+generator, scope явно в report; existing raw/receipt неизменны. Binary proof labels/hash без проверенных зависимостей недостаточны.
 4. Runtime/host capture и canonical manifest после binding: actual GOMAXPROCS/startup/resource enforcement/sample observations отдельно, unknown precision/O08 сохраняются. Native/batch/index integration по ADR0023 далее.
 
+### Step2 implementation contract
+
+RunCompose до Create копирует только текущую pinned pair load/core.mjs и load/workload.mjs (каждый≤1MiB, nonempty regular stable file) в private hashed payload generator-core.mjs/generator-workload.mjs и readable0644 input/load copies. Generated generator bind меняется с SourceRoot/load на owned Directory/input/load. Two phase generator-source-before.json/after.json фиксируют per-file SHA/bytes; final comparison после collect/cleanup проверяет copies относительно capture. Hash mismatch/missing/IO — ErrRunArtifacts/fatal, не external_invalid. SourceRoot остаётся input source, source binding requires hashes against committed inventory. Additional imports требуют новой явной спецификации; текущие scripts не меняются.
+
+Проверки: source mutation после capture не влияет на owned script copies; source symlink/empty/oversized/changed file rejected; consumed input corruption после capture — fatal; restrictive umask copies remain readable. Native producer и отдельные low-level Docker fixtures пока сохраняют свои contracts; general binder явно Compose scope.
+
+ArtifactBudgetBytes пока payload budget по ADR0021/T14 evidence, не filesystem quota. Новые private scripts входят в него; readable copies дополнительно bounded aggregate2MiB. Input/staging hard quota и полный storage budget gate доT19 остаются отдельно; не обещать all-files limit по a.used. Negative source tests обязаны создавать valid input directory и counterpart script, чтобы отказ происходил на проверяемом source, а не раннем Mkdir.
+
+Independent Python `audit_generator_inputs` проверяет closed metadata и bytes/hash четырёх private/readable files. Observed verifier добавляет generator_input gate; legacy без capture остаётся unknown, partial new capture/owned input mount без metadata — fail. Completed functional oracle отвергает этот fail. generator_input pass не является committed source proof; source gate remains unknown доstep3.
+
 ## Риски и validation
 
 Недостаточное source evidence не становится pass; новые fields не backfilled. Inherited auxiliary entrypoint не совпадает с отсутствующим spec entrypoint автоматически: app-only comparison не вмешивается в pinned auxiliary images. Existing resource/network/bind checks сохраняются. App commands whitelist generated explicit arrays; secrets из Env не попадают в snapshot.

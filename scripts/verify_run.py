@@ -9,6 +9,7 @@ import sys
 from scripts.artifact_retention import source_file, load_document, inventory, safe_path, index_bytes
 from scripts.replica_observation import audit_replica_stream
 from scripts.validate_contracts import require, validate_document
+from scripts.generator_input_observation import audit_generator_inputs
 
 MAX_EVENTS = 200000
 MAX_LINE_BYTES = 1 << 20
@@ -134,12 +135,16 @@ class RunReader:
         self.root, self.hashes, self.max_events = root, hashes, max_events
         self.events = 0
 
-    def document(self, name, schema=None):
+    def bytes(self, name):
         safe_path(name)
         require(name in self.hashes, 'unhashed required document')
         with source_file(self.root / name) as source:
             raw = source.read(MAX_LINE_BYTES + 1)
         require(len(raw) <= MAX_LINE_BYTES and hashlib.sha256(raw).hexdigest() == self.hashes[name], 'document bound/hash mismatch')
+        return raw
+
+    def document(self, name, schema=None):
+        raw = self.bytes(name)
         value = parse_document(raw.decode('utf-8'))
         if schema: validate_document(schema, value)
         return value
@@ -290,7 +295,7 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
     require(type(max_events) is int and 1 <= max_events <= 10000000, 'invalid aggregate event bound')
     root = Path(root).absolute()
     names = ('integrity', 'execution', 'configuration', 'events', 'generator', 'timeline', 'physical',
-             'clock_binding', 'source', 'runtime', 'precision', 'measurement_completion')
+             'clock_binding', 'generator_input', 'source', 'runtime', 'precision', 'measurement_completion')
     report = dict(schema_version=1, protocol_version=2, kind='observed_run_verification', run_id=None,
                   research_results=False, h1_eligible=False, h2_eligible=False,
                   gates={name: gate('unknown', 'not_verified') for name in names}, observations={})
@@ -323,6 +328,31 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
     binding = check('configuration', lambda: verify_configuration(reader, receipt))
     if binding is None: return finish()
     config, load, start, end = binding
+    generator_names = {'generator-source-before.json', 'generator-source-after.json', 'generator-core.mjs', 'generator-workload.mjs'}
+    def owns_generator_inputs():
+        if (generator_names | {'input/load/core.mjs','input/load/workload.mjs'}) & hashes.keys(): return True
+        if 'compose.json' not in hashes: return False
+        spec = reader.document('compose.json')
+        require(isinstance(spec,dict) and isinstance(spec.get('services'),dict) and
+                isinstance(spec['services'].get('generator'),dict),'invalid generator service declaration')
+        volumes = spec['services']['generator'].get('volumes',[])
+        require(isinstance(volumes,list) and all(isinstance(v,dict) for v in volumes),'invalid generator mount declaration')
+        inputs = [v['source'] for v in volumes if v.get('target')=='/data']
+        require(all(isinstance(source,str) and 0<len(source)<=4096 for source in inputs),'invalid generator input mount source')
+        return any(v.get('target')=='/work/load' and v.get('source')==source.rstrip('/')+'/load'
+                   for source in inputs for v in volumes)
+    intended_capture = check('generator_input', owns_generator_inputs)
+    if intended_capture:
+        def generator_inputs():
+            require(generator_names <= hashes.keys() and generator_names <= receipt['artifact_sha256'].keys(), 'incomplete declared generator capture')
+            result = audit_generator_inputs(reader.document('generator-source-before.json'),reader.document('generator-source-after.json'),
+                                            {name:reader.bytes(name) for name in ('generator-core.mjs','generator-workload.mjs',
+                                                                               'input/load/core.mjs','input/load/workload.mjs')})
+            report['observations']['generator_inputs'] = result
+            return gate('pass')
+        check('generator_input', generator_inputs)
+    elif intended_capture is False:
+        report['gates']['generator_input'] = gate('unknown','legacy_without_generator_capture')
     def events():
         clients = reader.rows('client-events.jsonl', 'client-event')
         routers = reader.rows('router.stdout', 'router-event')

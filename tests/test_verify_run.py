@@ -8,6 +8,7 @@ import hashlib
 
 from tests.test_replica_observation import fixture as replica_fixture
 from scripts.verify_run import reconcile_events, bounded_rows, verify_run, expected_work_class
+from tests.test_generator_input_observation import fixture as input_fixture
 
 
 def fixture():
@@ -76,11 +77,46 @@ def resign(root):
     path = root / 'execution-receipt.json'
     receipt = json.loads(path.read_text('utf-8'))
     receipt['artifact_sha256'] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-                                  for p in root.iterdir() if p != path}
+                                  for p in root.iterdir() if p.is_file() and p != path}
     path.write_text(json.dumps(receipt)+'\n', 'utf-8')
 
 
 class ReconciliationTests(unittest.TestCase):
+    def test_malformed_generator_mount_shape_returns_failed_gate(self):
+        for spec in (dict(services=dict(generator=[])),dict(services=dict(generator=dict(volumes=[dict(target='/data',source=None)])))):
+            with tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp)/'run'; run_fixture(root)
+                (root/'compose.json').write_text(json.dumps(spec),encoding='utf-8'); resign(root)
+                self.assertEqual(verify_run(root)['gates']['generator_input']['status'],'fail')
+
+    def test_partial_new_generator_capture_is_not_legacy(self):
+        for mode in ('copy_only','owned_mount_only'):
+            with self.subTest(mode=mode),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp)/'run'; run_fixture(root)
+                if mode=='copy_only':
+                    path=root/'input/load/core.mjs'; path.parent.mkdir(parents=True); path.write_bytes(b'partial capture')
+                else:
+                    spec=dict(services=dict(generator=dict(volumes=[dict(target='/data',source='/owned/input'),
+                                                                    dict(target='/work/load',source='/owned/input/load')])))
+                    (root/'compose.json').write_text(json.dumps(spec),encoding='utf-8')
+                resign(root)
+                self.assertEqual(verify_run(root)['gates']['generator_input']['status'],'fail')
+
+    def test_generator_copies_are_independently_verified(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'run'; run_fixture(root)
+            before,after,payloads=input_fixture()
+            for name,data in payloads.items():
+                path=root/name; path.parent.mkdir(parents=True,exist_ok=True); path.write_bytes(data)
+            for name,value in [('generator-source-before.json',before),('generator-source-after.json',after)]:
+                (root/name).write_text(json.dumps(value)+'\n',encoding='utf-8')
+            resign(root)
+            result=verify_run(root)
+            self.assertEqual(result['gates']['generator_input']['status'],'pass')
+            self.assertEqual(result['gates']['source']['status'],'unknown')
+            (root/'input/load/core.mjs').write_bytes(b'corrupt copied input'); resign(root)
+            self.assertEqual(verify_run(root)['gates']['generator_input']['status'],'fail')
+
     def test_work_class_matches_pinned_js_vectors(self):
         vectors = [('0', ['short', 'short', 'long']), ('1001', ['short', 'short', 'long']),
                    ('18446744073709551615', ['long', 'short', 'long'])]

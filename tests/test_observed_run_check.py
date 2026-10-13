@@ -14,6 +14,11 @@ def report():
 
 
 class ObservedRunCheckTests(unittest.TestCase):
+    def test_completed_fixture_cannot_hide_invalid_generator_input(self):
+        value=report()
+        value['gates']['generator_input']=dict(status='fail',reasons=['generator_input_invalid'])
+        with self.assertRaises(ValueError): check_report(value)
+
     def test_rejected_drop_quality_is_retained_as_invalid(self):
         value = report()
         value['gates']['generator'] = dict(status='fail',reasons=['arrival_accounting_or_drops'])
