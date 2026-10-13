@@ -149,6 +149,10 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	if len(adminURLs) != len(replicas) {
 		return errors.New("explicit replica-admin URLs required for all custom targets")
 	}
+	runtimeObserver, err := observability.NewRuntimeObserver(c.RunID, "router", "")
+	if err != nil {
+		return err
+	}
 	b, err := routing.New(config, replicas, routing.Options{RoutingSeed: *seed})
 	if err != nil {
 		return err
@@ -243,6 +247,7 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 		}
 	}()
 	adminHandler := http.NewServeMux()
+	adminHandler.Handle("GET /admin/v1/runtime", runtimeObserver.Handler())
 	adminHandler.Handle("GET /metrics", metrics.Handler())
 	adminHandler.Handle("/", h.AdminHandler())
 	err = command.ServePairWithTimeout(runtimeCtx, *listen, *admin, h, adminHandler, logs, writeTimeout)

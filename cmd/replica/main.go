@@ -115,6 +115,11 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	}
 	_, _ = fmt.Fprintf(logs, "replica id=%s run=%s workers=%d queue=%d profile=%s seed=%d\n", c.ID, c.RunID, c.Workers, c.QueueCapacity, w.Profile, w.Seed)
 	adminHandler := http.NewServeMux()
+	runtimeObserver, err := observability.NewRuntimeObserver(c.RunID, c.ID, p.Boot().BootID)
+	if err != nil {
+		return errors.Join(err, p.Close(context.Background()), writer.Close(context.Background()))
+	}
+	adminHandler.Handle("GET /admin/v1/runtime", runtimeObserver.Handler())
 	adminHandler.Handle("GET /metrics", metrics.Handler())
 	adminHandler.Handle("/", replica.AdminHandler(p))
 	err = command.ServePairWithTimeout(ctx, *data, *admin, replica.DataHandler(p), adminHandler, logs, writeTimeout)

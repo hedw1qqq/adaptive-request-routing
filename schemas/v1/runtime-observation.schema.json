@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:runtime-observation",
+  "title": "runtime-observation",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "protocol_version": {
+      "const": 2
+    },
+    "kind": {
+      "const": "linux_runtime_observation"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "component": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "boot_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "observed_utc": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "read_duration_ns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 18446744073709551615
+    },
+    "go_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "goos": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "goarch": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "gomaxprocs": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "research_results": {
+      "const": false
+    },
+    "reasons": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z_]{1,64}$"
+      },
+      "additionalProperties": {
+        "enum": [
+          "unavailable_or_invalid",
+          "unlimited",
+          "unsupported_or_unavailable",
+          "changed_during_observation",
+          "unsupported"
+        ]
+      }
+    },
+    "process_cpu_seconds": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cgroup_cpu_seconds": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cgroup_throttled_seconds": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "host_load": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "process_rss_bytes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cgroup_memory_limit_bytes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cgroup_memory_current_bytes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "host_ram_bytes": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "host_logical_cpus": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "process_allowed_cpus": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cgroup_effective_cpus": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32768
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cpu_model": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "kernel": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cgroup_version": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "kind",
+    "run_id",
+    "component",
+    "boot_id",
+    "observed_utc",
+    "read_duration_ns",
+    "go_version",
+    "goos",
+    "goarch",
+    "gomaxprocs",
+    "research_results",
+    "reasons",
+    "process_cpu_seconds",
+    "cgroup_cpu_seconds",
+    "cgroup_throttled_seconds",
+    "host_load",
+    "process_rss_bytes",
+    "cgroup_memory_limit_bytes",
+    "cgroup_memory_current_bytes",
+    "host_ram_bytes",
+    "host_logical_cpus",
+    "process_allowed_cpus",
+    "cgroup_effective_cpus",
+    "cpu_model",
+    "kernel",
+    "cgroup_version"
+  ]
+}

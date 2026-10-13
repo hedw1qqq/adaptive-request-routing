@@ -13,6 +13,7 @@ import uuid
 
 from scripts.validate_contracts import load_document, validate_document
 from scripts.replica_observation import audit_replica_stream
+from scripts.runtime_observation import audit_runtime_observation
 
 ROOT = Path(__file__).resolve().parents[1]
 APPS = ['router', 'replica-1', 'replica-2', 'replica-3', 'replica-4']
@@ -133,6 +134,39 @@ def control_fixture(base, env, directory, project, run_id):
 def get_json(url):
     with urlopen(url, timeout=3) as response:
         return load_document(response.read().decode('utf-8'))
+
+
+def capture_runtime(base,env,directory,project,run_id,phase):
+    rows=[]
+    def selected():
+        apps=[c for c in inspect_project(project) if c['Config']['Labels'].get('com.docker.compose.service') in APPS]
+        require(len(apps)==len(APPS) and {c['Config']['Labels']['com.docker.compose.service'] for c in apps}==set(APPS),'ambiguous runtime containers')
+        require(all(c['State']['Running'] is True and c['State']['Status']=='running' and c['Config']['Labels'].get('com.docker.compose.oneoff')=='False' for c in apps),'runtime running regular containers required')
+        return {c['Config']['Labels']['com.docker.compose.service']:c for c in apps}
+    apps=selected()
+    for service in APPS:
+        container=apps[service]
+        port='9080' if service=='router' else '9081'
+        bindings=container['NetworkSettings']['Ports'][port+'/tcp']
+        require(isinstance(bindings,list) and len(bindings)==1 and bindings[0]['HostIp']=='127.0.0.1' and
+                re.fullmatch(r'[0-9]{1,5}',bindings[0]['HostPort']) and 1<=int(bindings[0]['HostPort'])<=65535,'runtime owned loopback binding required')
+        binding='127.0.0.1:'+bindings[0]['HostPort']
+        value=get_json('http://'+binding+'/admin/v1/runtime')
+        write_json(directory/('runtime-'+phase+'-'+service+'.json'),value)
+        boot=None if service=='router' else get_json('http://'+binding+'/admin/v1/boot')['boot_id']
+        audit=audit_runtime_observation(value,run_id,service,boot)
+        require(value['goos']=='linux' and value['goarch']=='amd64' and value['cgroup_version'] in ('v1','v2'),'actual Linux cgroup fixture required')
+        require(value['cgroup_memory_limit_bytes']==container['HostConfig']['Memory'] and value['process_allowed_cpus'] is not None
+                and value['cgroup_effective_cpus'] is not None,'actual kernel limits/affinity missing or mismatched')
+        expected=[v.split('=',1)[1] for v in container['Config']['Env'] if v.startswith('GOMAXPROCS=')]
+        require(expected==[str(value['gomaxprocs'])],'actual runtime GOMAXPROCS mismatch')
+        rows.append(dict(container_id=container['Id'],image_id=container['Image'],started_utc=container['State']['StartedAt'],observation=value,audit=audit))
+    after=selected()
+    require(all(apps[s]['Id']==after[s]['Id'] and apps[s]['Image']==after[s]['Image'] and
+                apps[s]['State']['StartedAt']==after[s]['State']['StartedAt'] and apps[s]['NetworkSettings']['Ports']==after[s]['NetworkSettings']['Ports'] for s in APPS),'runtime ownership/generation changed during capture')
+    require({r['observation']['component'] for r in rows}==set(APPS),'runtime service set mismatch')
+    write_json(directory/('runtime-'+phase+'.json'),rows)
+    return {r['observation']['component']:r['observation'] for r in rows}
 
 
 def wait_http(url, timeout=60):
@@ -262,7 +296,12 @@ def run_fixture(args):
             require(time.monotonic() < end, 'Prometheus five-target readiness timeout')
             time.sleep(.3)
         if args.control_check:
+            runtime_before=capture_runtime(base,env,directory,project,run_id,'before-restart')
             control_fixture(base, env, directory, project, run_id)
+            runtime_restarted=capture_runtime(base,env,directory,project,run_id,'after-restart')
+            require(runtime_before['replica-4']['boot_id']!=runtime_restarted['replica-4']['boot_id'],'runtime physical boot did not change after restart')
+        else:
+            runtime_restarted=capture_runtime(base,env,directory,project,run_id,'before-traffic')
         generated = command(base + ['run', '--no-deps', '--name', project + '-generator', 'generator'], env, timeout=30)
         (directory / 'k6.stdout').write_bytes(generated.stdout)
         (directory / 'k6.stderr').write_bytes(generated.stderr)
@@ -273,6 +312,12 @@ def run_fixture(args):
         write_json(directory / 'generator-summary.json', summary)
         (directory / 'client-events.jsonl').write_text(''.join(json.dumps(e) + '\n' for e in clients), 'utf-8')
         require(len(clients) >= 60, 'too few functional terminals')
+        runtime_after=capture_runtime(base,env,directory,project,run_id,'after-traffic')
+        for service in APPS:
+            a,b=runtime_restarted[service],runtime_after[service]
+            require(a['boot_id']==b['boot_id'],'unexpected app boot changed')
+            if a['process_cpu_seconds'] is not None and b['process_cpu_seconds'] is not None:
+                require(b['process_cpu_seconds']>=a['process_cpu_seconds'],'same-boot cumulative process CPU regressed')
         # Allow two scrapes after traffic before apps stop. No measurement claim.
         time.sleep(2.2)
         request_query = urlencode({'query': 'sum(arr_requests_total{component="router",outcome="success"})'})

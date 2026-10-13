@@ -174,6 +174,8 @@ ADR0026 step1 сохраняет actual container image_id и app execution arra
 
 Step2 owned generator inputs реализован, [evidence](t15-generator-input-verification.md). ADR0027 добавляет committed runner capture, before/after executable observations и полный offline app+generator+runner binder; [commands/evidence](t15-source-binding-verification.md). Actual committed58389f1 compiled CLI/full-chain source PASS; corrupted runner copy rejected, original pass; generator drops отдельно quality-invalid. Runtime/resources по [плану](../architecture/runtime-evidence-plan.md), canonical manifest, native/batch/index ещё обязательны, Issue IP. Старые API fixtures без compiled runner proof остаются source unknown.
 
+ADR0028 runtime reader/admin endpoint/schema и independent per-process audit реализованы; [actual v1 fixture/evidence](t15-runtime-observation-verification.md). Общий sampler и resource samples, engine/host/generator capture, coverage/runtime gate ещё обязательны. Не объявлять T15 выполненной по per-process pass.
+
 - **Описание:** manifest/checksum seal, event validation/reconciliation и external storage index.
 - **Цель:** исключить невосстановимые или неполные результаты.
 - **Предусловия:** определено резервируемое приватное хранилище raw.
