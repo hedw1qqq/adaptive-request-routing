@@ -41,3 +41,19 @@ Hosted CI добавляет archive/verify/restore к собственным н
 ## Следующая работа
 
 General verify_run сначала проверяет immutable receipts/payload/schema/raw/config/sequence relation, сохраняет reasons/unknown tail и отдельные source/runtime/physical/precision gates. Только после provenance capture нового clean build можно подготовить canonical manifest/checksum seal. Старый dirty image source_verified=false не переименовывать в verified по current checkout. T14/T15 не закрывать по storage round-trip.
+
+## Observed Compose run verifier
+
+Реализован `scripts.verify_run` для closed owned Compose run, с ограничениями и отдельными gates из ADR0023. Batch root сначала раскрывается на per-run directories; general batch/exclusions/native/canonical seal ещё не реализованы.
+
+```powershell
+.venv/Scripts/python.exe -m scripts.verify_run --input 'path/to/closed/run'
+```
+
+Output — observed_run_verification JSON с input inventory SHA256, gates pass/fail/unknown, counts/set differences и boot audits. Exit0 означает отсутствие fail в реализованной границе; **не scientific eligibility**. Source/runtime/precision/measurement completion всегда unknown до следующих milestone. Excess events/bytes/line/nesting, bad hashes/schema/config/raw/duplicate/class/trace contradictions — fail, без правки raw. Default aggregate record budget200000 учитывает все разобранные streams, включая original k6; явно изменить `--max-events` до предела10000000 при наличии memory budget. In-memory indices O(n), не считать этот limit бесконечной масштабируемостью. JSON documents/lines≤1MiB/nesting128.
+
+Fresh review4P2 воспроизведены RED→GREEN: producer raw grammar/order, workload class, trace projection и deeply nested JSON. Focused17tests/full Python69tests PASS. Дополнительно9 JS/Python mix64 workload vectors совпали (seed0/1001/maxuint64, indices0/1/63, fraction.3). Checksums не служат oracle: signed contradictory fixtures с пересчитанными hashes также отвергаются.
+
+Actual CLI reports сохранены в ignored `tmp/t15-observed-run-4gmbmnod/`, source files untouched: три completed run дали exit0/pass observed gates; aborted run —exit1, execution/timeline fail, events unknown(router_without_client), generator unknown(missing summary). Gracefully closed physical streams aborted run могут иметь physical pass; это не меняет execution fail. Во всех4 reports scientific flags false и четыре scientific prerequisites unknown. Для normal planned390, actual390/390/389, gaps0/0/1; это functional accounting, не научные результаты.
+
+Storage commit5b9c622 подтверждён hosted CI38408502695 all3success, включая actual normal/aborted retention round-trip. Hosted verifier commit проверяется отдельно после push. Далее: actual clean-build provenance/runtime capture, canonical manifest, general batch index/exclusions и поддержка остальных receipt kinds.

@@ -31,6 +31,8 @@ DAE — экспериментальная комбинация известны
 
 ## 4. Последовательность реализации
 
+Observed Compose `scripts.verify_run` реализован; commands/limits и actual reports в [T15 evidence](docs/development/t15-retention-verification.md). Reuse strict parser/reconciliation/ResolveLoad projection и separate pass/fail/unknown gates. Native/batch verifier и canonical seal/provenance пока open; не трактовать CLI exit0/physical stdout pass как scientific eligibility. Storage5b9c622/CI38408502695 all3success.
+
 T15 bounded retention реализован: [команды/проверки](docs/development/t15-retention-verification.md), [ADR0023](docs/adr/0023-artifact-verification-and-retention.md). Reuse inventory/archive/verify/restore; не делать второй архиватор. Следующий шаг — general verify_run с независимыми gates, затем new clean-build provenance/canonical manifest/batch index. Retention research_results=false; наличие matching SHA не доказывает source/runtime/precision. T14 CLI80bb49a/CI38403529831 all3success; T14/T15 остаются IP до полной приёмки.
 
 Serial runtime/owned adapter/functional fixtures и [batch CLI](docs/development/batch-cli.md) готовы. `batch-plan`/`run-batch` reuse frozen schedule и BatchRunLimits, preflight всех configs/reserves; IO/cancel/unknown cleanup не отдавать exclusion classifier. Actual API/CLI normal и interruption прошли независимые raw/ledger/daemon audits; c5f31c3 CI all3success. CLI fresh review два P2 исправлены RED→GREEN, ledger write failure проверен. Следующая конкретная работа — T15 general verifier/source/runtime/completeness, без scientific eligibility до gates. Exact hosted CLI commit проверять отдельно; partial review предыдущего fixture milestone не выдавать за завершённое.

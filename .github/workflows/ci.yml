@@ -134,6 +134,27 @@ jobs:
             if [ "$mode" = interrupt ] || [ "$mode" = cli-interrupt ]; then audit_args="--interrupt"; fi
             python -m tests.batch_check --input "$ARR_BATCH_COMPOSE_FIXTURE_DIR" $audit_args --verify-daemon
           done
+      - name: General observed run reconciliation on completed and aborted fixtures
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.verify_run import verify_run
+          root = Path(os.environ['RUNNER_TEMP'])
+          for mode in ('normal', 'interrupt'):
+              for directory in sorted((root / ('compose-batch-' + mode) / 'runs').iterdir()):
+                  report = verify_run(directory)
+                  assert not report['research_results'] and not report['h1_eligible'] and not report['h2_eligible']
+                  assert report['gates']['integrity']['status'] == 'pass'
+                  for name in ('source', 'runtime', 'precision', 'measurement_completion'):
+                      assert report['gates'][name]['status'] == 'unknown'
+                  if report['receipt_status'] == 'completed':
+                      assert all(g['status'] == 'pass' for name, g in report['gates'].items()
+                                 if name not in ('source', 'runtime', 'precision', 'measurement_completion')), report
+                  else:
+                      assert report['receipt_status'] == 'aborted' and report['gates']['execution']['status'] == 'fail'
+                  print(mode, directory.name, {name: g['status'] for name, g in report['gates'].items()})
+          PY
       - name: Offline normal and aborted batch retention round trip
         run: |
           python - <<'PY'

@@ -34,6 +34,18 @@ No-replace publication: Windows os.rename и Linux renameat2(RENAME_NOREPLACE) �
 
 ## Validation/checklist
 
+### Observed run verifier: первая граница реализации
+
+`scripts/verify_run.py` читает закрытый owned Compose receipt v1 и complete inventory. Report schema1/protocol2/kind observed_run_verification; каждая gate имеет status pass/fail/unknown и bounded reason codes. Source/runtime/precision/measurement completion пока unknown: никакого valid scientific manifest. Новый report не изменяет исходный receipt и raw. Native/batch/canonical-seal интеграция остаётся следующим шагом, неподдерживаемый receipt явно fail.
+
+Inventory до/после чтения должен совпадать. Каждый открытый document/stream проверяется против inventory hash; JSONL≤1MiB на строку, aggregate record limit default200000/max10000000, files/bytes как retention. Limits включают parsed и original k6 rows; превышение — fail, без silent truncation. Event index использует bounded in-memory maps, а не обещание constant memory для произвольной серии.
+
+Проверяются exact Go ResolveLoad projection (warmup/hold/ramp/zero stages), config/resolution/load/phase/seed/VU binding, raw k6↔parsed client/summary, floor(planned area)/actual terminals/drops/gap; timeline покрывает каждый initial state и measurement target. Raw parser сохраняет producer_stream anchor→events→summary semantics, отвергает fatal/panic/unknown ARR_ и observations после summary; partial без summary остаётся unknown. Work identity/class пересчитывается по закреплённому mix64(seed+mix64(index)); client/physical class совпадает. Identity/duplicate logical terminal/reservation/physical attempt, successful client↔router↔replica relation, sample trace reason/winner n_before/score/age_changes_winner и health identity обязательны. Между clock domains duration/offset напрямую не сравниваются. Cohort определяется временем client send в [start,end), drain completions сохраняются. JSON nesting≤128; parse recursion не выходит из structured fail report. Report сохраняет input inventory SHA256/count/bytes; execution pass пока относится к closed receipt, не новым independently collected runtime evidence.
+
+Client/router set differences выводятся counts и deterministic sample≤32; полные множества восстанавливаются из raw. Transport-before-router/response-loss не подменяются физическими событиями: unmatched не скрывается и reconciliation unknown до отдельного объяснения. Known missing success/duplicate attempt — fail. Physical gate переиспользует boot sequence audit: definite loss — fail, unclosed boot без доказанной потери — unknown/null tail. `physical=pass` здесь относится к проверенным mixed stdout, не всем source/runtime/scientific условиям.
+
+CLI stdout содержит report, exit1 при fail gate, exit0 — отсутствие выявленного fail в реализованных проверках; unknown научные prerequisites остаются explicit. Нельзя трактовать exit0 как eligibility или основание confirmatory run. Missing/invalid metadata и partial execution сохраняют причины; source/files не исправляются ради прохождения.
+
 - Integrity layer: valid tree, corruption/missing/extra/duplicate files, source mutation/unsafe paths/symlink, bounded bytes/files и secret refusal. Synthetic fixtures только для semantics.
 - Archive: actual closed normal/aborted owned data round-trip, identical inventory/bytes, no source writes; malicious ZIP traversal/duplicate/case/bomb/undeclared member; existing destination untouched; partial failure не публикуется как ready.
 - General run verifier: raw↔parsed equality, phases/config/seed/order/registration, no duplicate attempt, loss/unknown tail не превращается в zero; known-good/bad trace fixtures и actual source comparison.
