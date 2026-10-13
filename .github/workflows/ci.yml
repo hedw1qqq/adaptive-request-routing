@@ -91,6 +91,21 @@ jobs:
       - run: python -m pip install -r requirements/schema.lock
       - name: Owned bounded Compose fixture (not research data)
         run: python -m scripts.compose_functional --control-check
+      - name: Committed snapshot and pinned local image build provenance
+        run: |
+          python - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+          from scripts.build_provenance import prepare_snapshot, build_image
+          output = Path(os.environ['RUNNER_TEMP']) / 'committed-build-evidence'
+          commit = subprocess.run(['git', '--no-replace-objects', 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True).stdout.strip()
+          prepared = prepare_snapshot(Path.cwd(), commit, output)
+          context = subprocess.run(['docker', 'context', 'show'], check=True, capture_output=True, text=True).stdout.strip()
+          proof = build_image(output, prepared, context=context)
+          assert proof['status'] == 'built' and proof['commit'] == commit and not proof['source_dirty']
+          assert not proof['compiler_verified'] and not proof['runtime_verified'] and not proof['research_results']
+          print(commit, proof['image_id'], len(proof['source_files']), 'build evidence only; compiler/runtime gates pending')
+          PY
       - name: Owned pinned Docker producer lifecycle and raw audit
         run: |
           ARR_DOCKER_PRODUCER_FIXTURE_DIR="$RUNNER_TEMP/docker-producer-fixtures" go test -race ./internal/experiment -run DockerProducerLive -count=1 -v

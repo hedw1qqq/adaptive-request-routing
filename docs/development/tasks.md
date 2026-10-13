@@ -168,6 +168,8 @@ P0 — блокирует достоверный результат; P1 — об
 
 Observed Compose per-run reconciliation реализован и проверен на actual completed/aborted artifacts; source/runtime/precision/completion gates unknown. Native/batch integration, canonical provenance/manifest и storage index остаются до полной приёмки.
 
+Committed snapshot/local image build mapping реализован по ADR0024 и [evidence](t15-build-provenance-verification.md); actual binary metadata и owned run image binding ещё обязательны. Requested toolchain не является observed compiler proof.
+
 - **Описание:** manifest/checksum seal, event validation/reconciliation и external storage index.
 - **Цель:** исключить невосстановимые или неполные результаты.
 - **Предусловия:** определено резервируемое приватное хранилище raw.

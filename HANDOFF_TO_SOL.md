@@ -31,6 +31,8 @@ DAE — экспериментальная комбинация известны
 
 ## 4. Последовательность реализации
 
+Committed snapshot/build evidence реализован в `scripts.build_provenance`: [ADR0024](docs/adr/0024-committed-build-provenance.md), [команды/evidence](docs/development/t15-build-provenance-verification.md). Reuse fresh Git object snapshot/no-replace atomic publication/pinned build/actual iid inspect. Следующий шаг — actual binary metadata/hash mapping, run source/image binding и runtime capture/canonical manifest; compiler_verified=false не подменять requested Go version. Verifier4f73618/CI38411516210 all3success, T15 IP.
+
 Observed Compose `scripts.verify_run` реализован; commands/limits и actual reports в [T15 evidence](docs/development/t15-retention-verification.md). Reuse strict parser/reconciliation/ResolveLoad projection и separate pass/fail/unknown gates. Native/batch verifier и canonical seal/provenance пока open; не трактовать CLI exit0/physical stdout pass как scientific eligibility. Storage5b9c622/CI38408502695 all3success.
 
 T15 bounded retention реализован: [команды/проверки](docs/development/t15-retention-verification.md), [ADR0023](docs/adr/0023-artifact-verification-and-retention.md). Reuse inventory/archive/verify/restore; не делать второй архиватор. Следующий шаг — general verify_run с независимыми gates, затем new clean-build provenance/canonical manifest/batch index. Retention research_results=false; наличие matching SHA не доказывает source/runtime/precision. T14 CLI80bb49a/CI38403529831 all3success; T14/T15 остаются IP до полной приёмки.
