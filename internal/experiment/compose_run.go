@@ -142,7 +142,8 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	}
 	defer func() {
 		collectErr, cleanupErr := composeTeardown(o.CleanupTimeout, func(ctx context.Context) error {
-			return owner.collectCompose(ctx, a, receipt.ReadinessVerified)
+			environmentErr := captureEnvironment(ctx, owner, a, "after")
+			return errors.Join(environmentErr, owner.collectCompose(ctx, a, receipt.ReadinessVerified))
 		}, owner.Cleanup)
 		receipt.CleanupVerified = cleanupErr == nil
 		result = errors.Join(result, collectErr, cleanupErr)
@@ -215,6 +216,9 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
+	if err := captureEnvironment(ctx, owner, a, "before"); err != nil {
+		return receipt, err
+	}
 	runtimeSampler, closeRuntimeHTTP, err := startComposeRuntime(ctx, owner, r.Config, a, runStarted, o.AdminTimeout, cancel)
 	if err != nil {
 		return receipt, err

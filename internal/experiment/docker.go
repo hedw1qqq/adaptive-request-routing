@@ -98,6 +98,7 @@ type OwnedDocker struct {
 	timeout                                     time.Duration
 	targets                                     map[string]*ownedDockerTarget
 	invoke                                      dockerInvoke
+	captureInvoke                               dockerInvoke // diagnostic stdout retained on failure; fixed environment commands only
 }
 
 // NewOwnedDocker only inspects existing fresh running replicas. It does not
@@ -393,6 +394,16 @@ func (b *boundedDockerOutput) Write(data []byte) (int, error) {
 // executeDocker kills only its CLI child on cancellation/overflow. A dispatched
 // daemon operation may still have taken effect; no rollback/retry is implied.
 func executeDocker(ctx context.Context, path string, args []string) ([]byte, error) {
+	raw, err := executeDockerCaptured(ctx, path, args)
+	if err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+// Capture preserves bounded stdout independently of exit/encoding validity.
+// Existing command callers still discard failed output through executeDocker.
+func executeDockerCaptured(ctx context.Context, path string, args []string) ([]byte, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stdout := &boundedDockerOutput{limit: maxDockerStdout, cancel: cancel}
@@ -402,16 +413,17 @@ func executeDocker(ctx context.Context, path string, args []string) ([]byte, err
 	cmd.Stderr = stderr
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
+	raw := bytes.Clone(stdout.buffer.Bytes())
 	if stdout.overflow || stderr.overflow {
-		return nil, ErrDockerOutput
+		return raw, ErrDockerOutput
 	}
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return raw, ctx.Err()
 	}
 	if err != nil {
-		return nil, ErrDockerCommand
+		return raw, ErrDockerCommand
 	}
-	return bytes.Clone(stdout.buffer.Bytes()), nil
+	return raw, nil
 }
 
 var _ ProcessControl = (*OwnedDocker)(nil)

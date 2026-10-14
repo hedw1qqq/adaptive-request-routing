@@ -1,14 +1,16 @@
 # T15 — план runtime и ресурсов
 
-13.10.2026. Scoped senior-architect plan, продолжение ADR0023/0027. Это план следующего изменения, не описание реализованного resource collector. Public routing API1 и policy semantics неизменны.
+13.10.2026, актуализирован 15.10.2026. Scoped senior-architect plan, продолжение ADR0023/0027. Ниже отмечены реализованные слои и оставшаяся приёмка multi-domain runtime evidence. Public routing API1 и policy semantics неизменны.
 
 ## Требование и границы
 
-Для переноса run нужны actual OS/kernel/CPU/RAM/virtualization, Docker/Compose versions, эффективные ограничения контейнеров, actual app GOMAXPROCS и resource samples. Сейчас settings.json содержит проверенные HostConfig requests, startup-observations — actual app GOMAXPROCS; полного runtime proof и resource-samples.jsonl нет. Source binding отдельно и не заполняет эти пробелы. Runner на Windows и Docker Linux engine — разные machine domains; нельзя записать характеристики Windows как характеристики Linux workload host.
+Для переноса run нужны actual OS/kernel/CPU/RAM/virtualization, Docker/Compose versions, эффективные ограничения контейнеров, actual app GOMAXPROCS и resource samples. Сейчас settings.json содержит проверенные HostConfig requests, startup-observations — actual app GOMAXPROCS; app resource-samples.jsonl реализованы по ADR0029, engine/runner environment — по ADR0030. Полного multi-domain runtime/resource coverage proof ещё нет. Source binding отдельно и не заполняет эти пробелы. Runner на Windows и Docker Linux engine — разные machine domains; нельзя записать характеристики Windows как характеристики Linux workload host.
 
 ## Модули и данные
 
-14.10.2026: bounded reader/admin endpoint/schema и independent per-process audit из пункта2 реализованы по [ADR0028](../adr/0028-linux-runtime-observation.md); [actual evidence](../development/t15-runtime-observation-verification.md). App sampler и offline paired-stream audit добавлены по [ADR0029](../adr/0029-owned-runtime-sampler.md), [evidence](../development/t15-runtime-sampler-verification.md). Остальные domains, coverage и global gates пока не реализованы.
+14.10.2026: bounded reader/admin endpoint/schema и independent per-process audit из пункта2 реализованы по [ADR0028](../adr/0028-linux-runtime-observation.md); [actual evidence](../development/t15-runtime-observation-verification.md). App sampler и offline paired-stream audit добавлены по [ADR0029](../adr/0029-owned-runtime-sampler.md), [evidence](../development/t15-runtime-sampler-verification.md). Generator/auxiliary samples, coverage и global gates пока не реализованы.
+
+Engine/runner environment observations до/после collection добавлены по [ADR0030](../adr/0030-run-environment-observation.md), [actual evidence](../development/t15-environment-verification.md). Они связывают отдельно наблюдаемые domains с owned run, но unknown virtualization/power/isolation, generator/auxiliary resource capture, full coverage/runtime verifier и canonical seal остаются открытыми.
 
 1. RunCompose/ComposeOwner: до arrivals сохранить whitelisted engine/context/version observation и runner-host observation; повторить identity после collection до cleanup. Без полного Docker inspect, Env, credentials, hostname/user paths. Identity mismatch/IO — typed artifact failure. Ограничить размеры каждого command/document и общий artifact budget, применять существующие ownership/daemon checks.
 2. Linux runtime reader в internal/observability: bounded read-only proc/cgroup observations для router и replicas; фактические affinity/effective cpuset, memory limit, CPU counters/throttling и memory counters, kernel/architecture и CPU model. Рассмотреть cgroup v1/v2 явно; unsupported/missing counter возвращает null с reason, не zero. Использовать имеющуюся diagnostic/admin boundary, не добавлять параметры policy. Конкретный HTTP/diagnostic transport и schema принять отдельным ADR до кода после проверки существующих startup contracts.

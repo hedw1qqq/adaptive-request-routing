@@ -13,6 +13,13 @@ def check_report(report,expected_source='unknown'):
                 binding['source_verified'] is True and binding['run_inventory_sha256']==report['input_inventory_sha256'],'unbound source promotion')
     for name in ('runtime','precision','measurement_completion'):
         require(gates[name]['status']=='unknown', 'unverified fixture prerequisite promoted')
+    if 'environment' in gates:
+        environment = gates['environment']
+        require(environment['status'] in ('pass', 'unknown'), 'environment capture contradiction')
+        if environment != dict(status='unknown', reasons=['legacy_without_environment_capture']):
+            observation = report['observations']['environment']
+            require(observation['kind']=='engine_runner_environment_audit' and observation['scope']=='engine_runner_environment_consistency' and
+                    all(observation[k] is False for k in ('runtime_verified','resource_verified','research_results')), 'environment promoted global proof')
     if 'app_runtime_collection' in gates:
         app = gates['app_runtime_collection']
         require(app['status'] in ('pass', 'unknown'), 'app runtime collection contradiction')

@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"math"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +33,10 @@ type RuntimeObservation struct {
 }
 
 var errRuntimeValue = errors.New("invalid runtime value")
+
+// ReadLocalRuntime reuses the fixed-path bounded Linux reader for runner-host
+// observations. Callers must keep these separate from a remote engine domain.
+func ReadLocalRuntime() RuntimeObservation { return readRuntimeFiles(os.DirFS("/")) }
 
 // CanonicalRuntimeCPUSet compares CPU lists without querying/changing affinity.
 func CanonicalRuntimeCPUSet(value string) (string, error) {

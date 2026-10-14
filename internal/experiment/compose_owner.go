@@ -68,9 +68,15 @@ func NewComposeOwner(ctx context.Context, c Config, o ComposeOwnerOptions, token
 	if err != nil {
 		return nil, ErrDockerCommand
 	}
-	return newComposeOwner(ctx, c, o, func(ctx context.Context, args []string) ([]byte, error) { return executeDocker(ctx, path, args) }, func(ctx context.Context, args []string) ([]byte, error) {
+	owner, err := newComposeOwner(ctx, c, o, func(ctx context.Context, args []string) ([]byte, error) { return executeDocker(ctx, path, args) }, func(ctx context.Context, args []string) ([]byte, error) {
 		return executeCompose(ctx, path, args, token)
 	})
+	if err == nil {
+		owner.daemon.captureInvoke = func(ctx context.Context, args []string) ([]byte, error) {
+			return executeDockerCaptured(ctx, path, args)
+		}
+	}
+	return owner, err
 }
 
 func newComposeOwner(ctx context.Context, c Config, o ComposeOwnerOptions, invoke, compose dockerInvoke) (*ComposeOwner, error) {
