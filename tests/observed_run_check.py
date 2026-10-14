@@ -13,6 +13,14 @@ def check_report(report,expected_source='unknown'):
                 binding['source_verified'] is True and binding['run_inventory_sha256']==report['input_inventory_sha256'],'unbound source promotion')
     for name in ('runtime','precision','measurement_completion'):
         require(gates[name]['status']=='unknown', 'unverified fixture prerequisite promoted')
+    if 'app_runtime_collection' in gates:
+        app = gates['app_runtime_collection']
+        require(app['status'] in ('pass', 'unknown'), 'app runtime collection contradiction')
+        if app != dict(status='unknown', reasons=['legacy_without_app_runtime_capture']):
+            observation = report['observations']['app_runtime_collection']
+            require(observation['kind']=='owned_app_runtime_collection_audit' and observation['scope']=='app_stream_consistency' and
+                    observation['runtime_verified'] is False and observation['resource_verified'] is False and
+                    observation['research_results'] is False, 'app collection promoted global proof')
     if report['receipt_status']=='aborted':
         require(gates['execution']['status']=='fail', 'partial execution promoted')
         return 'aborted'

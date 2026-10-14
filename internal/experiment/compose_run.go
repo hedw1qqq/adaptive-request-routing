@@ -77,7 +77,7 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	if err != nil {
 		return receipt, err
 	}
-	for _, name := range []string{"compose.json", "prometheus.json", "ownership.jsonl", "settings.json", "startup-observations.jsonl", "generator-states.jsonl", "router.stdout", "router.stderr", "clock-relay.stdout", "clock-relay.stderr", "prometheus.stdout", "prometheus.stderr", "grafana.stdout", "grafana.stderr", "policy-traces.jsonl", "health-events.jsonl"} {
+	for _, name := range []string{"compose.json", "prometheus.json", "ownership.jsonl", "settings.json", "startup-observations.jsonl", "generator-states.jsonl", "router.stdout", "router.stderr", "clock-relay.stdout", "clock-relay.stderr", "prometheus.stdout", "prometheus.stderr", "grafana.stdout", "grafana.stderr", "policy-traces.jsonl", "health-events.jsonl", "runtime-collection.json", "runtime-probes.jsonl", "resource-samples.jsonl", "runtime-summary.json"} {
 		a.allowed[name] = true
 	}
 	for _, e := range r.Config.Replicas.Endpoints {
@@ -85,7 +85,8 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		a.allowed[e.ID+".stderr"] = true
 	}
 	var clients atomic.Int64
-	receipt = ComposeExecutionReceipt{ExecutionReceipt: ExecutionReceipt{SchemaVersion: 1, ProtocolVersion: 2, Kind: "owned_compose_functional_execution", RunID: r.LoadPlan.RunID, Status: "invalid", StartUTC: time.Now().UTC().Format(time.RFC3339Nano), MeasurementDurationMS: r.MeasurementEndOffsetMS - r.MeasurementStartOffsetMS}, Project: o.Deployment.Project}
+	runStarted := time.Now()
+	receipt = ComposeExecutionReceipt{ExecutionReceipt: ExecutionReceipt{SchemaVersion: 1, ProtocolVersion: 2, Kind: "owned_compose_functional_execution", RunID: r.LoadPlan.RunID, Status: "invalid", StartUTC: runStarted.UTC().Format(time.RFC3339Nano), MeasurementDurationMS: r.MeasurementEndOffsetMS - r.MeasurementStartOffsetMS}, Project: o.Deployment.Project}
 	defer func() {
 		hashes, closeErr := a.closePayloads()
 		result = errors.Join(result, closeErr, parent.Err())
@@ -214,6 +215,11 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
+	runtimeSampler, closeRuntimeHTTP, err := startComposeRuntime(ctx, owner, r.Config, a, runStarted, o.AdminTimeout, cancel)
+	if err != nil {
+		return receipt, err
+	}
+	defer func() { result = errors.Join(result, runtimeSampler.Close()); closeRuntimeHTTP() }()
 	clock, err := NewProducerClock(r.LoadPlan.RunID, time.Now())
 	if err != nil {
 		return receipt, err

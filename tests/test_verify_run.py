@@ -82,6 +82,16 @@ def resign(root):
 
 
 class ReconciliationTests(unittest.TestCase):
+    def test_partial_runtime_capture_is_failed_not_legacy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'run'; run_fixture(root)
+            (root / 'runtime-collection.json').write_text('{}\n', encoding='utf-8')
+            resign(root)
+            report = verify_run(root)
+            self.assertEqual(report['gates']['app_runtime_collection']['status'], 'fail')
+            self.assertEqual(report['gates']['runtime']['status'], 'unknown')
+            self.assertFalse(report['research_results'])
+
     def test_optional_source_evidence_is_explicit_and_not_science(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'run'; run_fixture(root)

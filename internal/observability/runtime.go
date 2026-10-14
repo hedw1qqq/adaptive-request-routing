@@ -33,6 +33,15 @@ type RuntimeObservation struct {
 
 var errRuntimeValue = errors.New("invalid runtime value")
 
+// CanonicalRuntimeCPUSet compares CPU lists without querying/changing affinity.
+func CanonicalRuntimeCPUSet(value string) (string, error) {
+	v, e := runtimeCPUs(value)
+	if e != nil {
+		return "", e
+	}
+	return *v, nil
+}
+
 // Only fixed paths from this module reach this reader. Proc files often report
 // size zero, so bound actual bytes instead of trusting stat.Size.
 func readRuntimeFile(files fs.FS, name string, limit int64) (string, error) {

@@ -8,7 +8,7 @@
 
 ## Модули и данные
 
-14.10.2026: bounded reader/admin endpoint/schema и independent per-process audit из пункта2 реализованы по [ADR0028](../adr/0028-linux-runtime-observation.md); [actual evidence](../development/t15-runtime-observation-verification.md). Sampler, остальные domains и global gates пока не реализованы.
+14.10.2026: bounded reader/admin endpoint/schema и independent per-process audit из пункта2 реализованы по [ADR0028](../adr/0028-linux-runtime-observation.md); [actual evidence](../development/t15-runtime-observation-verification.md). App sampler и offline paired-stream audit добавлены по [ADR0029](../adr/0029-owned-runtime-sampler.md), [evidence](../development/t15-runtime-sampler-verification.md). Остальные domains, coverage и global gates пока не реализованы.
 
 1. RunCompose/ComposeOwner: до arrivals сохранить whitelisted engine/context/version observation и runner-host observation; повторить identity после collection до cleanup. Без полного Docker inspect, Env, credentials, hostname/user paths. Identity mismatch/IO — typed artifact failure. Ограничить размеры каждого command/document и общий artifact budget, применять существующие ownership/daemon checks.
 2. Linux runtime reader в internal/observability: bounded read-only proc/cgroup observations для router и replicas; фактические affinity/effective cpuset, memory limit, CPU counters/throttling и memory counters, kernel/architecture и CPU model. Рассмотреть cgroup v1/v2 явно; unsupported/missing counter возвращает null с reason, не zero. Использовать имеющуюся diagnostic/admin boundary, не добавлять параметры policy. Конкретный HTTP/diagnostic transport и schema принять отдельным ADR до кода после проверки существующих startup contracts.

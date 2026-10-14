@@ -298,7 +298,7 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
             'invalid source evidence options')
     root = Path(root).absolute()
     names = ('integrity', 'execution', 'configuration', 'events', 'generator', 'timeline', 'physical',
-             'clock_binding', 'generator_input', 'source', 'runtime', 'precision', 'measurement_completion')
+             'clock_binding', 'generator_input', 'app_runtime_collection', 'source', 'runtime', 'precision', 'measurement_completion')
     report = dict(schema_version=1, protocol_version=2, kind='observed_run_verification', run_id=None,
                   research_results=False, h1_eligible=False, h2_eligible=False,
                   gates={name: gate('unknown', 'not_verified') for name in names}, observations={})
@@ -339,6 +339,16 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
     binding = check('configuration', lambda: verify_configuration(reader, receipt))
     if binding is None: return finish()
     config, load, start, end = binding
+
+    from scripts.runtime_collection import FILES as runtime_files, audit_reader as audit_runtime_reader
+    if runtime_files & hashes.keys():
+        def app_runtime():
+            result = audit_runtime_reader(reader, receipt)
+            report['observations']['app_runtime_collection'] = result
+            return gate(result['status'], *result['reasons'])
+        check('app_runtime_collection', app_runtime)
+    else:
+        report['gates']['app_runtime_collection'] = gate('unknown', 'legacy_without_app_runtime_capture')
     generator_names = {'generator-source-before.json', 'generator-source-after.json', 'generator-core.mjs', 'generator-workload.mjs'}
     def owns_generator_inputs():
         if (generator_names | {'input/load/core.mjs','input/load/workload.mjs'}) & hashes.keys(): return True
