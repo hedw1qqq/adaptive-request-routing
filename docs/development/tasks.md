@@ -178,6 +178,8 @@ ADR0028 runtime reader/admin endpoint/schema и independent per-process audit р
 
 ADR0030 добавляет whitelisted engine/context/versions и native runner-host observations before/after, independent environment pair/raw auditor; [evidence](t15-environment-verification.md). Engine/runner domains раздельны; unknown power/virtualization/isolation не guessed. Далее generator/auxiliary resource capture и full coverage/runtime verifier, затем canonical/native-batch/index; Issue IP.
 
+ADR0031 step1: owned local Engine stats client/decoder, actual fixture8records и independent raw/hash/ledger/image/counter audit готовы; [evidence](t15-engine-stats-verification.md). Следующая задача внутри T15 — step2 periodic generator/auxiliary collection/lifecycle, затем full runtime/resource coverage verifier; transport contract не закрывает T15. Optional response_id null+reason сохраняется, global flags false.
+
 - **Описание:** manifest/checksum seal, event validation/reconciliation и external storage index.
 - **Цель:** исключить невосстановимые или неполные результаты.
 - **Предусловия:** определено резервируемое приватное хранилище raw.

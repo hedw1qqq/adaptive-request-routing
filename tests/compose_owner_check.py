@@ -1,10 +1,60 @@
 """Independent owned creation/deletion ledger audit; no workload results."""
 import argparse
+import hashlib
 from pathlib import Path
 import re
 import subprocess
 
 from scripts.validate_contracts import load_document, validate_document
+from scripts.engine_stats_observation import audit_engine_stats
+
+
+def check_stats(root, proof, created, spec):
+    stats_proof = read(root / 'engine-stats-proof.json')
+    payload = (root / 'engine-stats.jsonl').read_bytes()
+    assert set(stats_proof) == {'schema_version', 'protocol_version', 'kind', 'run_id',
+                                'project', 'rows', 'sha256', 'research_results',
+                                'runtime_verified', 'resource_verified'}
+    assert stats_proof['schema_version'] == 1 and stats_proof['protocol_version'] == 2
+    assert stats_proof['kind'] == 'owned_engine_stats_fixture' and stats_proof['rows'] == 8
+    assert stats_proof['run_id'] == proof['run_id'] and stats_proof['project'] == proof['project']
+    assert stats_proof['sha256'] == hashlib.sha256(payload).hexdigest()
+    assert all(stats_proof[k] is False for k in ('research_results', 'runtime_verified', 'resource_verified'))
+    assert payload.endswith(b'\n')
+    samples = [load_document(line.decode('utf-8')) for line in payload.splitlines()]
+    components = ('generator', 'clock-relay', 'prometheus', 'grafana')
+    settings = read(root / 'settings.json')
+    images = {r['service']: r['image_id'] for r in settings}
+    assert len(images) == len(settings)
+    assert len(samples) == 8 and [r['target']['component'] for r in samples] == list(components) * 2
+    previous = {}
+    for row in samples:
+        report = audit_engine_stats(row)
+        component = row['target']['component']
+        assert row['run_id'] == proof['run_id'] and row['project'] == proof['project']
+        assert row['context'] == created['context'] and row['daemon_id'] == created['daemon_id']
+        assert row['target']['container_id'] == created['container_ids'][component]
+        assert row['target']['image_id'] == images[component]
+        requested_image = spec['services'][component]['image']
+        if requested_image.startswith('sha256:'):
+            assert row['target']['image_id'] == requested_image
+        assert row['target']['role'] == component
+        if component == 'generator':
+            assert report['status'] == 'unknown' and row['failure'] == 'not_running'
+            assert row['container_before']['status'] == 'created' and row['values'] is None
+            assert row['expected_generation'] == '' and row['request_path'] == ''
+        else:
+            assert report['status'] in ('pass', 'unknown') and row['values'] is not None
+            prior = previous.get(component)
+            if prior is not None:
+                assert row['expected_generation'] == prior['expected_generation']
+                assert row['endpoint_sha256'] == prior['endpoint_sha256']
+                for key in ('cpu_seconds', 'throttled_seconds'):
+                    left, right = prior['values'][key], row['values'][key]
+                    if left is not None and right is not None:
+                        assert right >= left
+            previous[component] = row
+    return samples
 
 
 def read(path):
@@ -32,6 +82,7 @@ def check(root, verify_daemon=False):
     assert len(set(ids)) == 12 and all(re.fullmatch('[0-9a-f]{64}', s) for s in ids)
     assert {r['phase'].removeprefix('started_') for r in rows if r['phase'].startswith('started_')} == names - {'generator'}
     assert len(rows) == 11
+    check_stats(root, proof, created[0], spec)
     for row in rows:
         assert row['schema_version'] == 1 and row['protocol_version'] == 2
         assert row['project'] == proof['project'] and row['run_id'] == proof['run_id']

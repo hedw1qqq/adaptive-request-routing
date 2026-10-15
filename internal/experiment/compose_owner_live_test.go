@@ -3,6 +3,7 @@ package experiment
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"net"
@@ -176,6 +177,39 @@ func TestComposeOwnerLive(t *testing.T) {
 	if id, err := p.ContainerID("generator"); err != nil || !dockerFullID.MatchString(id) {
 		t.Fatal("missing fresh generator", id, err)
 	}
+	statsTargets := []engineStatsTarget{}
+	for _, component := range []string{"generator", "clock-relay", "prometheus", "grafana"} {
+		statsTargets = append(statsTargets, engineStatsTarget{Component: component, ContainerID: p.containers[component], ImageID: p.expected[component], Role: component})
+	}
+	stats, e := newEngineStatsClient(ctx, p.daemon, statsTargets)
+	if e != nil {
+		t.Fatal("owned stats bootstrap", e)
+	}
+	defer stats.Close()
+	statsRows := []byte{}
+	for batch := 0; batch < 2; batch++ {
+		for _, target := range statsTargets {
+			row, e := stats.Read(ctx, target.Component, p.generations[target.Component])
+			if e != nil {
+				failed, _ := json.Marshal(row)
+				write("engine-stats-failed.json", failed)
+				t.Fatal("owned stats read", target.Component, e)
+			}
+			if target.Component == "generator" {
+				if row.Values != nil || row.Failure == nil {
+					t.Fatal("fresh generator stats fabricated")
+				}
+			} else if row.Values == nil {
+				t.Fatal("running auxiliary stats missing")
+			}
+			body, _ := json.Marshal(row)
+			statsRows = append(statsRows, append(body, '\n')...)
+		}
+	}
+	write("engine-stats.jsonl", statsRows)
+	digest := sha256.Sum256(statsRows)
+	statsProof, _ := json.Marshal(map[string]any{"schema_version": 1, "protocol_version": 2, "kind": "owned_engine_stats_fixture", "run_id": run, "project": o.Project, "rows": 8, "sha256": hex.EncodeToString(digest[:]), "research_results": false, "runtime_verified": false, "resource_verified": false})
+	write("engine-stats-proof.json", statsProof)
 	proof, _ := json.Marshal(map[string]any{"schema_version": 1, "protocol_version": 2, "kind": "owned_compose_creation_fixture", "project": o.Project, "run_id": run, "created_services": 9, "research_results": false, "resource_verified": false, "source_verified": false, "h1_eligible": false, "h2_eligible": false})
 	write("fixture.json", proof)
 	t.Log("actual Compose created9owned services/3networks;8started, generator intentionally fresh; cleanup verified separately")
