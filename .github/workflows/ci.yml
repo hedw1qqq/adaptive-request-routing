@@ -202,6 +202,35 @@ jobs:
                   print(mode, directory.name, classification, report['observations'].get('arrival_counts'),
                         {name: g['status'] for name, g in report['gates'].items()})
           PY
+      - name: Canonical unsealed metadata preserves actual unknowns
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scripts.artifact_retention import inventory
+          from scripts.canonical_manifest import seal_run, verify_envelope
+          root = Path(os.environ['RUNNER_TEMP'])
+          for mode in ('normal', 'interrupt', 'cli'):
+              source = root / ('compose-run-' + mode)
+              destination = root / ('canonical-unsealed-' + mode)
+              before = inventory(source)
+              evidence = None if mode != 'cli' else dict(repo=Path.cwd(), build_root=root/'committed-build-evidence',
+                  binary_root=root/'image-binary-evidence', runner_root=root/'runner-build-evidence')
+              state = seal_run(source, destination, source_evidence=evidence)
+              checked = verify_envelope(destination)
+              assert state['status'] == checked['status'] == 'unsealed'
+              assert state['sealed'] is False and state['research_results'] is False
+              assert checked['scope'] == 'storage_integrity_only'
+              assert not (destination / 'manifest.json').exists() and not (destination / 'payload').exists()
+              assert inventory(source) == before
+              if mode == 'cli':
+                  report = json.loads((destination/'verification.json').read_text())
+                  projection = json.loads((destination/'projection.json').read_text())
+                  build = json.loads((root/'committed-build-evidence/build-provenance.json').read_text())
+                  assert report['gates']['source']['status'] == 'pass'
+                  assert projection['fields']['commit'] == build['commit'] and projection['fields']['dirty'] is False
+              print(mode, checked['files'], state['blockers'], 'explicit unsealed; original unchanged')
+          PY
       - name: Offline normal and aborted batch retention round trip
         run: |
           python - <<'PY'
