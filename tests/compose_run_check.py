@@ -11,6 +11,7 @@ from scripts.validate_contracts import load_document, validate_document
 from scripts.runtime_collection import FILES as runtime_files, audit_reader as audit_runtime_reader
 from scripts.verify_run import RunReader
 from scripts.environment_observation import FILES as environment_files, audit_reader as audit_environment_reader
+from scripts.engine_collection import FILES as engine_files, audit_reader as audit_engine_reader
 
 
 def read(path):
@@ -52,6 +53,10 @@ def check(root, mode, verify_daemon=False):
     assert app_runtime['status'] in ('pass', 'unknown')
     assert all(app_runtime[key] is False for key in ('runtime_verified', 'resource_verified', 'research_results'))
     assert environment_files <= proof['artifact_sha256'].keys()
+    assert engine_files <= proof['artifact_sha256'].keys()
+    engine = audit_engine_reader(RunReader(root, proof['artifact_sha256'], 200000), proof)
+    assert engine['status'] in ('pass', 'unknown')
+    assert all(engine[key] is False for key in ('runtime_verified', 'resource_verified', 'research_results'))
     environment = audit_environment_reader(RunReader(root, proof['artifact_sha256'], 200000), proof)
     assert environment['status'] in ('pass', 'unknown')
     assert all(environment[key] is False for key in ('runtime_verified', 'resource_verified', 'research_results'))

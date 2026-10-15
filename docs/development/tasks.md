@@ -180,6 +180,8 @@ ADR0030 добавляет whitelisted engine/context/versions и native runner-
 
 ADR0031 step1: owned local Engine stats client/decoder, actual fixture8records и independent raw/hash/ledger/image/counter audit готовы; [evidence](t15-engine-stats-verification.md). Следующая задача внутри T15 — step2 periodic generator/auxiliary collection/lifecycle, затем full runtime/resource coverage verifier; transport contract не закрывает T15. Optional response_id null+reason сохраняется, global flags false.
 
+ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engine auditor реализованы; actual normal/fault/interrupt и corruption checks в том же [evidence](t15-engine-stats-verification.md). Review2P2 start/completion races исправлены; Python143 и Go/race checks PASS. Следующий обязательный пункт — multi-domain runtime/resource interval coverage policy+verifier, затем canonical/native-batch/index. Stream consistency/functional fixture не закрывают T15.
+
 - **Описание:** manifest/checksum seal, event validation/reconciliation и external storage index.
 - **Цель:** исключить невосстановимые или неполные результаты.
 - **Предусловия:** определено резервируемое приватное хранилище raw.

@@ -52,7 +52,14 @@ def audit_engine_stats(row):
     expected_path='/v'+row['api']+'/containers/'+target['container_id']+'/stats?stream=false&one-shot=true'
     require(row['request_path'] in ('',expected_path),'unregistered stats request path')
     if row['values'] is None:
-        require(row['failure'] in ('not_running','stats_read_failed'),'unexplained unavailable stats')
+        require(row['failure'] in ('not_running','stats_read_failed','generation_transition','generation_stopped'),'unexplained unavailable stats')
+        if row['failure']=='generation_transition':
+            require(target['component']=='generator' and row['expected_generation']=='' and row['container_after'] is None and
+                    row['http_status'] is None and row['content_type'] is None and not body and row['request_path']=='' and row['sent_utc']==row['received_utc']=='', 'invalid generator transition')
+        if row['failure']=='generation_stopped':
+            before, after = row['container_before'], row['container_after']
+            require(target['component']=='generator' and row['expected_generation'] and before is not None and after is not None and before['running'] is True and
+                    after['running'] is False and after['status']=='exited' and before['started_utc']==after['started_utc']==row['expected_generation'], 'invalid generator completion transition')
         if row['failure']=='not_running':
             require(row['container_before'] is not None and row['container_before']['running'] is False and row['http_status'] is None and not body,'stopped stats query/fake result')
         return dict(status='unknown',scope='container_cgroup',runtime_verified=False,resource_verified=False,research_results=False)

@@ -298,7 +298,7 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
             'invalid source evidence options')
     root = Path(root).absolute()
     names = ('integrity', 'execution', 'configuration', 'events', 'generator', 'timeline', 'physical',
-             'clock_binding', 'generator_input', 'app_runtime_collection', 'environment', 'source', 'runtime', 'precision', 'measurement_completion')
+             'clock_binding', 'generator_input', 'app_runtime_collection', 'engine_collection', 'environment', 'source', 'runtime', 'precision', 'measurement_completion')
     report = dict(schema_version=1, protocol_version=2, kind='observed_run_verification', run_id=None,
                   research_results=False, h1_eligible=False, h2_eligible=False,
                   gates={name: gate('unknown', 'not_verified') for name in names}, observations={})
@@ -349,6 +349,16 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
         check('environment', environment)
     else:
         report['gates']['environment'] = gate('unknown', 'legacy_without_environment_capture')
+
+    from scripts.engine_collection import FILES as engine_files, audit_reader as audit_engine_reader
+    if engine_files & hashes.keys():
+        def engine_runtime():
+            result = audit_engine_reader(reader, receipt)
+            report['observations']['engine_collection'] = result
+            return gate(result['status'], *result['reasons'])
+        check('engine_collection', engine_runtime)
+    else:
+        report['gates']['engine_collection'] = gate('unknown', 'legacy_without_engine_capture')
 
     from scripts.runtime_collection import FILES as runtime_files, audit_reader as audit_runtime_reader
     if runtime_files & hashes.keys():

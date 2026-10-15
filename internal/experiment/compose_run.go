@@ -85,6 +85,9 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		a.allowed[e.ID+".stderr"] = true
 	}
 	var clients atomic.Int64
+	for _, name := range []string{"engine-collection.json", "engine-probes.jsonl", "engine-resource-samples.jsonl", "engine-summary.json"} {
+		a.allowed[name] = true
+	}
 	runStarted := time.Now()
 	receipt = ComposeExecutionReceipt{ExecutionReceipt: ExecutionReceipt{SchemaVersion: 1, ProtocolVersion: 2, Kind: "owned_compose_functional_execution", RunID: r.LoadPlan.RunID, Status: "invalid", StartUTC: runStarted.UTC().Format(time.RFC3339Nano), MeasurementDurationMS: r.MeasurementEndOffsetMS - r.MeasurementStartOffsetMS}, Project: o.Deployment.Project}
 	defer func() {
@@ -224,6 +227,11 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		return receipt, err
 	}
 	defer func() { result = errors.Join(result, runtimeSampler.Close()); closeRuntimeHTTP() }()
+	engineSampler, generatorState, closeEngine, err := startComposeEngineRuntime(ctx, owner, r.Config, a, runStarted, cancel)
+	if err != nil {
+		return receipt, err
+	}
+	defer func() { result = errors.Join(result, engineSampler.Close()); closeEngine() }()
 	clock, err := NewProducerClock(r.LoadPlan.RunID, time.Now())
 	if err != nil {
 		return receipt, err
@@ -242,6 +250,7 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		<-forward
 		return receipt, err
 	}
+	generatorState.Store(&engineGeneratorState{busy: true})
 	producer, err := StartDockerProducer(ctx, DockerProducerOptions{Context: o.Context, Project: o.Deployment.Project, RunID: r.LoadPlan.RunID, ContainerID: generatorID, ImageID: owner.expected["generator"], CommandTimeout: o.DockerTimeout, MaxStdoutBytes: o.ArtifactBudgetBytes, Stdout: stdout, Stderr: stderr, RecordState: func(row DockerGeneratorSnapshot) error { return a.writeJSON("generator-states.jsonl", row, true) }, Record: func(row ProducerRecord) error {
 		name := "client-events.jsonl"
 		durable := false
@@ -274,6 +283,7 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		return receipt, errors.Join(err, <-forward)
 	}
 	defer producer.Close()
+	generatorState.Store(&engineGeneratorState{generation: producer.generation})
 	owner.generations["generator"] = producer.generation
 	source, err := producer.AwaitAnchor(ctx)
 	if err != nil {

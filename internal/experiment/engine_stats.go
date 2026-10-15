@@ -329,12 +329,17 @@ func (c *engineStatsClient) snapshot(ctx context.Context, t engineStatsTarget, g
 	return s, nil
 }
 
+func (c *engineStatsClient) record(component, generation string) engineStatsRecord {
+	hash := sha256.Sum256([]byte(c.daemon.endpoint))
+	r := engineStatsRecord{SchemaVersion: 1, ProtocolVersion: 2, Kind: "owned_engine_stats", RunID: c.daemon.runID, Project: c.daemon.project, Context: c.daemon.context, DaemonID: c.daemon.daemonID, EndpointSHA256: hex.EncodeToString(hash[:]), API: c.api, Target: c.targets[component], ExpectedGeneration: generation, Scope: "container_cgroup"}
+	r.ServerAPI, r.MinimumAPI = c.serverAPI, c.minimumAPI
+	return r
+}
+
 func (c *engineStatsClient) Read(ctx context.Context, component, generation string) (r engineStatsRecord, result error) {
 	start := time.Now()
-	hash := sha256.Sum256([]byte(c.daemon.endpoint))
+	r = c.record(component, generation)
 	t, ok := c.targets[component]
-	r = engineStatsRecord{SchemaVersion: 1, ProtocolVersion: 2, Kind: "owned_engine_stats", RunID: c.daemon.runID, Project: c.daemon.project, Context: c.daemon.context, DaemonID: c.daemon.daemonID, EndpointSHA256: hex.EncodeToString(hash[:]), API: c.api, Target: t, ExpectedGeneration: generation, Scope: "container_cgroup"}
-	r.ServerAPI, r.MinimumAPI = c.serverAPI, c.minimumAPI
 	defer func() {
 		r.VerifiedUTC = time.Now().UTC().Format(time.RFC3339Nano)
 		r.DurationNS = time.Since(start).Nanoseconds()

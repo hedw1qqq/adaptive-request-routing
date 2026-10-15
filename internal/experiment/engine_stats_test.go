@@ -53,6 +53,12 @@ func engineStatsHTTPFixture(t *testing.T, mode string) (*engineStatsClient, *fak
 				s.StartedUTC = "2026-10-15T00:00:00Z"
 				fake.states[id] = s
 				fake.mu.Unlock()
+			case "stopped":
+				fake.mu.Lock()
+				s := fake.states[id]
+				s.Status, s.Running, s.FinishedUTC = "exited", false, "2026-10-15T00:00:02Z"
+				fake.states[id] = s
+				fake.mu.Unlock()
 			case "oversize":
 				_, _ = w.Write([]byte(strings.Repeat("x", 65537)))
 				return

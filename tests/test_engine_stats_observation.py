@@ -23,6 +23,22 @@ def fixture():
 
 
 class EngineStatsObservationTests(unittest.TestCase):
+    def test_generator_start_and_stop_transitions_retain_unknown(self):
+        row = fixture()
+        row['target'].update(component='generator', role='generator')
+        for snapshot in (row['container_before'], row['container_after']):
+            snapshot.update(service='generator', role='generator')
+        row['container_after'].update(status='exited', running=False, finished_utc='2026-10-15T00:00:02Z')
+        row.update(values=None, failure='generation_stopped')
+        self.assertEqual(audit_engine_stats(row)['status'], 'unknown')
+        row['container_after']['started_utc'] = '2026-10-15T00:00:01Z'
+        with self.assertRaises(ValueError): audit_engine_stats(row)
+        row.update(container_after=None, response_bytes_base64=None, http_status=None, content_type=None, expected_generation='',
+                   request_path='', sent_utc='', received_utc='', failure='generation_transition')
+        self.assertEqual(audit_engine_stats(row)['status'], 'unknown')
+        row['target']['component'] = 'prometheus'
+        with self.assertRaises(ValueError): audit_engine_stats(row)
+
     def test_fixture_hash_ownership_and_counter_audit(self):
         proof = dict(run_id='synthetic', project='arr-test')
         created = dict(context='test-local', daemon_id='daemon-test', container_ids={})

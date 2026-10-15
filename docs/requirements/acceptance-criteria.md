@@ -22,6 +22,8 @@
 
 Фактическое выполнение инженерных задач отражает PROJECT_STATUS.md; эта таблица задаёт полные gates системы и исследования, не объявляет их закрытыми. Дополнительные gate-specific условия и способы проверки указаны в каждой T-задаче. Budget plan с нулевыми фазами не проходит AC10; registered planner проверяет только параметры/происхождение файлов, все научные и budget prerequisites проверяются отдельно.
 
+AC07/AC08 для supplementary resources: ADR0031 требует exact owned daemon/container/image/generation binding, raw→typed→paired sample audit, bounded cancellation/join до hashing и явные unavailable reasons. Cgroup CPU/memory generator/auxiliary не смешиваются с app-process RSS; подмена memory usage→RSS отклоняется даже при правильном SHA. Own generator start/completion races не создают измерения и retries, foreign generation/auxiliary stop остаются ошибкой. Engine stream consistency не закрывает full runtime/resource interval coverage, precision или scientific eligibility; для них нужны отдельные gates по runtime-evidence-plan.
+
 Блокирующие дефекты: скрытые retries, подмена неотправленного запроса успешным, потеря events, смешение training/main, алгоритм с доступом к fault ground truth, неверная единица latency. Косметические недостатки dashboards не равны провалу научной части, но фиксируются в handoff.
 
 До AC10: H1≥1000 отправок за5s в pilot, uncertainty actual fault interval≤10ms с учётом anchor error; nullable неизвестный bound не проходит gate. Native H2 bound проходит metrics gate с evidence. Если нет — не запускать зависимое confirmatory сравнение, не ослаблять критерий после main. E11 intrinsic floor и E11b обязательны к интерпретации. Документационная проверка не подтверждает эти будущие измерительные gates.
