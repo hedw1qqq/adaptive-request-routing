@@ -12,6 +12,7 @@ from scripts.runtime_collection import FILES as runtime_files, audit_reader as a
 from scripts.verify_run import RunReader
 from scripts.environment_observation import FILES as environment_files, audit_reader as audit_environment_reader
 from scripts.engine_collection import FILES as engine_files, audit_reader as audit_engine_reader
+from tests.runtime_resources_check import check as check_runtime_resources
 
 
 def read(path):
@@ -57,6 +58,7 @@ def check(root, mode, verify_daemon=False):
     engine = audit_engine_reader(RunReader(root, proof['artifact_sha256'], 200000), proof)
     assert engine['status'] in ('pass', 'unknown')
     assert all(engine[key] is False for key in ('runtime_verified', 'resource_verified', 'research_results'))
+    check_runtime_resources(RunReader(root, proof['artifact_sha256'], 200000), proof)
     environment = audit_environment_reader(RunReader(root, proof['artifact_sha256'], 200000), proof)
     assert environment['status'] in ('pass', 'unknown')
     assert all(environment[key] is False for key in ('runtime_verified', 'resource_verified', 'research_results'))

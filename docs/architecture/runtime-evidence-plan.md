@@ -4,6 +4,8 @@
 
 ## Требование и границы
 
+15.10.2026: multi-domain verifier добавлен по [ADR0032](../adr/0032-runtime-resource-verification.md), [evidence](../development/t15-runtime-resource-verification.md). Он связывает все domains и выдаёт separate runtime/resources/coverage gates. Фактические unknown fields и недостаточная sampling coverage на shared host не устранены наличием verifier. Реализация canonical/native-batch/index остаётся следующей; main prerequisites измеряются и фиксируются отдельно до серии.
+
 Для переноса run нужны actual OS/kernel/CPU/RAM/virtualization, Docker/Compose versions, эффективные ограничения контейнеров, actual app GOMAXPROCS и resource samples. Сейчас settings.json содержит проверенные HostConfig requests, startup-observations — actual app GOMAXPROCS; app resource-samples.jsonl реализованы по ADR0029, engine/runner environment — по ADR0030. Полного multi-domain runtime/resource coverage proof ещё нет. Source binding отдельно и не заполняет эти пробелы. Runner на Windows и Docker Linux engine — разные machine domains; нельзя записать характеристики Windows как характеристики Linux workload host.
 
 ## Модули и данные

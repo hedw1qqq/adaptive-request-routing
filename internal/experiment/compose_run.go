@@ -85,7 +85,7 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		a.allowed[e.ID+".stderr"] = true
 	}
 	var clients atomic.Int64
-	for _, name := range []string{"engine-collection.json", "engine-probes.jsonl", "engine-resource-samples.jsonl", "engine-summary.json"} {
+	for _, name := range []string{"engine-collection.json", "engine-probes.jsonl", "engine-resource-samples.jsonl", "engine-summary.json", "producer-clock-origin.json"} {
 		a.allowed[name] = true
 	}
 	runStarted := time.Now()
@@ -232,8 +232,12 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		return receipt, err
 	}
 	defer func() { result = errors.Join(result, engineSampler.Close()); closeEngine() }()
-	clock, err := NewProducerClock(r.LoadPlan.RunID, time.Now())
+	launch := time.Now()
+	clock, err := NewProducerClock(r.LoadPlan.RunID, launch)
 	if err != nil {
+		return receipt, err
+	}
+	if err := a.writeJSON("producer-clock-origin.json", map[string]any{"schema_version": 1, "protocol_version": 2, "kind": "producer_clock_origin", "run_id": r.LoadPlan.RunID, "receipt_origin_utc": receipt.StartUTC, "host_launch_utc": launch.UTC().Format(time.RFC3339Nano), "launch_offset_ns": launch.Sub(runStarted).Nanoseconds(), "research_results": false}, true); err != nil {
 		return receipt, err
 	}
 	forward := make(chan error, 1)

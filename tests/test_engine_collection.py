@@ -37,6 +37,7 @@ def collection_fixture():
             probes.append(dict(schema_version=1, protocol_version=2, kind='owned_engine_stats_probe', run_id='synthetic', project='arr-test',
                                component=target['component'], ordinal=offset, phase='initial' if batch == 0 else 'final', scheduled_offset_ns=batch*4*10**9,
                                started_offset_ns=(offset-1)*10**9, finished_offset_ns=offset*10**9, utc=stamp, observation=row))
+            row['duration_ns'] = 10**9
             reasons = dict(rss_bytes='not_observed', host_load='not_observed')
             values = dict(cpu_seconds=1.25, throttled_seconds=0., rss_bytes=None, host_load=None, cgroup_memory_usage_bytes=8192, cgroup_memory_limit_bytes=1048576)
             if row['values'] is None:
@@ -61,7 +62,7 @@ class EngineCollectionTests(unittest.TestCase):
         self.assertFalse(report['resource_verified'])
 
     def test_mutations_cannot_create_resource_proof(self):
-        for mode in ('rss','bool','identity','count','generation','order','time','scope','reason','api','aux_generation','version_bool'):
+        for mode in ('rss','bool','identity','count','generation','order','time','scope','reason','api','aux_generation','version_bool','duration'):
             with self.subTest(mode=mode), self.assertRaises(ValueError):
                 args = collection_fixture()
                 meta, probes, samples, summary = args[:4]
@@ -76,6 +77,7 @@ class EngineCollectionTests(unittest.TestCase):
                 elif mode == 'reason': samples[0]['reasons']['cpu_seconds'] = 'field_unavailable'
                 elif mode == 'api': probes[-1]['observation']['endpoint_sha256'] = 'f'*64
                 elif mode == 'version_bool': meta['schema_version'] = True
+                elif mode == 'duration': probes[-1]['observation']['duration_ns'] = 2**62
                 else:
                     row = probes[-1]['observation']
                     row['expected_generation'] = '2026-10-15T00:00:00.5Z'

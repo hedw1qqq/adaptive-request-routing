@@ -76,6 +76,7 @@ def audit_engine_collection(meta, probes, samples, summary, receipt, created, se
         if phase == 'final': final.append(component)
         row = probe['observation']
         report = audit_engine_stats(row)
+        require(row['duration_ns'] <= end-start, 'engine read duration exceeds outer monotonic support')
         require(row['run_id'] == run and row['project'] == project and row['target'] == targets[component] and
                 row['context'] == created['context'] and row['daemon_id'] == created['daemon_id'], 'engine observation binding')
         domains.add((row['endpoint_sha256'],row['api'],row['server_api'],row['minimum_api']))

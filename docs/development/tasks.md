@@ -164,6 +164,8 @@ P0 — блокирует достоверный результат; P1 — об
 
 ## T15 — Реализовать артефакты и архивирование
 
+Актуально после ADR0032: multi-domain runtime/resources/coverage verifier и monotonic origin готовы, [evidence](t15-runtime-resource-verification.md). Missing machine/auxiliary facts и cadence gaps остаются UNKNOWN; verifier не сертифицирует этот shared host для main. Следующая реализация — canonical manifest/seal без guessed fields, native/batch integration и per-attempt index. Ниже история предыдущих слоёв; T15 In Progress.
+
 **Текущее evidence:** bounded offline retention/actual normal+aborted round-trip готовы; [проверки](t15-retention-verification.md). General reconciliation, canonical manifest/provenance и immutable per-attempt index не завершены; Issue In Progress. Четыре reviewer P2 исправлены с негативными tests, gates не ослаблены.
 
 Observed Compose per-run reconciliation реализован и проверен на actual completed/aborted artifacts; source/runtime/precision/completion gates unknown. Native/batch integration, canonical provenance/manifest и storage index остаются до полной приёмки.

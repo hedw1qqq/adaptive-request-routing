@@ -22,6 +22,8 @@
 | timeline.jsonl | Phase/action/origin, event/target/planned_offset, attempted, nullable sent/ack/actual bounds/anchor uncertainty/server reports/failure; [ADR0011](../adr/0011-control-timeline.md), strict timeline schema1 |
 | generator-summary.json | P/A/C, dropped_iterations, iterations, VU settings, achieved rates, k6 version |
 | resource-samples.jsonl | UTC/offset, component, CPU seconds, RSS bytes, throttling, host load; unavailable counters null |
+| producer-clock-origin.json | Monotonic launch offset относительно receipt start, identity UTC/run; legacy отсутствие не backfill |
+| engine-collection.json / engine-probes.jsonl / engine-resource-samples.jsonl / engine-summary.json | Owned supplementary cgroup domain, immutable identities, raw/paired values, offsets/skips/unavailable reasons; cgroup memory не RSS |
 | logs/ | stderr/stdout и lifecycle errors, sans secrets |
 | checksums.sha256 | SHA-256 всех immutable артефактов, кроме самого checksum file и поля manifest, вызывающего самоссылку |
 
