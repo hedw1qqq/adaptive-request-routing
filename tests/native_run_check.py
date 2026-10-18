@@ -4,6 +4,26 @@ import hashlib
 from pathlib import Path
 from scripts.validate_contracts import load_document, require, validate_document
 from scripts.compose_functional import parse_generator_output
+from scripts.artifact_retention import inventory
+from scripts.verify_run import verify_run
+
+
+def verify_general(directory, *, canceled=False):
+    before = inventory(directory)
+    report = verify_run(directory)
+    require(inventory(directory) == before, 'general verifier changed native raw')
+    require(report.get('receipt_kind') == 'native_functional_execution', 'general native receipt dispatch failed')
+    for name in ('integrity', 'configuration', 'clock_binding'):
+        require(report['gates'][name]['status'] == 'pass', 'general native '+name+' failed')
+    require(report['gates']['execution']['status'] == ('fail' if canceled else 'pass'), 'general native status mismatch')
+    if not canceled:
+        for name in ('generator', 'timeline'):
+            require(report['gates'][name]['status'] == 'pass', 'general native '+name+' failed')
+        require(report['observations']['native_clients']['terminal_count'] > 50, 'native general terminal count missing')
+    for name in ('events', 'physical', 'source', 'runtime', 'resources', 'resource_coverage', 'precision', 'measurement_completion'):
+        require(report['gates'][name]['status'] == 'unknown', 'native incorrectly certified '+name)
+    require(not report['h1_eligible'] and not report['h2_eligible'], 'general native science fabrication')
+    return report
 
 
 def verify(directory):
@@ -30,6 +50,7 @@ def verify(directory):
     require(all(row['run_id'] == receipt['run_id'] for row in clients + timeline + boots), 'foreign raw record')
     validate_document('config', load_document((directory / 'resolved-config.json').read_text('utf-8')))
     validate_document('load-plan', load_document((directory / 'load-plan.json').read_text('utf-8')))
+    verify_general(directory)
     print(f'{directory.name}: {len(clients)} actual client events, 13 payload hashes, 5 control rows; no scientific seal')
 
 
@@ -47,6 +68,7 @@ def main():
         require(hashlib.sha256((canceled / name).read_bytes()).hexdigest() == digest, 'canceled payload hash mismatch')
     timeline = [validate_document('timeline', load_document(line)) for line in (canceled / 'timeline.jsonl').read_text('utf-8').splitlines()]
     require(len(timeline) == 5 and not timeline[-1]['attempted'] and timeline[-1]['sent_utc'] is None, 'canceled planned event lost/fabricated')
+    verify_general(canceled, canceled=True)
     print('native-cli-cancel: SIGINT aborted, partial payload hashes and not-attempted event verified')
 
 

@@ -164,6 +164,8 @@ P0 — блокирует достоверный результат; P1 — об
 
 ## T15 — Реализовать артефакты и архивирование
 
+Актуально18.10 после ADR0034: общий native verifier готов, fresh Linux race API/CLI/SIGINT + independent bounded Python audit проверены; [evidence](t15-native-verification.md). Native raw не даёт router/physical/source/runtime/precision proof. Следующая реализация — общий batch ledger verifier, canonical job join и immutable per-attempt index; T15 In Progress. Ниже хронология предыдущих слоёв.
+
 Последний слой ADR0033: canonical materializer/private immutable envelope и storage-only verifier готовы; [actual unsealed/source-bound evidence](t15-canonical-seal-verification.md), Python153 PASS. Не считать synthetic storage-ready fixture научным seal. Далее native/batch identity+verification и per-attempt index; task In Progress. Ниже хронология предыдущих слоёв.
 
 Актуально после ADR0032: multi-domain runtime/resources/coverage verifier и monotonic origin готовы, [evidence](t15-runtime-resource-verification.md). Missing machine/auxiliary facts и cadence gaps остаются UNKNOWN; verifier не сертифицирует этот shared host для main. Следующая реализация — canonical manifest/seal без guessed fields, native/batch integration и per-attempt index. Ниже история предыдущих слоёв; T15 In Progress.

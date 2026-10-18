@@ -2,6 +2,10 @@
 
 Канонические контракты проекта; реализованный объём и evidence находятся в PROJECT_STATUS.md. Machine-readable schemas v1 добавлены в T02. Канонический список параметров: [configurations.md](../experiments/configurations.md).
 
+## Offline verification native receipt
+
+`scripts.verify_run.verify_run(root, *, max_events, max_files, max_bytes, source_evidence)` выбирает native/Compose schema по receipt kind; report содержит `receipt_kind`. Keyword options имеют defaults; native и Compose используют общий reader. Native принимает только закрытый native payload layout и state-only LoadResolution, проверяет admin/boot identity и клиентский raw/summary/clock. Lazy client stream может отсутствовать при receipt count0; отсутствие сверяется с raw, не заменяется созданным файлом. Клиентское свидетельство — `observations.native_clients`; общий `events` остаётся UNKNOWN без router raw. Compose source binder для native не вызывается. Подробная граница и remaining batch contract — [ADR0034](../adr/0034-native-and-batch-verification.md).
+
 ## Исполнение service config (internal)
 
 `Config.RouterStartup(runID)` / `Config.ReplicaStartup(runID,id)` по [ADR0020](../adr/0020-service-config-projection.md) возвращают validated независимые projections, canonical config SHA256 и resource requests. Они не запускают IO/goroutines и не применяют initial states. Router/replica CLI принимают `--config <JSON/YAML>`; scientific overrides запрещены, run/id/raw paths должны быть явными, admin targets точно покрывают membership. Config resources задают actual GOMAXPROCS, cpu/memory enforcement и inspection принадлежат creator.

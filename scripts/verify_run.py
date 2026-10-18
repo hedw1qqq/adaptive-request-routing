@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import sys
+from urllib.parse import urlsplit
 
 from scripts.artifact_retention import source_file, load_document, inventory, safe_path, index_bytes
 from scripts.replica_observation import audit_replica_stream
@@ -13,6 +14,9 @@ from scripts.generator_input_observation import audit_generator_inputs
 
 MAX_EVENTS = 200000
 MAX_LINE_BYTES = 1 << 20
+NATIVE_PAYLOADS = frozenset(('resolution.json', 'resolved-config.json', 'load-plan.json', 'admin-targets.json',
+    'k6-config.json', 'boot-observations.jsonl', 'timeline.jsonl', 'producer-binding.json', 'k6.stdout',
+    'k6.stderr', 'client-events.jsonl', 'producer-anchor.json', 'generator-summary.json'))
 
 
 def parse_document(text):
@@ -291,6 +295,98 @@ def verify_timeline(reader, config, run_id, start, end):
     return gate('pass' if applied else 'fail', *([] if applied else ['control_not_applied']))
 
 
+def read_receipt(reader):
+    receipt = reader.document('execution-receipt.json')
+    require(isinstance(receipt, dict), 'invalid execution receipt')
+    kind = receipt.get('kind')
+    require(kind in ('native_functional_execution', 'owned_compose_functional_execution'), 'unsupported execution kind')
+    validate_document('native-execution' if kind == 'native_functional_execution' else 'compose-execution', receipt)
+    if kind == 'native_functional_execution':
+        payloads = set(reader.hashes) - {'execution-receipt.json'}
+        require(payloads == set(receipt['artifact_sha256']) and payloads <= NATIVE_PAYLOADS,
+                'unlisted/unsupported native payload')
+        required = NATIVE_PAYLOADS - ({'client-events.jsonl'} if receipt['client_events'] == 0 else set())
+        require(receipt['status'] != 'completed' or required <= payloads, 'incomplete native execution payloads')
+    return receipt
+
+
+def verify_native_configuration(reader, receipt):
+    c, load, start, end = verify_configuration(reader, receipt)
+    require('job' not in reader.document('resolution.json') and all(e['type'] == 'state' for e in c['events']),
+            'native resolution cannot own canonical job/process control')
+    require(reader.document('k6-config.json') == {}, 'native k6 config differs from execution contract')
+    targets = reader.document('admin-targets.json')
+    ids, origins = set(), set()
+    require(isinstance(targets, list) and len(targets) == c['replicas']['count'], 'native admin count mismatch')
+    for target in targets:
+        require(isinstance(target, dict) and set(target) == {'id', 'origin'} and isinstance(target['id'], str) and
+                isinstance(target['origin'], str) and len(target['origin']) <= 2048, 'invalid native admin target')
+        url = urlsplit(target['origin'])
+        require(url.scheme == 'http' and url.hostname and url.username is None and url.password is None and
+                url.path in ('', '/') and not url.query and not url.fragment and
+                '?' not in target['origin'] and '#' not in target['origin'] and
+                not any(char.isspace() or ord(char) < 32 for char in target['origin']), 'invalid native admin origin')
+        port = url.port if url.port is not None else 80
+        require(1 <= port <= 65535, 'invalid native admin port')
+        origin = url.hostname.lower(), port
+        require(target['id'] not in ids and origin not in origins, 'duplicate native admin identity/origin')
+        ids.add(target['id']); origins.add(origin)
+    require(ids == {e['id'] for e in c['replicas']['endpoints']}, 'native admin/config identity mismatch')
+    return c, load, start, end
+
+
+def verify_clock(reader, receipt, anchors, start):
+    anchor = reader.document('producer-anchor.json', 'producer-anchor')
+    bound = reader.document('producer-binding.json', 'producer-binding')
+    require(anchors == [anchor] and bound['producer'] == anchor and anchor['run_id'] == receipt['run_id'] and
+            bound['warmup_ns'] == start*1000000 and
+            receipt['estimated_measurement_origin_utc'] == bound['estimated_measurement_origin_utc'], 'producer binding mismatch')
+    return gate('pass')
+
+
+def verify_native(reader, receipt, binding, report, check):
+    c, load, start, end = binding
+    for name, reason in dict(events='native_without_router_raw', physical='native_without_physical_raw',
+            source='native_source_binding_unsupported', environment='native_without_environment_capture',
+            generator_input='native_without_generator_source_capture', app_runtime_collection='native_without_owned_runtime_capture',
+            engine_collection='native_without_owned_engine_capture', runtime='native_without_owned_runtime_capture',
+            resources='native_without_resource_capture', resource_coverage='native_without_resource_capture',
+            precision='independent_precision_evidence_unavailable', measurement_completion='measurement_completion_unverified').items():
+        report['gates'][name] = gate('unknown', reason)
+    run_id = receipt['run_id']
+    def clients():
+        saved = 'client-events.jsonl' in reader.hashes
+        require(saved or receipt['client_events'] == 0,
+                'missing native client stream with declared terminals')
+        values = reader.rows('client-events.jsonl', 'client-event') if saved else []
+        event_index(values, 'client-event', run_id)
+        require(len(values) == receipt['client_events'] and len({v['work_index'] for v in values}) == len(values),
+                'native client count/index mismatch')
+        require(all(v['replica_id'] is None or v['replica_id'] in {e['id'] for e in c['replicas']['endpoints']}
+                    for v in values), 'native client/replica identity mismatch')
+        cohort = [v for v in values if start*1000000 <= v['send_offset_ns'] < end*1000000]
+        report['observations']['native_clients'] = dict(status='pass' if saved else 'unknown', terminal_count=len(values),
+            stream_present=saved, reasons=[] if saved else ['not_created_before_first_terminal'],
+            measurement_terminal_count=len(cohort), success_native_timing_missing=sum(v['outcome']=='success' and
+            v['native_http_duration_ns'] is None for v in cohort))
+        return values
+    values = check('events', clients)
+    if values is not None:
+        report['gates']['events'] = gate('unknown', 'native_without_router_raw')
+        result = check('generator', lambda: verify_generator(reader, values, load, run_id))
+        if result is not None:
+            report['gates']['generator'], report['observations']['arrival_counts'], anchors = result
+            check('clock_binding', lambda: verify_clock(reader, receipt, anchors, start))
+    def control():
+        boots = reader.rows('boot-observations.jsonl', 'replica-lifecycle')
+        ids = {e['id'] for e in c['replicas']['endpoints']}
+        require(len(boots) == len(ids) and {b['replica_id'] for b in boots} == ids and
+                all(b['run_id'] == run_id and b['phase'] == 'boot' for b in boots), 'native boot identity/coverage mismatch')
+        report['observations']['native_boots'] = dict(status='pass', count=len(boots), physical_complete=False)
+        return verify_timeline(reader, c, run_id, start, end)
+    check('timeline', control)
+
+
 def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 30, source_evidence=None):
     require(type(max_events) is int and 1 <= max_events <= 10000000, 'invalid aggregate event bound')
     require(source_evidence is None or (isinstance(source_evidence,dict) and
@@ -321,6 +417,9 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
             report['gates']['integrity'] = gate('fail', 'source_changed_during_verification')
         if source_evidence is not None:
             if report['gates']['integrity']['status']!='pass': report['gates']['source']=gate('fail','base_integrity_invalid')
+            elif report.get('receipt_kind') != 'owned_compose_functional_execution':
+                report['gates']['source']=gate('unknown', 'native_source_binding_unsupported' if
+                    report.get('receipt_kind')=='native_functional_execution' else 'execution_scope_unverified')
             else:
                 from scripts.source_binding import bind_source
                 bound=bind_source(run_root=root,**source_evidence)
@@ -330,14 +429,19 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
         return report
     hashes = {e['path']: e['sha256'] for e in before['files']}
     reader = RunReader(root, hashes, max_events)
-    receipt = check('execution', lambda: reader.document('execution-receipt.json', 'compose-execution'))
+    receipt = check('execution', lambda: read_receipt(reader))
     if receipt is None: return finish()
+    report['receipt_kind'] = receipt['kind']
     report['run_id'] = run_id = receipt['run_id']
     report['receipt_status'] = receipt['status']
     report['gates']['execution'] = gate('pass' if receipt['status'] == 'completed' else 'fail',
                                      *([] if receipt['status'] == 'completed' else ['partial_or_failed_execution']))
-    binding = check('configuration', lambda: verify_configuration(reader, receipt))
+    native = receipt['kind'] == 'native_functional_execution'
+    binding = check('configuration', lambda: verify_native_configuration(reader, receipt) if native else verify_configuration(reader, receipt))
     if binding is None: return finish()
+    if native:
+        verify_native(reader, receipt, binding, report, check)
+        return finish()
     config, load, start, end = binding
 
     from scripts.environment_observation import FILES as environment_files, audit_reader as audit_environment_reader
@@ -440,14 +544,7 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
         result = check('generator', lambda: verify_generator(reader, clients, load, run_id))
         if result is not None:
             report['gates']['generator'], report['observations']['arrival_counts'], anchors = result
-            def clock():
-                anchor = reader.document('producer-anchor.json', 'producer-anchor')
-                bound = reader.document('producer-binding.json', 'producer-binding')
-                require(anchors == [anchor] and bound['producer'] == anchor and anchor['run_id'] == run_id and
-                        bound['warmup_ns'] == start*1000000 and
-                        receipt['estimated_measurement_origin_utc'] == bound['estimated_measurement_origin_utc'], 'producer binding mismatch')
-                return gate('pass')
-            check('clock_binding', clock)
+            check('clock_binding', lambda: verify_clock(reader, receipt, anchors, start))
     check('timeline', lambda: verify_timeline(reader, config, run_id, start, end))
     return finish()
 
