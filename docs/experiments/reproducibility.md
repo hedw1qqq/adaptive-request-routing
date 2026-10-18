@@ -4,7 +4,9 @@
 
 Один run = конкретный commit + resolved config + machine/environment + seeds + image digests + timeline + raw outputs. Воспроизводимость означает повторение процедуры и статистически сопоставимых эффектов, а не идентичный порядок concurrent событий.
 
-Будущий runner должен поддерживать операции validate, plan, run, collect, verify и analyze по experiment/config ID. Это проектируемые операции, не существующие команды. Точный CLI и примеры проверяются в T14–T17; README нельзя заполнять непроверенными командами запуска заранее.
+Executable `experiment` поддерживает validate, plan, resolve, resolve-job, batch-plan, run-native, run-compose и run-batch; сбор raw встроен в coordinator. Offline verification — scripts.verify_run/batch_verification/canonical_manifest/artifact_retention. Отдельный analyze pipeline ещё T17. Точные flags и проверенные примеры — в development docs; проектируемые операции не считать существующими автоматически.
+
+Batch index по ADR0034 хранится отдельно от неизменяемого raw: batch-index.json/checksums.sha256 и optional exact frozen-plan.json. Он содержит обе разрешённые попытки каждого блока/все slots, включая invalid/aborted/unstarted, и отдельные per-run reports. Input inventory hash связывает index с raw; source/registration/precision proof независим. При диагностическом structural inventory receipt_identity=null; payload/receipt errors проверяются по одному, не удаляя остальные runs. Index storage verify не научная аттестация. [Команды и actual evidence](../development/t15-batch-verification.md).
 
 ## Каталог одного прогона
 

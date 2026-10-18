@@ -175,7 +175,7 @@ class RunReader:
         return values
 
 
-def verify_configuration(reader, receipt):
+def verify_configuration(reader, receipt, *, check_input_copies=True):
     c = reader.document('resolved-config.json', 'config')
     load = reader.document('load-plan.json', 'load-plan')
     resolution = reader.document('resolution.json')
@@ -215,7 +215,7 @@ def verify_configuration(reader, receipt):
         rate = target
     require(load['start_rate_rps'] == initial_rate and load['stages'] == stages, 'load differs from ResolveLoad projection')
     for name, expected in [('input/resolved-config.json', c), ('input/load-plan.json', load)]:
-        if (reader.root / name).exists():
+        if check_input_copies and (reader.root / name).exists():
             # Input copies are covered by the complete inventory, even when absent
             # from the flat runner receipt's payload map.
             require(reader.document(name) == expected, 'input/config copy mismatch')
@@ -411,6 +411,7 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
     report['input_inventory_sha256'] = hashlib.sha256(index_bytes(before)).hexdigest()
     report['input_files'], report['input_bytes'] = len(before['files']), before['total_bytes']
     def finish():
+        report['events_read'] = reader.events
         # Every successful initial inventory has a final comparison, including
         # early schema/config failures. Source mutation never stays integrity pass.
         if check('integrity', lambda: inventory(root, max_files=max_files, max_bytes=max_bytes) == before) is False:

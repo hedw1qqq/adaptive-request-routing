@@ -28,3 +28,15 @@ Native `events` означает межкомпонентное reconciliation �
 3. Negative regression tests, actual immutable fixtures, hosted integration.
 4. Обновить status/handoff/Issue T15; T15 остаётся In Progress.
 5. Далее общий batch verifier, canonical job join и immutable per-attempt index в той же архитектурной границе.
+
+## Batch implementation plan
+
+`scripts.batch_verification.verify_batch` использует общий inventory/RunReader и verify_run. Closed DTO проверяются по текущим Go structures, ledger — последовательным автоматом; оба разрешённых attempts каждого блока и все job slots входят в индекс, включая не начатые и незавершённые. Root files ограничены receipt/schedule/ledger, retained run directories должны принадлежать assigned IDs. Recorded root задаётся явно при переносе архива; ledger directory никогда не используется для IO.
+
+Canonical job/config/load/plan/template hashes связываются с assignment и сохранённым raw. Опциональный отдельный frozen plan JSON связывает полные ordered groups с schedule; его SHA сохраняется. Этот join подтверждает согласованность идентичности, но сам файл плана не аутентифицирует compiler/registration: plan provenance и scientific eligibility остаются UNKNOWN до отдельной проверки source/freeze prerequisites. Функциональная fixture не получает canonical identity.
+
+`audit_and_publish_batch` создаёт immutable index в новом каталоге вне raw через существующий atomic no-replace publisher; max index64MiB, файловые/байтовые/aggregate event budgets явные. Сохраняются full run reports, input inventory/receipt hashes, claims external_invalid с unverified evidence, fatal/cancel без exclusions и without automatic scientific selection. Повторное чтение index проверяет только storage checksum, не научные claims. При IO/contract/budget failure сохранять структурированный failed report с доступным префиксом, не усекать индекс молча.
+
+Review ruling: batch использует structural inventory(..., verify_receipts=False) с receipt_identity=null, затем валидирует root и каждый child receipt отдельно. Иначе malformed child блокировал остальные reports до ledger parsing. Default archive/restore/seal inventory остаётся strict. Prefix assignments сохраняются также при поздней ledger error. Frozen plan копируется exact bytes; checksum/typed metadata validation не attestation provenance/science.
+
+Проверки: больше одного блока/числа методов; external-invalid→полный repeat; два invalid; cancel до dispatch, внутри run, между runs/summary; missing receipt и orphan directory; изменённые resolution/job/plan/order/limits/hash; foreign IDs/path; публикация/no-overwrite/source mutation; старые actual normal/interrupt и fresh hosted functional fixtures. Новые source/runtime/precision сведения из batch verdict не выводятся.

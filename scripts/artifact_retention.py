@@ -219,8 +219,14 @@ def limits(max_files, max_bytes):
             1 <= max_bytes <= 1 << 40, 'invalid retention limits')
 
 
-def inventory(root, *, max_files=MAX_FILES, max_bytes=MAX_BYTES):
+def inventory(root, *, max_files=MAX_FILES, max_bytes=MAX_BYTES, verify_receipts=True):
+    """Hash a safe bounded tree; diagnostic callers may defer receipt semantics.
+
+    Archive/restore/seal keep the strict default. With verify_receipts=False,
+    receipt_identity stays None: the inventory is no receipt-validity proof.
+    """
     limits(max_files, max_bytes)
+    require(type(verify_receipts) is bool, 'invalid receipt verification option')
     root = Path(root).absolute()
     info = root.lstat()
     require(stat.S_ISDIR(info.st_mode) and not getattr(info, 'st_file_attributes', 0) & 0x400, 'unsafe source directory')
@@ -252,7 +258,7 @@ def inventory(root, *, max_files=MAX_FILES, max_bytes=MAX_BYTES):
     require('execution-receipt.json' in observed, 'retained root needs execution-receipt.json')
     identity = None
     for relative, path in files:
-        if path.name != 'execution-receipt.json':
+        if not verify_receipts or path.name != 'execution-receipt.json':
             continue
         with source_file(path) as stream:
             raw = stream.read((1 << 20) + 1)

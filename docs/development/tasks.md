@@ -164,6 +164,8 @@ P0 — блокирует достоверный результат; P1 — об
 
 ## T15 — Реализовать артефакты и архивирование
 
+18.10 batch stage ADR0034: general ledger audit/immutable attempt index/canonical assignment-plan-raw join готовы; [evidence](t15-batch-verification.md). Provenance/science не выводятся из observed/external callback. Review preservation P2 исправлен, Python173/Go/race PASS. Далее batch→canonical projector и plan/registration provenance integration; T15 In Progress.
+
 Актуально18.10 после ADR0034: общий native verifier готов, fresh Linux race API/CLI/SIGINT + independent bounded Python audit проверены; [evidence](t15-native-verification.md). Native raw не даёт router/physical/source/runtime/precision proof. Следующая реализация — общий batch ledger verifier, canonical job join и immutable per-attempt index; T15 In Progress. Ниже хронология предыдущих слоёв.
 
 Последний слой ADR0033: canonical materializer/private immutable envelope и storage-only verifier готовы; [actual unsealed/source-bound evidence](t15-canonical-seal-verification.md), Python153 PASS. Не считать synthetic storage-ready fixture научным seal. Далее native/batch identity+verification и per-attempt index; task In Progress. Ниже хронология предыдущих слоёв.

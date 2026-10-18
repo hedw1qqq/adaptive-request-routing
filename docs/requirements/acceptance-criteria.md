@@ -30,6 +30,8 @@ AC08/AC13 canonical materialization по ADR0033: mandatory unknown не зап�
 
 AC08 native offline verification по ADR0034: closed receipt dispatch/layout, config/admin/boot/raw/summary/clock checks и сохранение aborted partial данных обязательны. Client stream создаётся лениво; count0 без файла сверяется с raw, count>0 без файла — FAIL. Source/runtime/physical/precision UNKNOWN не повышаются по completed receipt или boot endpoint. Общий batch ledger/canonical identity/per-attempt index ещё обязательны; native audit сам по себе не закрывает T15.
 
+AC08 batch index по ADR0034 реализован: обе попытки/все slots, full-block repeat без mixing, fatal/cancel без external exclusion, отдельные reports и source inventory hash обязательны. Malformed child receipt/late ledger failure не удаляют остальные разобранные runs. Frozen plan binding не attestation; index checksum не science. Для полной T15 ещё downstream batch→canonical projection и plan/registration provenance; научные prerequisites отдельно.
+
 Блокирующие дефекты: скрытые retries, подмена неотправленного запроса успешным, потеря events, смешение training/main, алгоритм с доступом к fault ground truth, неверная единица latency. Косметические недостатки dashboards не равны провалу научной части, но фиксируются в handoff.
 
 До AC10: H1≥1000 отправок за5s в pilot, uncertainty actual fault interval≤10ms с учётом anchor error; nullable неизвестный bound не проходит gate. Native H2 bound проходит metrics gate с evidence. Если нет — не запускать зависимое confirmatory сравнение, не ослаблять критерий после main. E11 intrinsic floor и E11b обязательны к интерпретации. Документационная проверка не подтверждает эти будущие измерительные gates.
