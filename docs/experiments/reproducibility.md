@@ -53,6 +53,8 @@ Source of truth: raw клиентские события для качества
 
 ## Хранение и повторный запуск
 
+Новые canonical batches сохраняют exact prepared plan/templates/registration metadata по [ADR0035](../adr/0035-prepared-inputs-and-batch-manifests.md). При offline replay проверять snapshot SHA/size и receipt до join, не восстанавливать Go JSON hashes сериализацией Python. `seal-batch` получает job через fresh audit, cached index не доказательство. Legacy missing snapshot → unknown, не synthetic восстановление. Metadata agreement отдельно от independent compiler reproduction и referenced pilot raw validation. Source guards index/envelope выполняются после staging verification/fsync; raw во время audit должны быть завершены и неизменны. Команды и фактические границы — [T15 evidence](../development/t15-prepared-inputs-verification.md).
+
 В Git хранятся docs, configs, схемы, маленькие проверочные fixtures, summary manifests, preregistration и финальный отчёт. Большие `results/raw/`, бинарные файлы и локальный TSDB игнорируются. Перед исследованием T15 выбирает отдельное резервируемое хранилище; приватный доступ и checksum index обязательны. Не полагаться только на временный CI artifact retention.
 
 Другой исполнитель клонирует закреплённый commit, восстанавливает образы по digests, проверяет конфигурацию и machine profile, выполняет plan, затем runs и analysis, сверяет counts/hashes и эффект с CI. Если hardware отличается, сначала собственная calibration; такие runs образуют отдельную population. Приватный репозиторий доступен руководителю только после выдачи ему прав владельцем.

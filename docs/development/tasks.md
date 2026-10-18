@@ -164,6 +164,8 @@ P0 — блокирует достоверный результат; P1 — об
 
 ## T15 — Реализовать артефакты и архивирование
 
+18.10 ADR0035: exact prepared inputs и fresh batch→canonical projection готовы; [evidence](t15-prepared-inputs-verification.md). Следующая работа — independent compiler/registration provenance, без подмены unknown metadata hash pass. T15 In Progress. Последующие абзацы — история предыдущих слоёв.
+
 18.10 batch stage ADR0034: general ledger audit/immutable attempt index/canonical assignment-plan-raw join готовы; [evidence](t15-batch-verification.md). Provenance/science не выводятся из observed/external callback. Review preservation P2 исправлен, Python173/Go/race PASS. Далее batch→canonical projector и plan/registration provenance integration; T15 In Progress.
 
 Актуально18.10 после ADR0034: общий native verifier готов, fresh Linux race API/CLI/SIGINT + independent bounded Python audit проверены; [evidence](t15-native-verification.md). Native raw не даёт router/physical/source/runtime/precision proof. Следующая реализация — общий batch ledger verifier, canonical job join и immutable per-attempt index; T15 In Progress. Ниже хронология предыдущих слоёв.
@@ -196,8 +198,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 - **Зависимости:** T12, T14.
 - **Приоритет / сложность:** P0 / M.
 - **Изменения:** artifact schemas/verification, immutable run index, retention procedure.
-- **Приёмка:** все raw files имеют hashes; нет hash recursion; mismatch/loss/duplicates/unclosed physical boot invalid; active-kill eligibility требует отдельного O08 решения, missing tail=null; большие raw не попадают в Git; restore проверен.
-- **Проверка:** повреждение тестового файла, missing events, round-trip archive/restore, secret scan.
+- **Приёмка:** все raw files имеют hashes; нет hash recursion; mismatch/loss/duplicates/unclosed physical boot invalid; active-kill eligibility требует отдельного O08 решения, missing tail=null; большие raw не попадают в Git; restore проверен. Canonical batch сохраняет exact prepared inputs до dispatch с учётом byte budget; projector использует fresh audit, known identity сохраняется при иных blockers, legacy unknown не заполняется. Независимые compiler/registration/runtime/precision gates обязательны для scientific eligibility.
+- **Проверка:** повреждение тестового файла, missing events, round-trip archive/restore, secret scan; exact registration/template bytes и fractional values Go→Python; mutation raw/external plan во время staging запрещает publication; unsealed actual legacy и synthetic captured join.
 
 ## T16 — Откалибровать компоненты, точность и провести пилот
 

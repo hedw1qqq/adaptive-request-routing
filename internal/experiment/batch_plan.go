@@ -39,6 +39,8 @@ type BatchSchedule struct {
 	Plan                 PlanBinding       `json:"plan"`
 	Blocks               []BatchBlock      `json:"blocks"`
 	TemplateSHA256       map[string]string `json:"template_sha256"`
+	InputsSHA256         string            `json:"inputs_sha256,omitempty"`
+	InputsBytes          int64             `json:"inputs_bytes,omitempty"`
 	Limits               BatchLimits       `json:"limits"`
 	MaxBlockAttempts     int               `json:"max_block_attempts"`
 	Runs                 int               `json:"runs"`
@@ -53,6 +55,7 @@ type BatchSchedule struct {
 type PreparedBatch struct {
 	schedule  BatchSchedule
 	resolvers map[string]*JobResolver
+	inputs    []byte
 }
 
 func validBatchLimits(limits BatchLimits) bool {
@@ -121,6 +124,14 @@ func NewPreparedBatch(options PlanOptions, templates map[string]Config, selected
 	if len(wanted) != 0 || len(b.schedule.Blocks) == 0 {
 		return nil, ErrBatchPlan
 	}
+	b.inputs, err = prepareBatchInputs(plan, b.resolvers, options.Registration)
+	if err != nil {
+		return nil, errors.Join(ErrBatchPlan, err)
+	}
+	b.schedule.InputsSHA256, b.schedule.InputsBytes, err = preparedInputsDescriptor(b.inputs)
+	if err != nil {
+		return nil, errors.Join(ErrBatchPlan, err)
+	}
 	if err := completeBatchBudget(&b.schedule); err != nil {
 		return nil, err
 	}
@@ -139,7 +150,7 @@ func completeBatchBudget(schedule *BatchSchedule) error {
 	if err != nil {
 		return err
 	}
-	schedule.MetadataReserveBytes = 64<<10 + 2*int64(len(raw)) + int64(schedule.WorstRunAttempts)*(batchAssignmentMaxBytes+batchResultReserveBytes)
+	schedule.MetadataReserveBytes = 64<<10 + 2*int64(len(raw)) + 2*schedule.InputsBytes + int64(schedule.WorstRunAttempts)*(batchAssignmentMaxBytes+batchResultReserveBytes)
 	schedule.WorstArtifactBytes = int64(schedule.WorstRunAttempts)*limits.PerRunArtifactBytes + schedule.MetadataReserveBytes
 	if schedule.WorstWallMS > limits.WallBudgetMS || schedule.WorstArtifactBytes > limits.ArtifactBudgetBytes {
 		return ErrBatchPlan

@@ -68,5 +68,27 @@ func TestBatchAuditCanonicalFixtureExport(t *testing.T) {
 	if err != nil || receipt.Status != "completed" || receipt.RunsAttempted != 6 || receipt.ExternalInvalidAttempts != 1 {
 		t.Fatal(receipt, err)
 	}
+	for _, pilot := range []bool{false, true} {
+		name := "registration-default"
+		if pilot {
+			name = "registration-pilot"
+		}
+		directory := filepath.Join(base, name)
+		if err := os.Mkdir(directory, 0700); err != nil {
+			t.Fatal(err)
+		}
+		path, _ := writeRegistrationFixture(t, pilot)
+		verified, err := LoadRegistration(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prepared, err := NewPreparedBatch(verified.Options(), map[string]Config{"delay": commonTemplate(t)},
+			[]BatchSelection{{CellKey: "delay/E01", Block: 2006}}, batchLimitsFixture())
+		if err != nil {
+			t.Fatal(err)
+		}
+		write(filepath.Join(directory, "batch-inputs.json"), json.RawMessage(prepared.batchInputsJSON()))
+		write(filepath.Join(directory, "batch-schedule.json"), prepared.Schedule())
+	}
 	t.Log("synthetic Go canonical plan/executor metadata exported; no service or research data")
 }

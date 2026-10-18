@@ -213,6 +213,7 @@ jobs:
           from pathlib import Path
           from scripts.artifact_retention import inventory
           from scripts.batch_verification import audit_and_publish_batch, verify_index
+          from scripts.canonical_manifest import seal_batch_run, verify_envelope
           root = Path(os.environ['RUNNER_TEMP'])
           for mode in ('normal', 'interrupt', 'cli', 'cli-interrupt'):
               source = root / ('compose-batch-' + mode)
@@ -228,6 +229,12 @@ jobs:
               assert all(not attempt['analysis_selected'] for attempt in report['attempts'])
               assert verify_index(destination)['scope'] == 'storage_integrity_only'
               assert report['research_results'] is False and report['h1_eligible'] is False and report['h2_eligible'] is False
+              for run_id in report['runs']:
+                  seal = root / ('batch-canonical-' + mode + '-' + run_id)
+                  state = seal_batch_run(source, run_id, seal)
+                  assert state['status'] == 'unsealed'
+                  assert verify_envelope(seal)['scope'] == 'storage_integrity_only'
+              assert inventory(source) == before
               print(mode, report['receipt_status'], {k: v['status'] for k, v in report['gates'].items()})
           PY
       - name: Canonical unsealed metadata preserves actual unknowns

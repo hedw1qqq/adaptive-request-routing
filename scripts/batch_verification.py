@@ -17,7 +17,8 @@ from scripts.verify_run import RunReader, verify_run, verify_configuration, pars
 
 DOCUMENT_BYTES = 8 << 20
 INDEX_BYTES = 64 << 20
-ROOT_FILES = {'execution-receipt.json','batch-schedule.json','batch-ledger.jsonl'}
+BASE_FILES = {'execution-receipt.json','batch-schedule.json','batch-ledger.jsonl'}
+ROOT_FILES = BASE_FILES|{'batch-inputs.json'}
 ERRORS = (OSError,ValueError,KeyError,TypeError,UnicodeError,RecursionError)
 SCHEDULE_KEYS = set('schema_version protocol_version kind execution_authorized research_results plan blocks template_sha256 limits max_block_attempts runs worst_run_attempts worst_wall_ms worst_artifact_bytes metadata_reserve_bytes'.split())
 RECEIPT_KEYS = set('schema_version protocol_version kind batch_id status schedule_sha256 runs_attempted blocks_observed external_invalid_attempts failure_reason artifact_sha256 artifact_io_success research_results h1_eligible h2_eligible'.split())
@@ -66,9 +67,13 @@ def fragment(field,value):
 
 
 def validate_schedule(schedule):
-    closed(schedule,SCHEDULE_KEYS);header(schedule)
+    captured=isinstance(schedule,dict) and bool({'inputs_sha256','inputs_bytes'}&schedule.keys())
+    closed(schedule,SCHEDULE_KEYS|({'inputs_sha256','inputs_bytes'} if captured else set()));header(schedule)
     fixture=schedule['kind']=='functional_fixture_batch_schedule'
     require(fixture or schedule['kind']=='protocol2_batch_schedule','invalid schedule kind')
+    if captured:
+        require(not fixture,'functional fixture cannot impersonate prepared inputs')
+        sha(schedule['inputs_sha256']);integer(schedule['inputs_bytes'],1,DOCUMENT_BYTES)
     require(schedule['execution_authorized'] is False and schedule['research_results'] is False,'schedule authorization fabricated')
     require(type(schedule['max_block_attempts']) is int and schedule['max_block_attempts']==2,'invalid attempt limit')
     limits=schedule['limits']
@@ -119,7 +124,7 @@ def validate_schedule(schedule):
     integer(schedule['worst_wall_ms'],1,90*86400000)
     require(schedule['worst_wall_ms']==runs*2*per_run<=limits['wall_budget_ms'],'wall budget mismatch')
     integer(schedule['metadata_reserve_bytes'],65536,1<<40);integer(schedule['worst_artifact_bytes'],65536,1<<40)
-    require(schedule['metadata_reserve_bytes']>=65536+runs*2*73728 and schedule['worst_artifact_bytes']==
+    require(schedule['metadata_reserve_bytes']>=65536+runs*2*73728+2*schedule.get('inputs_bytes',0) and schedule['worst_artifact_bytes']==
             runs*2*limits['per_run_artifact_bytes']+schedule['metadata_reserve_bytes']<=limits['artifact_budget_bytes'],'artifact budget mismatch')
     return fixture
 
@@ -135,22 +140,43 @@ def validate_receipt(receipt,reader):
     require(receipt['status']!='completed' or receipt['artifact_io_success'],'completed with IO failure')
     require(isinstance(receipt['artifact_sha256'],dict) and set(receipt['artifact_sha256'])<=ROOT_FILES-{'execution-receipt.json'},'unsupported batch hashes')
     if receipt['status'] in ('completed','invalid_limit'):
-        require(set(receipt['artifact_sha256'])==ROOT_FILES-{'execution-receipt.json'},'incomplete batch hashes')
+        require(BASE_FILES-{'execution-receipt.json'}<=set(receipt['artifact_sha256']),'incomplete batch hashes')
     for name,digest in receipt['artifact_sha256'].items(): sha(digest);require(reader.hashes.get(name)==digest,'batch hash mismatch')
     require(receipt['schedule_sha256']==reader.hashes.get('batch-schedule.json',''),'schedule binding mismatch')
     for name in ('runs_attempted','blocks_observed','external_invalid_attempts'): integer(receipt[name],0,22528)
 
 
-def bound_plan(reader,schedule,plan_path,report):
+def audit_prepared_inputs(reader,schedule,receipt,report):
+    from scripts.prepared_inputs import inspect_prepared_inputs
+    captured='inputs_sha256' in schedule
+    present='batch-inputs.json' in reader.hashes
+    if not captured and not present: return gate('unknown','legacy_without_prepared_input_capture')
+    require(captured and present and schedule['kind']=='protocol2_batch_schedule','incomplete prepared input capture')
+    raw=reader.bytes('batch-inputs.json')
+    require(len(raw)==schedule['inputs_bytes'] and hashlib.sha256(raw).hexdigest()==schedule['inputs_sha256']==
+            receipt['artifact_sha256'].get('batch-inputs.json'),'prepared input descriptor/hash mismatch')
+    captured=reader.document('batch-inputs.json','batch-inputs')
+    plan,templates,registered=inspect_prepared_inputs(captured,schedule)
+    report['prepared_inputs_sha256']=schedule['inputs_sha256']
+    report['gates']['registration_inputs']=registered
+    return plan,templates
+
+
+def bound_plan(reader,schedule,plan_path,report,captured=None):
     if schedule['kind']=='functional_fixture_batch_schedule':
         require(plan_path is None,'functional fixture cannot bind canonical plan')
         return gate('unknown','functional_fixture_without_canonical_plan')
-    if plan_path is None: return gate('unknown','separate_frozen_plan_unavailable')
-    with source_file(Path(plan_path)) as source: raw=source.read(DOCUMENT_BYTES+1)
+    if plan_path is None:
+        if captured is None: return gate('unknown','separate_frozen_plan_unavailable')
+        raw=captured[0];report['frozen_plan_origin']='captured'
+    else:
+        with source_file(Path(plan_path)) as source: raw=source.read(DOCUMENT_BYTES+1)
+        report['frozen_plan_origin']='external'
     require(len(raw)<=DOCUMENT_BYTES,'frozen plan bound')
     require(SECRET.search(raw) is None,'credential pattern in frozen plan')
     report['frozen_plan_sha256']=hashlib.sha256(raw).hexdigest()
     plan=parse_document(raw.decode('utf-8'));header(plan)
+    if captured is not None: require(plan==parse_document(captured[0].decode('utf-8')),'external/captured plan differs')
     closed(plan,set('schema_version protocol_version kind preliminary e09_rates e09_source registration_sha256 primary_blocks warmup_seconds drain_seconds cooldown_seconds schedule_order_seed order_algorithm workload_runs series_counts measurement_seconds phase_seconds workload_budget_seconds e10_extra reproduction_extra excluded_costs unverified_prerequisites jobs'.split()))
     require(all(plan.get(key)==value for key,value in schedule['plan'].items()),'separate plan binding mismatch')
     jobs=plan['jobs'];require(isinstance(jobs,list) and 1<=len(jobs)<=11264,'frozen plan jobs bound')
@@ -180,7 +206,7 @@ def recorded_path(text):
     return path
 
 
-def audit_ledger(reader,schedule,receipt,root,recorded_root,report,assignments):
+def audit_ledger(reader,schedule,receipt,root,recorded_root,report,assignments,templates=None):
     blocks=schedule['blocks'];fixture=schedule['kind']=='functional_fixture_batch_schedule'
     attempts=report['attempts'];projects=set()
     for bi,block in enumerate(blocks):
@@ -215,6 +241,9 @@ def audit_ledger(reader,schedule,receipt,root,recorded_root,report,assignments):
             require(a['limits']==dict(run_timeout_ms=schedule['limits']['run_timeout_ms'],cleanup_timeout_ms=schedule['limits']['cleanup_timeout_ms'],
                 artifact_budget_bytes=schedule['limits']['per_run_artifact_bytes']),'assignment limits differ')
             validate_resolution(a['resolution'])
+            if templates is not None:
+                from scripts.prepared_inputs import check_common_template
+                check_common_template(a['resolution']['config'],templates[a['resolution']['config']['workload']['profile']])
             if fixture:
                 require(a['canonical_job'] is None,'functional fixture canonical identity invented')
                 expected=deepcopy(blocks[bi]['functional_runs'][ji]);expected['load_plan']['run_id']=run
@@ -283,8 +312,8 @@ def verify_batch(root,*,recorded_root=None,canonical_plan=None,source_evidence=N
         {'repo','build_root','binary_root','runner_root'}<=source_evidence.keys()<={'repo','build_root','binary_root','runner_root','go'},'invalid source evidence options')
     report=dict(schema_version=1,protocol_version=2,kind='batch_attempt_verification',batch_id=None,
         research_results=False,h1_eligible=False,h2_eligible=False,scientific_eligibility_verified=False,
-        gates={name:gate('unknown','not_verified') for name in ('integrity','schedule','ledger','run_binding','run_quality','canonical_plan_binding','plan_provenance','exclusion_evidence')},
-        attempts=[],runs={},frozen_plan_sha256=None)
+        gates={name:gate('unknown','not_verified') for name in ('integrity','schedule','ledger','run_binding','run_quality','canonical_plan_binding','prepared_inputs','registration_inputs','plan_provenance','exclusion_evidence')},
+        attempts=[],runs={},frozen_plan_sha256=None,frozen_plan_origin=None)
     def check(name,action):
         try:
             value=action();report['gates'][name]=value if isinstance(value,dict) and 'status' in value else gate('pass');return value
@@ -306,10 +335,12 @@ def verify_batch(root,*,recorded_root=None,canonical_plan=None,source_evidence=N
     if schedule is None: return finish()
     check('schedule',lambda:validate_schedule(schedule))
     if report['gates']['schedule']['status']=='fail': return finish()
-    check('canonical_plan_binding',lambda:bound_plan(reader,schedule,canonical_plan,report))
+    captured=check('prepared_inputs',lambda:audit_prepared_inputs(reader,schedule,receipt,report))
+    captured=captured if isinstance(captured,tuple) else None
+    check('canonical_plan_binding',lambda:bound_plan(reader,schedule,canonical_plan,report,captured))
     report['gates']['plan_provenance']=gate('unknown','compiler_registration_source_not_attested_by_plan_file')
     assignments={}
-    check('ledger',lambda:audit_ledger(reader,schedule,receipt,root,recorded_root,report,assignments))
+    check('ledger',lambda:audit_ledger(reader,schedule,receipt,root,recorded_root,report,assignments,None if captured is None else captured[1]))
     def binding():
         runs_root=root/'runs'
         run_files={}
@@ -375,6 +406,18 @@ def verify_batch(root,*,recorded_root=None,canonical_plan=None,source_evidence=N
     return finish()
 
 
+def plan_bytes_for_report(root,report,canonical_plan=None):
+    if report.get('frozen_plan_origin')=='captured':
+        with source_file(Path(root)/'batch-inputs.json') as source: raw=source.read(DOCUMENT_BYTES+1)
+        require(len(raw)<=DOCUMENT_BYTES and hashlib.sha256(raw).hexdigest()==report['prepared_inputs_sha256'],'captured inputs changed')
+        plan_raw=parse_document(raw.decode('utf-8'))['plan_json'].encode('utf-8')
+    else:
+        require(canonical_plan is not None,'external plan path required')
+        with source_file(Path(canonical_plan)) as source: plan_raw=source.read(DOCUMENT_BYTES+1)
+    require(len(plan_raw)<=DOCUMENT_BYTES and hashlib.sha256(plan_raw).hexdigest()==report['frozen_plan_sha256'],'frozen plan changed')
+    return plan_raw
+
+
 def audit_and_publish_batch(root,destination,**options):
     root,destination=Path(root).absolute(),Path(destination).absolute()
     require(not destination.exists() and root!=destination and root not in destination.parents,'index destination must be fresh and outside raw')
@@ -385,18 +428,22 @@ def audit_and_publish_batch(root,destination,**options):
         stage=Path(temporary)/'index';stage.mkdir(mode=0o700)
         payloads=[('batch-index.json',raw)]
         if report['frozen_plan_sha256'] is not None:
-            with source_file(Path(options['canonical_plan'])) as source: plan_raw=source.read(DOCUMENT_BYTES+1)
-            require(len(plan_raw)<=DOCUMENT_BYTES and hashlib.sha256(plan_raw).hexdigest()==report['frozen_plan_sha256'],'frozen plan changed before publication')
+            plan_raw=plan_bytes_for_report(root,report,options.get('canonical_plan'))
             payloads.append(('frozen-plan.json',plan_raw))
         checksums=''.join(hashlib.sha256(data).hexdigest()+'  '+name+'\n' for name,data in payloads).encode()
         require(sum(len(data) for _,data in payloads)+len(checksums)<=INDEX_BYTES,'aggregate index metadata byte bound')
         for name,data in payloads+[('checksums.sha256',checksums)]:
             descriptor=os.open(stage/name,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
             with os.fdopen(descriptor,'wb') as stream: stream.write(data);stream.flush();os.fsync(stream.fileno())
+        verify_index(stage);sync_directory(stage)
+        # Source guards belong after all potentially lengthy staging work.
+        # Neither a valid staged index nor its checksums attest current sources.
         if 'input_inventory_sha256' in report:
             current=inventory(root,max_files=options.get('max_files',10000),max_bytes=options.get('max_bytes',1<<30),verify_receipts=False)
             require(hashlib.sha256(index_bytes(current)).hexdigest()==report['input_inventory_sha256'],'raw changed before index publication')
-        verify_index(stage);sync_directory(stage);publish_directory(stage,destination);sync_directory(destination.parent)
+        if report['frozen_plan_sha256'] is not None:
+            plan_bytes_for_report(root,report,options.get('canonical_plan'))
+        publish_directory(stage,destination);sync_directory(destination.parent)
     return report
 
 

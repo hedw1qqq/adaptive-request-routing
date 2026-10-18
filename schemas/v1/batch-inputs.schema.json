@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:batch-inputs",
+  "title": "Exact prepared input snapshot, not compiler or scientific attestation",
+  "type": "object", "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1}, "protocol_version": {"const": 2},
+    "kind": {"const": "protocol2_prepared_inputs"}, "research_results": {"const": false},
+    "plan_json": {"type": "string", "minLength": 1, "maxLength": 8388608},
+    "templates": {"type": "object", "minProperties": 1, "maxProperties": 2, "additionalProperties": false,
+      "properties": {
+        "delay": {"type": "string", "minLength": 1, "maxLength": 1048576},
+        "cpu": {"type": "string", "minLength": 1, "maxLength": 1048576}
+      }
+    },
+    "registration": {"anyOf": [{"type": "null"}, {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "registration_json": {"type": "string", "minLength": 1, "maxLength": 65536},
+        "pilot_selection_json": {"type": ["string", "null"], "minLength": 1, "maxLength": 65536}
+      }, "required": ["registration_json", "pilot_selection_json"]
+    }]}
+  },
+  "required": ["schema_version", "protocol_version", "kind", "research_results", "plan_json", "templates", "registration"]
+}

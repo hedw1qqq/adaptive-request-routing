@@ -254,6 +254,19 @@ class BatchVerificationTests(unittest.TestCase):
                 target=Path(tmp)/'index';audit_and_publish_batch(root,target)
                 self.assertEqual(verify_index(target)['scope'],'storage_integrity_only')
 
+    def test_late_raw_change_after_staging_verification_cancels_publication(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'raw';fixture(root);target=Path(tmp)/'index'
+            def changed(stage):
+                result=verify_index(stage)
+                (root/'changed-after-stage.txt').write_bytes(b'changed')
+                return result
+            with patch('scripts.batch_verification.verify_index',side_effect=changed):
+                with self.assertRaisesRegex(ValueError,'raw changed before index publication'):
+                    audit_and_publish_batch(root,target)
+            self.assertFalse(target.exists())
+            self.assertFalse(list(Path(tmp).glob('.arr-batch-index-*')))
+
     def test_late_ledger_error_keeps_already_parsed_assignments(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'raw';fixture(root)

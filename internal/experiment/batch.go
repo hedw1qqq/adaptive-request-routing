@@ -114,6 +114,16 @@ func runBatchWithArtifacts(parent context.Context, b batchExecutionSource, o Bat
 		return receipt, ErrBatchExecution
 	}
 	schedule := b.Schedule()
+	var inputs []byte
+	if source, ok := b.(interface{ batchInputsJSON() []byte }); ok {
+		inputs = source.batchInputsJSON()
+		hash, size, err := preparedInputsDescriptor(inputs)
+		if err != nil || hash != schedule.InputsSHA256 || size != schedule.InputsBytes {
+			return receipt, ErrBatchExecution
+		}
+	} else if schedule.InputsSHA256 != "" || schedule.InputsBytes != 0 {
+		return receipt, ErrBatchExecution
+	}
 	ctx, cancel := context.WithTimeout(parent, time.Duration(schedule.Limits.WallBudgetMS)*time.Millisecond)
 	defer cancel()
 	a, err := create(o.Directory, schedule.MetadataReserveBytes, receiptReserve)
@@ -147,6 +157,12 @@ func runBatchWithArtifacts(parent context.Context, b batchExecutionSource, o Bat
 			receipt.ArtifactIOSuccess = false
 		}
 	}()
+	if inputs != nil {
+		a.allowed["batch-inputs.json"] = true
+		if err := a.writeJSON("batch-inputs.json", json.RawMessage(inputs), true); err != nil {
+			return receipt, err
+		}
+	}
 	if err := a.writeJSON("batch-schedule.json", schedule, true); err != nil {
 		return receipt, err
 	}

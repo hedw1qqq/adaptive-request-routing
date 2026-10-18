@@ -64,8 +64,10 @@ func (*pilotSelection) RequiredKeys() []string {
 // VerifiedRegistration cannot be constructed with trusted fields by callers.
 // It proves file integrity and parameter agreement, not scientific eligibility.
 type VerifiedRegistration struct {
-	config registrationConfig
-	hash   string
+	config             registrationConfig
+	hash               string
+	registrationJSON   string
+	pilotSelectionJSON *string
 }
 
 func (v *VerifiedRegistration) Options() PlanOptions {
@@ -85,6 +87,7 @@ func (v *VerifiedRegistration) matches(c PlanOptions) bool {
 // hashes. It does not execute workloads or mark precision/calibration gates done.
 func LoadRegistration(path string) (*VerifiedRegistration, error) {
 	var c registrationConfig
+	var capturedSelection *string
 	data, err := readMetadata(path, &c)
 	if err != nil {
 		return nil, err
@@ -119,6 +122,8 @@ func LoadRegistration(path string) (*VerifiedRegistration, error) {
 		if hex.EncodeToString(sourceHash[:]) != c.E09Source.SHA256 {
 			return nil, errors.New("pilot selection changed while reading")
 		}
+		captured := string(selectionData)
+		capturedSelection = &captured
 		if selection.SchemaVersion != 1 || selection.ProtocolVersion != 2 || selection.Kind != "e09_pilot_selection" ||
 			!slices.Equal(selection.PilotBlockIDs, []int{1001, 1002, 1003}) || !slices.Equal(selection.E09Rates, c.E09Rates) || len(selection.Inputs) == 0 {
 			return nil, errors.New("pilot selection does not match registered E09 rates/blocks")
@@ -136,7 +141,7 @@ func LoadRegistration(path string) (*VerifiedRegistration, error) {
 		}
 	}
 	hash := sha256.Sum256(data)
-	return &VerifiedRegistration{config: c, hash: hex.EncodeToString(hash[:])}, nil
+	return &VerifiedRegistration{config: c, hash: hex.EncodeToString(hash[:]), registrationJSON: string(data), pilotSelectionJSON: capturedSelection}, nil
 }
 
 func readMetadata(path string, destination any) ([]byte, error) {

@@ -4,8 +4,11 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+from unittest.mock import patch
 from scripts.batch_verification import verify_batch,audit_and_publish_batch,verify_index
 from scripts.validate_contracts import require
+from scripts.prepared_inputs import inspect_prepared_inputs
+from scripts.canonical_manifest import seal_batch_run,verify_envelope
 
 
 def check(root,recorded_root=None):
@@ -27,6 +30,42 @@ def check(root,recorded_root=None):
         require(invalid['gates']['canonical_plan_binding']['status']=='fail' and len(invalid['runs'])==6,'bad plan erased runs or passed')
         checksum=hashlib.sha256((target/'frozen-plan.json').read_bytes()).hexdigest()
         require(checksum==report['frozen_plan_sha256'],'plan bytes/hash binding lost')
+        # The external plan can change while staging is verified, even when
+        # the changed bytes still decode to the same JSON object.
+        late_plan=Path(temporary)/'late-plan.json';late_plan.write_bytes((root/'plan.json').read_bytes())
+        late_target=Path(temporary)/'late-index'
+        def changed_plan(stage):
+            result=verify_index(stage)
+            late_plan.write_bytes(late_plan.read_bytes()+b' ')
+            return result
+        with patch('scripts.batch_verification.verify_index',side_effect=changed_plan):
+            try: audit_and_publish_batch(root/'canonical-repeat',late_target,canonical_plan=late_plan,recorded_root=recorded_root)
+            except ValueError as error: require(str(error)=='frozen plan changed','unexpected late-plan failure')
+            else: raise ValueError('late external plan mutation was published')
+        require(not late_target.exists() and not list(Path(temporary).glob('.arr-batch-index-*')),'late-plan failure left published/staged index')
+        captured=(root/'canonical-repeat/batch-inputs.json').exists()
+        if captured:
+            automatic=verify_batch(root/'canonical-repeat',recorded_root=recorded_root)
+            require(automatic['gates']['canonical_plan_binding']['status']=='pass' and automatic['gates']['prepared_inputs']['status']=='pass','captured plan/template binding failed')
+            auto_target=Path(temporary)/'captured-index'
+            audit_and_publish_batch(root/'canonical-repeat',auto_target,recorded_root=recorded_root)
+            require(verify_index(auto_target)['scope']=='storage_integrity_only','captured index storage failed')
+            capture=json.loads((root/'canonical-repeat/batch-inputs.json').read_bytes())
+            require((auto_target/'frozen-plan.json').read_bytes()==capture['plan_json'].encode('utf-8'),'captured plan reserialized')
+        run,entry=next((run,entry) for run,entry in report['runs'].items() if entry['attempt']==2)
+        seal=Path(temporary)/'canonical-run'
+        state=seal_batch_run(root/'canonical-repeat',run,seal,canonical_plan=root/'plan.json',recorded_root=recorded_root)
+        fields=json.loads((seal/'projection.json').read_bytes())['fields']
+        require(fields['block_id']==entry['canonical_job']['job']['block'] and fields['series']==entry['canonical_job']['job']['series'],
+                'fresh batch canonical job identity lost')
+        require(state['status']=='unsealed' and verify_envelope(seal)['scope']=='storage_integrity_only','synthetic metadata became science')
+        for name,status in [('registration-default','pass'),('registration-pilot','unknown')]:
+            directory=root/name
+            if directory.exists():
+                captured=json.loads((directory/'batch-inputs.json').read_bytes())
+                schedule=json.loads((directory/'batch-schedule.json').read_bytes())
+                _,_,registration=inspect_prepared_inputs(captured,schedule)
+                require(registration['status']==status,'registration metadata overclaimed or lost')
     print('Go/Python canonical batch:6 retained synthetic runs,2 whole attempts,plan/assignment/raw join PASS; science false')
 
 
