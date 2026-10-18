@@ -34,4 +34,6 @@ AC08 batch index по ADR0034 реализован: обе попытки/все
 
 Блокирующие дефекты: скрытые retries, подмена неотправленного запроса успешным, потеря events, смешение training/main, алгоритм с доступом к fault ground truth, неверная единица latency. Косметические недостатки dashboards не равны провалу научной части, но фиксируются в handoff.
 
+AC08 E09 reference integrity: supplied root должен независимо подтверждать exact selection и каждый declared input в bounded safe scope; missing historical evidence UNKNOWN, contradiction и изменение между чтением/публикацией FAIL. Не терять остальные batch reports из-за external evidence failure. Integrity PASS не pilot-quality/selection-validity/compiler proof; T16/T19 должны подтвердить соответствующие prerequisites отдельно. [План/граница](../architecture/plan-provenance-plan.md).
+
 До AC10: H1≥1000 отправок за5s в pilot, uncertainty actual fault interval≤10ms с учётом anchor error; nullable неизвестный bound не проходит gate. Native H2 bound проходит metrics gate с evidence. Если нет — не запускать зависимое confirmatory сравнение, не ослаблять критерий после main. E11 intrinsic floor и E11b обязательны к интерпретации. Документационная проверка не подтверждает эти будущие измерительные gates.

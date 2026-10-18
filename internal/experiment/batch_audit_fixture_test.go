@@ -89,6 +89,40 @@ func TestBatchAuditCanonicalFixtureExport(t *testing.T) {
 		}
 		write(filepath.Join(directory, "batch-inputs.json"), json.RawMessage(prepared.batchInputsJSON()))
 		write(filepath.Join(directory, "batch-schedule.json"), prepared.Schedule())
+		if pilot {
+			references := filepath.Join(directory, "references")
+			if err := os.Mkdir(references, 0700); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"selection.json", "raw.jsonl"} {
+				raw, err := os.ReadFile(filepath.Join(filepath.Dir(path), name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(references, name), raw, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		// Cancellation after artifact creation exports a real zero-dispatch
+		// receipt/schedule/capture without waiting through registered cooldown.
+		registeredCtx, stop := context.WithTimeout(context.Background(), time.Minute)
+		factory := func(path string, budget, reserve int64) (*runArtifacts, error) {
+			owner, err := newRunArtifactsWithReserve(path, budget, reserve)
+			stop()
+			return owner, err
+		}
+		aborted, runErr := runBatchWithArtifacts(registeredCtx, prepared, BatchRuntimeOptions{
+			Directory: filepath.Join(base, name+"-batch"), BatchID: "synthetic_registered_cancel", Purpose: "functional",
+			Invoke: func(context.Context, BatchAssignment) (ComposeExecutionReceipt, error) {
+				t.Fatal("canceled fixture dispatched")
+				return ComposeExecutionReceipt{}, nil
+			},
+		}, factory)
+		stop()
+		if runErr == nil || aborted.Status != "aborted" || aborted.RunsAttempted != 0 {
+			t.Fatal(aborted, runErr)
+		}
 	}
 	t.Log("synthetic Go canonical plan/executor metadata exported; no service or research data")
 }

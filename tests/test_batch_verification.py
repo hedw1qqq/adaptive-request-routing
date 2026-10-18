@@ -267,6 +267,15 @@ class BatchVerificationTests(unittest.TestCase):
             self.assertFalse(target.exists())
             self.assertFalse(list(Path(tmp).glob('.arr-batch-index-*')))
 
+    def test_external_registration_without_capture_fails_without_losing_runs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'raw';fixture(root)
+            report=verify_batch(root,registration_evidence_root=Path(tmp)/'external')
+            self.assertEqual(report['gates']['registration_reference_integrity']['status'],'fail')
+            self.assertEqual(len(report['runs']),4)
+            with self.assertRaises(ValueError):
+                audit_and_publish_batch(root,Path(tmp)/'external'/'index',registration_evidence_root=Path(tmp)/'external')
+
     def test_late_ledger_error_keeps_already_parsed_assignments(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'raw';fixture(root)

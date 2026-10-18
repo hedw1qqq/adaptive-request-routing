@@ -164,6 +164,8 @@ P0 — блокирует достоверный результат; P1 — об
 
 ## T15 — Реализовать артефакты и архивирование
 
+18.10 referenced-file stage: [evidence](t15-registration-reference-verification.md), optional external E09 integrity отдельно от pilot/selection validity, compiler остаётся UNKNOWN. Следующая задача — source-bound compiler replay по [плану](../architecture/plan-provenance-plan.md), T15 In Progress.
+
 18.10 ADR0035: exact prepared inputs и fresh batch→canonical projection готовы; [evidence](t15-prepared-inputs-verification.md). Следующая работа — independent compiler/registration provenance, без подмены unknown metadata hash pass. T15 In Progress. Последующие абзацы — история предыдущих слоёв.
 
 18.10 batch stage ADR0034: general ledger audit/immutable attempt index/canonical assignment-plan-raw join готовы; [evidence](t15-batch-verification.md). Provenance/science не выводятся из observed/external callback. Review preservation P2 исправлен, Python173/Go/race PASS. Далее batch→canonical projector и plan/registration provenance integration; T15 In Progress.

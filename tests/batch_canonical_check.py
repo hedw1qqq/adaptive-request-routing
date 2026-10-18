@@ -2,13 +2,15 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path,PurePosixPath,PureWindowsPath
+import shutil
 import tempfile
 from unittest.mock import patch
 from scripts.batch_verification import verify_batch,audit_and_publish_batch,verify_index
 from scripts.validate_contracts import require
 from scripts.prepared_inputs import inspect_prepared_inputs
 from scripts.canonical_manifest import seal_batch_run,verify_envelope
+from scripts.registration_evidence import audit_registration_references
 
 
 def check(root,recorded_root=None):
@@ -66,6 +68,39 @@ def check(root,recorded_root=None):
                 schedule=json.loads((directory/'batch-schedule.json').read_bytes())
                 _,_,registration=inspect_prepared_inputs(captured,schedule)
                 require(registration['status']==status,'registration metadata overclaimed or lost')
+                references=directory/'references' if name=='registration-pilot' else None
+                # Legacy exports predate references; new exports independently
+                # check exactly the paths accepted by Go LoadRegistration.
+                if references is None or references.exists():
+                    integrity,observation=audit_registration_references(captured['registration'],references)
+                    require(integrity['status']=='pass','Go/Python referenced registration integrity mismatch')
+                    require(observation['scope']==('referenced_file_integrity_only' if references else 'no_external_references'),
+                            'registration integrity scope overclaimed')
+                batch=root/(name+'-batch')
+                if batch.exists():
+                    path_type=PurePosixPath if recorded_root is None or recorded_root.startswith('/') else PureWindowsPath
+                    mapping=None if recorded_root is None else str(path_type(recorded_root).parent/(name+'-batch'))
+                    registered=verify_batch(batch,recorded_root=mapping,registration_evidence_root=references)
+                    require(all(registered['gates'][key]['status']=='pass' for key in ('integrity','schedule','ledger','canonical_plan_binding')),
+                            'registered zero-dispatch batch structure/plan failed')
+                    require(registered['receipt_status']=='aborted' and len(registered['runs'])==0,'zero-dispatch fixture fabricated runs')
+                    require(registered['gates']['registration_reference_integrity']['status']=='pass','registered external refs not audited')
+                    require(registered['gates']['plan_provenance']['status']=='unknown','file hashes became compiler proof')
+                    registered_index=Path(temporary)/(name+'-index')
+                    audit_and_publish_batch(batch,registered_index,recorded_root=mapping,registration_evidence_root=references)
+                    require(verify_index(registered_index)['scope']=='storage_integrity_only','registered index storage failed')
+                    if references is not None:
+                        late=Path(temporary)/'late-registration-index'
+                        late_references=Path(temporary)/'late-references';shutil.copytree(references,late_references)
+                        def changed_reference(stage):
+                            result=verify_index(stage)
+                            (late_references/'raw.jsonl').write_bytes(b'changed synthetic fixture')
+                            return result
+                        with patch('scripts.batch_verification.verify_index',side_effect=changed_reference):
+                            try: audit_and_publish_batch(batch,late,recorded_root=mapping,registration_evidence_root=late_references)
+                            except ValueError: pass
+                            else: raise ValueError('changed pilot reference was published')
+                        require(not late.exists(),'changed reference published stale registration index')
     print('Go/Python canonical batch:6 retained synthetic runs,2 whole attempts,plan/assignment/raw join PASS; science false')
 
 
