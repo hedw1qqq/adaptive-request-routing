@@ -295,6 +295,10 @@ jobs:
           for mode in normal interrupt cli cli-interrupt; do
             python -m tests.retained_batch_check --input "$RUNNER_TEMP/compose-batch-$mode" --output "$RUNNER_TEMP/retained-audit-$mode"
           done
+      - name: Descriptive client cohort calculator agrees with fresh functional audit
+        run: |
+          python -m tests.cohort_check --input "$RUNNER_TEMP/compose-run-normal" --output "$RUNNER_TEMP/cohort-normal.json"
+          python -m tests.cohort_check --input "$RUNNER_TEMP/compose-run-cli" --output "$RUNNER_TEMP/cohort-cli.json"
       - name: Retain bounded failed-run diagnostics in the private job log
         if: failure()
         run: |
