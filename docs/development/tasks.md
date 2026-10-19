@@ -222,6 +222,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T17 — Реализовать проверяемую аналитику
 
+19.10 shared block bootstrap calculation готов: [evidence](t17-bootstrap-verification.md), whole-block resampling/percentile ranks/null preservation и численные boundary tests. Provenance и scientific decisions не заявлены. Следующая реализация — matched contrasts/precision/guards, затем adaptation/censoring/analysis CLI/figures. Нижний пункт — предыдущий cohort milestone.
+
 19.10 первый слой готов: [cohort evidence](t17-cohorts-verification.md), [план](../architecture/analysis-plan.md). Pure nearest-rank/cohorts/SLO sensitivity с explicit count provenance, known synthetic calculations и actual functional count agreement; scientific inference ещё отсутствует. Следующий шаг paired contrasts/bootstrap/guards, затем stabilization/censoring и CLI/figures. T17 In Progress, не закрывать по cohort calculator.
 
 - **Описание:** cohorts, quantiles, paired bootstrap, adaptation/censoring и figures из raw.

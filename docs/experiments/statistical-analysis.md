@@ -12,6 +12,8 @@ H1: d_b=v_DAE,b−v_noage,b в [t0,t0+5 s). H3: d_b=v_DAE,b−v_Peak,b в [t0,t0
 
 10000 resamples **целых paired blocks**, seed91001, percentile bounds. Графики: двусторонние 95% CI; решения H1–H3: односторонние 98.333…% bounds (α=.05/3). Все superiority/non-inferiority и guards внутри одной гипотезы должны пройти вместе (intersection-union); дополнительный Bonferroni внутри пересечения не нужен. Family coverage зависит от качества отдельных bootstrap bounds: малое n ограничивает точность, percentile bootstrap не обеспечивает точную finite-sample гарантию.
 
+Вычислительная конвенция T17, зафиксированная до scientific series: empirical inverse CDF/nearest-rank по bootstrap distribution без linear interpolation. Ranks считаются точно как ceil(B·p) для p=1/40,39/40 и1/60,59/60. Один и тот же resampled block-index vector используется для всех endpoints; порядок input blocks канонизируется по ID. Missing block effect не исключается автоматически: весь соответствующий endpoint остаётся unavailable, а список blocks/причин сохраняется. [Analysis contract](../architecture/analysis-plan.md).
+
 Точки отдельных runs и paired effects обязательны. 10000 resamples — вычислительная точность, не 10000 повторов. S2–S7/H4/H5 exploratory, кроме reused S1 data для H1–H3; 3/5 повторов дают описательные effects/CI без confirmatory significance. Не добавлять p-values/multiple comparisons постфактум. Отдельные request-level uncertainty estimates допустимы только как exploratory moving-block analysis с pilot-defined window.
 
 ## Точность: разные интервалы, разные выводы
