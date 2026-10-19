@@ -38,6 +38,8 @@ Compiler capture proof SHA по порядку cases: e67bdca8a951e71e86ca0998ee
 
 Все три fixtures synthetic; default/pilot — canceled-before-dispatch с0executed runs, canonical-repeat содержит6synthetic assigned resolutions. Никаких измерений latency/throughput, actual pilot или main этой проверкой не создаётся. Compiler/runtime source alignment остаётся UNKNOWN на fixtures без runtime source proof; H1/H2 eligibility false. Canonical envelope должен остаться unsealed, storage-only verification не доказывает scientific readiness.
 
+Hosted CI39307782404 выявил Linux-only ошибку unit fixture: synthetic SDK file не имел executable bit и shutil.which возвращал unavailable. На WSL воспроизведено None до chmod и найденный path после chmod(0700). Исправлен только fixture; production SDK availability check сохранён. Failure этого CI не скрывается; последующий exact commit/run проверяется отдельно.
+
 ## Остальная приёмка
 
 Source bridge не закрывает всю T15. Нужны совместная проверка полного pipeline/retention restore на актуальных фактических outputs, явный выбор резервируемого приватного raw storage и отдельные научные prerequisites. T17 проверяет аналитику на известных fixtures, T18 — интеграцию, T16 — реальную calibration/precision/pilot; main freeze/budget только после gates. Existing runtime/resource/precision UNKNOWN не заполнять по compiler proof.

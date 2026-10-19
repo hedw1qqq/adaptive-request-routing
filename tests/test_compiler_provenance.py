@@ -32,7 +32,7 @@ def dependencies(root):
     for name in build_names[2:]: (build_root/name).write_bytes(b'synthetic build payload')
     build=prepared|dict(status='built',requested_go_version='1.27.2',artifact_sha256={n:digest(build_root/n) for n in build_names})
     save_document(build_root/'build-provenance.json',build)
-    tool=root/'synthetic-go';tool.write_bytes(b'synthetic compiler')
+    tool=root/'synthetic-go';tool.write_bytes(b'synthetic compiler');tool.chmod(0o700)
     native=dict(GOOS='windows' if os.name=='nt' else 'linux',GOARCH='amd64',GOVERSION='go1.27.2',GOROOT=str(root))
     binary='experiment.exe' if os.name=='nt' else 'experiment'
     runner_root=root/'runner';runner_root.mkdir()
