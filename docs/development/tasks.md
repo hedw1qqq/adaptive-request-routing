@@ -164,6 +164,8 @@ P0 — блокирует достоверный результат; P1 — об
 
 ## T15 — Реализовать артефакты и архивирование
 
+19.10 pure bulk compiler API/CLI готов: [evidence](t15-bulk-compiler-verification.md), максимум738jobs/1476resolutions и exact Windows/Linux responses проверены. Source-bound bridge ещё требуется; plan_provenance UNKNOWN, T15 In Progress. Следующий шаг — committed source/locked compiler replay proof + fresh audit integration по [плану](../architecture/plan-provenance-plan.md).
+
 18.10 referenced-file stage: [evidence](t15-registration-reference-verification.md), optional external E09 integrity отдельно от pilot/selection validity, compiler остаётся UNKNOWN. Следующая задача — source-bound compiler replay по [плану](../architecture/plan-provenance-plan.md), T15 In Progress.
 
 18.10 ADR0035: exact prepared inputs и fresh batch→canonical projection готовы; [evidence](t15-prepared-inputs-verification.md). Следующая работа — independent compiler/registration provenance, без подмены unknown metadata hash pass. T15 In Progress. Последующие абзацы — история предыдущих слоёв.

@@ -86,6 +86,16 @@ func (v *VerifiedRegistration) matches(c PlanOptions) bool {
 // LoadRegistration strictly validates bounded metadata and streams evidence
 // hashes. It does not execute workloads or mark precision/calibration gates done.
 func LoadRegistration(path string) (*VerifiedRegistration, error) {
+	return LoadRegistrationWithEvidence(path, filepath.Dir(path))
+}
+
+// LoadRegistrationWithEvidence uses an explicit base for selection/pilot files.
+// The original registration bytes are still loaded and hashed exactly once;
+// this permits replay from a captured metadata file without copying bulk raw.
+func LoadRegistrationWithEvidence(path, evidenceDirectory string) (*VerifiedRegistration, error) {
+	if evidenceDirectory == "" {
+		return nil, errors.New("registration evidence directory required")
+	}
 	var c registrationConfig
 	var capturedSelection *string
 	data, err := readMetadata(path, &c)
@@ -108,7 +118,7 @@ func LoadRegistration(path string) (*VerifiedRegistration, error) {
 		return nil, errors.New("nondefault E09 rates require pilot provenance")
 	}
 	if c.E09Source != nil {
-		base := filepath.Dir(path)
+		base := evidenceDirectory
 		source, err := verifyArtifact(base, *c.E09Source)
 		if err != nil {
 			return nil, err

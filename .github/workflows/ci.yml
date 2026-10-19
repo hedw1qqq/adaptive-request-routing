@@ -48,6 +48,8 @@ jobs:
         run: |
           ARR_BATCH_AUDIT_FIXTURE_DIR="$RUNNER_TEMP/canonical-batch-audit" go test -race ./internal/experiment -run '^TestBatchAuditCanonicalFixtureExport$' -count=1 -v
           python -m tests.batch_canonical_check --input "$RUNNER_TEMP/canonical-batch-audit"
+          go build -o "$RUNNER_TEMP/compiler-experiment" ./cmd/experiment
+          python -m tests.compiler_replay_check --experiment "$RUNNER_TEMP/compiler-experiment" --input "$RUNNER_TEMP/canonical-batch-audit" --output "$RUNNER_TEMP/pure-compiler-replay"
       - name: Compiled services execute exact resolved config and preserve raw
         run: |
           go build -race -o "$RUNNER_TEMP/service-router" ./cmd/router
