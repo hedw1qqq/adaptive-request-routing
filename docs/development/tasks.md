@@ -164,6 +164,8 @@ P0 — блокирует достоверный результат; P1 — об
 
 ## T15 — Реализовать артефакты и архивирование
 
+19.10 source-bound compiler bridge готов по [ADR0037](../adr/0037-source-bound-compiler-audit.md), [actual evidence](t15-source-compiler-verification.md). Fresh compiler/index/seal, registered provenance отдельно от pilot validity, late guards и cached-output rejection проверены. Осталось complete retention/pipeline acceptance на актуальных outputs и выбор резервируемого приватного raw storage; далее T17/T18/T16. T15 In Progress. Следующие dated пункты — история слоёв.
+
 19.10 pure bulk compiler API/CLI готов: [evidence](t15-bulk-compiler-verification.md), максимум738jobs/1476resolutions и exact Windows/Linux responses проверены. Source-bound bridge ещё требуется; plan_provenance UNKNOWN, T15 In Progress. Следующий шаг — committed source/locked compiler replay proof + fresh audit integration по [плану](../architecture/plan-provenance-plan.md).
 
 18.10 referenced-file stage: [evidence](t15-registration-reference-verification.md), optional external E09 integrity отдельно от pilot/selection validity, compiler остаётся UNKNOWN. Следующая задача — source-bound compiler replay по [плану](../architecture/plan-provenance-plan.md), T15 In Progress.
@@ -202,7 +204,7 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 - **Зависимости:** T12, T14.
 - **Приоритет / сложность:** P0 / M.
 - **Изменения:** artifact schemas/verification, immutable run index, retention procedure.
-- **Приёмка:** все raw files имеют hashes; нет hash recursion; mismatch/loss/duplicates/unclosed physical boot invalid; active-kill eligibility требует отдельного O08 решения, missing tail=null; большие raw не попадают в Git; restore проверен. Canonical batch сохраняет exact prepared inputs до dispatch с учётом byte budget; projector использует fresh audit, known identity сохраняется при иных blockers, legacy unknown не заполняется. Независимые compiler/registration/runtime/precision gates обязательны для scientific eligibility.
+- **Приёмка:** все raw files имеют hashes; нет hash recursion; mismatch/loss/duplicates/unclosed physical boot invalid; active-kill eligibility требует отдельного O08 решения, missing tail=null; большие raw не попадают в Git; restore проверен. Canonical batch сохраняет exact prepared inputs до dispatch с учётом byte budget; projector использует fresh audit, known identity сохраняется при иных blockers, legacy unknown не заполняется. Compiler source/rebuild/full replay обязателен для plan provenance, зарегистрированные metadata/reference agreement отделены от качества пилота. Scientific eligibility дополнительно требует registration validity/runtime/precision и остальные gates.
 - **Проверка:** повреждение тестового файла, missing events, round-trip archive/restore, secret scan; exact registration/template bytes и fractional values Go→Python; mutation raw/external plan во время staging запрещает publication; unsealed actual legacy и synthetic captured join.
 
 ## T16 — Откалибровать компоненты, точность и провести пилот

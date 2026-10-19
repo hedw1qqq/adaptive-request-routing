@@ -172,19 +172,22 @@ def _materialize_run(root,destination,*,source_evidence=None,max_events=MAX_EVEN
     return publish_envelope(root,destination,before,report,projected,max_files=max_files,max_bytes=max_bytes,source_guard=source_guard)
 
 
-def seal_batch_run(batch_root,run_id,destination,*,recorded_root=None,canonical_plan=None,source_evidence=None,registration_evidence_root=None,
+def seal_batch_run(batch_root,run_id,destination,*,recorded_root=None,canonical_plan=None,source_evidence=None,registration_evidence_root=None,compiler_evidence=None,
                    max_events=MAX_EVENTS,max_files=MAX_FILES,max_bytes=MAX_BYTES):
     from scripts.batch_verification import verify_batch,plan_bytes_for_report,registration_guard_for_report
+    from scripts.compiler_provenance import disjoint_destination,compiler_guard_for_report
     batch_root,destination=Path(batch_root).absolute(),Path(destination).absolute()
     require(isinstance(run_id,str) and re.fullmatch('br_[0-9a-f]{32}',run_id),'invalid batch run ID')
     require(not destination.exists() and not destination.is_symlink() and not destination.resolve().is_relative_to(batch_root.resolve()),
             'batch seal destination exists/inside source')
+    disjoint_destination(destination,compiler_evidence)
     if registration_evidence_root is not None:
         evidence_root=Path(registration_evidence_root).resolve();resolved_destination=destination.resolve()
         require(not resolved_destination.is_relative_to(evidence_root) and not evidence_root.is_relative_to(resolved_destination),
                 'seal destination overlaps registration evidence')
     batch=verify_batch(batch_root,recorded_root=recorded_root,canonical_plan=canonical_plan,source_evidence=source_evidence,
-                       registration_evidence_root=registration_evidence_root,max_events=max_events,max_files=max_files,max_bytes=max_bytes)
+                       registration_evidence_root=registration_evidence_root,compiler_evidence=compiler_evidence,
+                       max_events=max_events,max_files=max_files,max_bytes=max_bytes)
     require(run_id in batch['runs'] and 'input_inventory_sha256' in batch,'run absent from audited batch assignments')
     entry=batch['runs'][run_id]
     attempts=[a for a in batch['attempts'] if a['block_index']==entry['block_index']]
@@ -195,7 +198,8 @@ def seal_batch_run(batch_root,run_id,destination,*,recorded_root=None,canonical_
     extra={ 'batch_'+target:batch['gates'][source] for target,source in
         [('schedule','schedule'),('ledger','ledger'),('run_binding','run_binding'),('canonical_plan','canonical_plan_binding'),
          ('prepared_inputs','prepared_inputs'),('registration_inputs','registration_inputs'),
-         ('registration_reference_integrity','registration_reference_integrity'),('plan_provenance','plan_provenance')] }
+         ('registration_reference_integrity','registration_reference_integrity'),('compiler_reproduction','compiler_reproduction'),
+         ('compiler_run_source_alignment','compiler_run_source_alignment'),('plan_provenance','plan_provenance')] }
     extra['batch_job_binding']=gate('pass') if candidate is not None else gate('unknown','canonical_identity_not_bound')
     extra['batch_attempt']=gate('pass') if attempt['state']=='observed' else gate('fail','attempt_not_observed')
     exclusions=any(job.get('verdict',{}).get('kind')=='external_invalid' for a in attempts for job in a['jobs'])
@@ -212,6 +216,7 @@ def seal_batch_run(batch_root,run_id,destination,*,recorded_root=None,canonical_
         receipt_sha256=entry['receipt_sha256'],frozen_plan_sha256=batch['frozen_plan_sha256'],
         prepared_inputs_sha256=batch.get('prepared_inputs_sha256'),block_index=entry['block_index'],attempt=entry['attempt'],
         registration_reference_observation=batch.get('registration_reference_observation'),
+        compiler_reproduction_observation=batch.get('compiler_reproduction_observation'),
         job_index=entry['job_index'],attempt_state=attempt['state'],canonical_identity_bound=candidate is not None,
         canonical_job=candidate,research_results=False)
     def guard():
@@ -219,6 +224,7 @@ def seal_batch_run(batch_root,run_id,destination,*,recorded_root=None,canonical_
         require(hashlib.sha256(index_bytes(current)).hexdigest()==batch['input_inventory_sha256'],'batch changed during canonical materialization')
         if batch['frozen_plan_sha256'] is not None: plan_bytes_for_report(batch_root,batch,canonical_plan)
         registration_guard_for_report(batch_root,batch,registration_evidence_root,max_files=max_files,max_bytes=max_bytes)
+        compiler_guard_for_report(batch,compiler_evidence)
     return _materialize_run(batch_root/'runs'/run_id,destination,source_evidence=source_evidence,max_events=max_events,
         max_files=max_files,max_bytes=max_bytes,job_resolution=candidate,batch_binding=binding,extra_gates=extra,source_guard=guard)
 
@@ -272,17 +278,20 @@ def verify_envelope(root,*,max_files=MAX_FILES,max_bytes=MAX_BYTES):
 
 
 def main():
+    from scripts.compiler_provenance import add_compiler_arguments,compiler_options
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('operation',choices=('seal','seal-batch','verify')); p.add_argument('--input',type=Path,required=True); p.add_argument('--output',type=Path)
     p.add_argument('--run-id');p.add_argument('--recorded-root');p.add_argument('--canonical-plan',type=Path)
     p.add_argument('--registration-evidence-root',type=Path)
+    add_compiler_arguments(p)
     p.add_argument('--max-files',type=int,default=MAX_FILES); p.add_argument('--max-bytes',type=int,default=MAX_BYTES); p.add_argument('--max-events',type=int,default=MAX_EVENTS)
     for name in ('build','binary','runner'): p.add_argument('--source-'+name+'-root',type=Path)
     p.add_argument('--source-repo',type=Path,default=Path.cwd()); p.add_argument('--source-go',default='go')
     a=p.parse_args(); roots=[a.source_build_root,a.source_binary_root,a.source_runner_root]
+    compiler=compiler_options(a,p)
     if any(r is not None for r in roots) and not all(r is not None for r in roots): p.error('all source roots required together')
     if a.operation=='verify':
-        if a.output is not None or any(r is not None for r in roots) or a.run_id is not None or a.recorded_root is not None or a.canonical_plan is not None or a.registration_evidence_root is not None:
+        if a.output is not None or any(r is not None for r in roots) or a.run_id is not None or a.recorded_root is not None or a.canonical_plan is not None or a.registration_evidence_root is not None or compiler is not None:
             p.error('verify is storage-only; source revalidation uses scripts.verify_run')
         result=verify_envelope(a.input,max_files=a.max_files,max_bytes=a.max_bytes)
     else:
@@ -292,9 +301,9 @@ def main():
         if a.operation=='seal-batch':
             if a.run_id is None: p.error('--run-id required for seal-batch')
             result=seal_batch_run(a.input,a.run_id,a.output,recorded_root=a.recorded_root,canonical_plan=a.canonical_plan,
-                                  registration_evidence_root=a.registration_evidence_root,**options)
+                                  registration_evidence_root=a.registration_evidence_root,compiler_evidence=compiler,**options)
         else:
-            if a.run_id is not None or a.recorded_root is not None or a.canonical_plan is not None or a.registration_evidence_root is not None: p.error('batch options require seal-batch')
+            if a.run_id is not None or a.recorded_root is not None or a.canonical_plan is not None or a.registration_evidence_root is not None or compiler is not None: p.error('batch options require seal-batch')
             result=seal_run(a.input,a.output,**options)
     print(json.dumps(result,sort_keys=True,ensure_ascii=False))
     return 0 if a.operation=='verify' or result['status']=='sealed' else 1

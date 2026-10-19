@@ -306,14 +306,16 @@ def audit_ledger(reader,schedule,receipt,root,recorded_root,report,assignments,t
     return assignments
 
 
-def verify_batch(root,*,recorded_root=None,canonical_plan=None,source_evidence=None,registration_evidence_root=None,
+def verify_batch(root,*,recorded_root=None,canonical_plan=None,source_evidence=None,registration_evidence_root=None,compiler_evidence=None,
                  max_events=MAX_EVENTS,max_files=10000,max_bytes=1<<30):
     integer(max_events,1,10000000);root=Path(root).absolute()
+    from scripts.compiler_provenance import validate_compiler_options
+    validate_compiler_options(compiler_evidence)
     require(source_evidence is None or isinstance(source_evidence,dict) and
         {'repo','build_root','binary_root','runner_root'}<=source_evidence.keys()<={'repo','build_root','binary_root','runner_root','go'},'invalid source evidence options')
     report=dict(schema_version=1,protocol_version=2,kind='batch_attempt_verification',batch_id=None,
         research_results=False,h1_eligible=False,h2_eligible=False,scientific_eligibility_verified=False,
-        gates={name:gate('unknown','not_verified') for name in ('integrity','schedule','ledger','run_binding','run_quality','canonical_plan_binding','prepared_inputs','registration_inputs','registration_reference_integrity','plan_provenance','exclusion_evidence')},
+        gates={name:gate('unknown','not_verified') for name in ('integrity','schedule','ledger','run_binding','run_quality','canonical_plan_binding','prepared_inputs','registration_inputs','registration_reference_integrity','compiler_reproduction','compiler_run_source_alignment','plan_provenance','exclusion_evidence')},
         attempts=[],runs={},frozen_plan_sha256=None,frozen_plan_origin=None)
     def check(name,action):
         try:
@@ -329,6 +331,13 @@ def verify_batch(root,*,recorded_root=None,canonical_plan=None,source_evidence=N
         if report['gates']['registration_reference_integrity']['status']=='pass':
             check('registration_reference_integrity',lambda:registration_guard_for_report(root,report,registration_evidence_root,
                   max_files=max_files,max_bytes=max_bytes))
+        if compiler_evidence is not None and report['gates']['compiler_reproduction']['status']=='pass':
+            from scripts.compiler_provenance import compiler_guard_for_report
+            check('compiler_reproduction',lambda:compiler_guard_for_report(report,compiler_evidence))
+            if any(report['gates'][key]['status']=='fail' for key in ('compiler_reproduction','integrity','registration_reference_integrity')):
+                report['gates']['compiler_reproduction']=gate('fail','compiler_or_input_changed_at_audit_end')
+                report['gates']['plan_provenance']=gate('fail','compiler_reproduction_failed')
+                report['gates']['compiler_run_source_alignment']=gate('unknown','compiler_not_verified')
         return report
     receipt=check('ledger',lambda:reader.document('execution-receipt.json'))
     if receipt is None: return finish()
@@ -415,6 +424,23 @@ def verify_batch(root,*,recorded_root=None,canonical_plan=None,source_evidence=N
         return gate('unknown',*sorted(set(unknown))) if unknown else gate('pass')
     check('run_binding',binding)
     report['gates']['exclusion_evidence']=gate('unknown','external_verdict_evidence_not_independently_attested' if receipt['external_invalid_attempts'] else 'no_external_exclusions_claimed')
+    if compiler_evidence is not None:
+        from scripts.compiler_provenance import capture_from_audit,run_source_alignment
+        def compiler():
+            state,observation=capture_from_audit(root,report,compiler_evidence,registration_evidence_root=registration_evidence_root,
+                                               max_files=max_files,max_bytes=max_bytes)
+            report['compiler_reproduction_observation']=observation
+            report['gates']['compiler_run_source_alignment']=run_source_alignment(report,observation)
+            if state['status']=='fail': report['gates']['plan_provenance']=gate('fail','compiler_reproduction_failed')
+            elif state['status']=='pass':
+                registered=schedule['plan']['kind']=='protocol2_registered_plan'
+                # prepared_inputs already checks exact registration metadata;
+                # legacy registration_inputs also tracks unresolved pilot validity.
+                ready=registered and all(report['gates'][k]['status']=='pass' for k in ('prepared_inputs','registration_reference_integrity'))
+                report['gates']['plan_provenance']=gate('pass') if ready else gate('unknown','registered_metadata_or_references_not_verified')
+            return state
+        check('compiler_reproduction',compiler)
+        if report['gates']['compiler_reproduction']['status']=='fail': report['gates']['plan_provenance']=gate('fail','compiler_reproduction_failed')
     return finish()
 
 
@@ -445,6 +471,8 @@ def audit_and_publish_batch(root,destination,**options):
     require(not destination.exists() and root!=destination and root not in destination.parents,'index destination must be fresh and outside raw')
     resolved_root,resolved_destination=root.resolve(),destination.resolve()
     require(resolved_root!=resolved_destination and resolved_root not in resolved_destination.parents,'index destination resolves inside raw')
+    from scripts.compiler_provenance import disjoint_destination,compiler_guard_for_report
+    disjoint_destination(destination,options.get('compiler_evidence'))
     if options.get('registration_evidence_root') is not None:
         evidence_root=Path(options['registration_evidence_root']).resolve()
         require(not resolved_destination.is_relative_to(evidence_root) and not evidence_root.is_relative_to(resolved_destination),
@@ -471,6 +499,7 @@ def audit_and_publish_batch(root,destination,**options):
             plan_bytes_for_report(root,report,options.get('canonical_plan'))
         registration_guard_for_report(root,report,options.get('registration_evidence_root'),
                                       max_files=options.get('max_files',10000),max_bytes=options.get('max_bytes',1<<30))
+        compiler_guard_for_report(report,options.get('compiler_evidence'))
         publish_directory(stage,destination);sync_directory(destination.parent)
     return report
 
@@ -532,22 +561,25 @@ def verify_index(root):
 
 
 def main():
+    from scripts.compiler_provenance import add_compiler_arguments,compiler_options
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('command',choices=('audit','verify-index'))
     parser.add_argument('--input',type=Path,required=True);parser.add_argument('--output',type=Path)
     parser.add_argument('--recorded-root');parser.add_argument('--canonical-plan',type=Path)
     parser.add_argument('--registration-evidence-root',type=Path)
+    add_compiler_arguments(parser)
     parser.add_argument('--max-events',type=int,default=MAX_EVENTS);parser.add_argument('--max-files',type=int,default=10000)
     parser.add_argument('--max-bytes',type=int,default=1<<30)
     for name in ('build','binary','runner'): parser.add_argument('--source-'+name+'-root',type=Path)
     parser.add_argument('--source-repo',type=Path,default=Path.cwd());parser.add_argument('--source-go',default='go')
     args=parser.parse_args()
+    compiler=compiler_options(args,parser)
     roots=[args.source_build_root,args.source_binary_root,args.source_runner_root]
     if any(p is not None for p in roots) and not all(p is not None for p in roots): parser.error('all three source roots are required together')
     if args.command=='verify-index':
-        require(args.output is None and args.recorded_root is None and args.canonical_plan is None and args.registration_evidence_root is None and roots[0] is None,'storage verification cannot attest audit inputs')
+        require(args.output is None and args.recorded_root is None and args.canonical_plan is None and args.registration_evidence_root is None and roots[0] is None and compiler is None,'storage verification cannot attest audit inputs')
         print(json.dumps(verify_index(args.input),sort_keys=True));return 0
     options=dict(recorded_root=args.recorded_root,canonical_plan=args.canonical_plan,registration_evidence_root=args.registration_evidence_root,
-                 max_events=args.max_events,max_files=args.max_files,max_bytes=args.max_bytes)
+                 compiler_evidence=compiler,max_events=args.max_events,max_files=args.max_files,max_bytes=args.max_bytes)
     if roots[0] is not None: options['source_evidence']=dict(repo=args.source_repo,build_root=roots[0],binary_root=roots[1],runner_root=roots[2],go=args.source_go)
     result=verify_batch(args.input,**options) if args.output is None else audit_and_publish_batch(args.input,args.output,**options)
     print(json.dumps(result,sort_keys=True,ensure_ascii=False,allow_nan=False))

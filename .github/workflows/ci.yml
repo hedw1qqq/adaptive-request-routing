@@ -124,6 +124,10 @@ jobs:
           assert runner['compiler_verified'] and not runner['source_verified'] and not runner['research_results']
           print(runner['commit'], runner['binary_sha256'], runner['buildinfo']['GoVersion'], 'compiled runner only')
           PY
+      - name: Source-bound compiler batch index and canonical seal contracts
+        run: |
+          ARR_BATCH_AUDIT_FIXTURE_DIR="$RUNNER_TEMP/source-compiler-fixtures" go test -race ./internal/experiment -run '^TestBatchAuditCanonicalFixtureExport$' -count=1 -v
+          python -m tests.source_compiler_check --input "$RUNNER_TEMP/source-compiler-fixtures" --build-root "$RUNNER_TEMP/committed-build-evidence" --runner-root "$RUNNER_TEMP/runner-build-evidence" --output "$RUNNER_TEMP/source-compiler-check"
       - name: Owned pinned Docker producer lifecycle and raw audit
         run: |
           ARR_DOCKER_PRODUCER_FIXTURE_DIR="$RUNNER_TEMP/docker-producer-fixtures" go test -race ./internal/experiment -run DockerProducerLive -count=1 -v

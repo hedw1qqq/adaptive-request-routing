@@ -1,6 +1,6 @@
 # T15 — pure bulk compiler replay
 
-19.10.2026. [ADR0036](../adr/0036-bulk-compiler-replay.md), пункт2 [provenance plan](../architecture/plan-provenance-plan.md). Реализован pure compiler step; source-bound bridge пока отсутствует и plan_provenance остаётся UNKNOWN.
+19.10.2026. [ADR0036](../adr/0036-bulk-compiler-replay.md), пункт2 [provenance plan](../architecture/plan-provenance-plan.md). Этот документ фиксирует pure compiler step до bridge; сама pure CLI не подтверждает source provenance. Последующий [source-bound bridge ADR0037](../adr/0037-source-bound-compiler-audit.md) и [actual evidence](t15-source-compiler-verification.md) реализованы отдельно.
 
 ## API и CLI
 
