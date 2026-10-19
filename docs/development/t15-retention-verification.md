@@ -1,5 +1,30 @@
 # T15 — bounded offline retention: команды и evidence
 
+## Совместная проверка19.10.2026
+
+Новый tests.retained_batch_check выполняет inventory→archive→verify→restore→fresh batch audit/index и unsealed envelopes для всех retained receipts. Report до/после восстановления должен совпасть целиком; --recorded-root задаёт original path, не переписывает assignment. Explicit referenced registration directory повторно проверяется снаружи архива, external_dependencies_archived=false. Empty runs/ отсутствует после file-only restore: verifier принимает empty retained set, но missing observed payload остаётся FAIL. Unit regression сначала FAIL, затем GREEN; все198 Python tests OK (1 Windows symlink privilege skip).
+
+```powershell
+python -m tests.retained_batch_check --input <closed-batch> --output <fresh-check-directory> --recorded-root <original-batch-path>
+```
+
+Для nondefault registration добавить --registration-evidence-root <directory>. Output содержит batch.zip/restored/index/summary.json и unsealed seal-*; исходный и restored inventories до/после audit равны. CLI — functional checker, не научный seal или backup внешних dependencies.
+
+| Local closed input | Files / bytes | Runs / attempts / unsealed | Fresh audit |
+|---|---:|---:|---|
+| batch-cli-normal-20261013 |91 /2553276 |2 /2 /2 |identical |
+| compose-batch-normal-20261012 |91 /2553960 |2 /2 /2 |identical |
+| compose-batch-interrupt-20261012 |90 /2169438 |2 /2 /2 |identical |
+| Go canonical-repeat synthetic |28 /308791 |6 /2 /6 |identical |
+| Go registered-default synthetic zero-dispatch |3 /229246 |0 /2 /0 |identical |
+| Go registered-pilot synthetic zero-dispatch |3 /230168 |0 /2 /0 |identical |
+
+Local outputs: tmp/t15-retained-{cli,normal,interrupt,canonical,default,pilot}-20261019. Не путать re-audit исторических functional outputs с новыми workload runs: новых performance данных не получено. CI повторяет checker на своих fresh normal/interrupt/CLI batches и synthetic canonical/default/pilot fixtures.
+
+Дополнительно tests.source_compiler_check выполнил archive/restore canonical-repeat и **новый source-bound compiler audit** восстановленного raw: тот же compiler fingerprint, input inventory SHA и response SHA, все6resolutions. Результат tmp/t15-source-retained-check-20261019/summary.json: retained_source_reproduction=pass; остальные corruption/late/cache guards также прошли. Это соединяет storage с production plan replay, сохраняя runtime/science UNKNOWN. [Source contract/evidence](t15-source-compiler-verification.md).
+
+Ниже — история ранних retention/verifier milestones; прежние следующие шаги не являются текущим backlog. T15 In Progress: резервируемое приватное raw storage ещё не выбрано; scientific completeness/runtime/precision/pilot validity проверяются отдельно.
+
 13.10.2026. Реализован storage envelope по [ADR0023](../adr/0023-artifact-verification-and-retention.md). **T15 In Progress:** general verifier, canonical manifest, source/runtime proof, batch exclusions/index ещё требуются. Архив не scientific seal.
 
 ## Использование

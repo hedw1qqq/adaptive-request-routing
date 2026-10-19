@@ -36,6 +36,8 @@ No-replace publication: Windows os.rename и Linux renameat2(RENAME_NOREPLACE) �
 
 ### Observed run verifier: первая граница реализации
 
+Уточнение19.10: envelope сохраняет files/bytes, пустые директории не входят в inventory. Fresh batch verifier поэтому трактует отсутствующий runs/ как empty retained set и затем проверяет каждую ledger slot обычным способом. Это позволяет восстановить canceled-before-dispatch batch без фиктивного materialized run. Missing payload выполненной observed slot по-прежнему FAIL; receipt/ledger не переписываются и архивный формат не меняется. RED→GREEN regression и [actual restore audits](../development/t15-retention-verification.md) проверяют обе стороны условия.
+
 `scripts/verify_run.py` читает закрытый owned Compose receipt v1 и complete inventory. Report schema1/protocol2/kind observed_run_verification; каждая gate имеет status pass/fail/unknown и bounded reason codes. Source/runtime/precision/measurement completion пока unknown: никакого valid scientific manifest. Новый report не изменяет исходный receipt и raw. Native/batch/canonical-seal интеграция остаётся следующим шагом, неподдерживаемый receipt явно fail.
 
 Inventory до/после чтения должен совпадать. Каждый открытый document/stream проверяется против inventory hash; JSONL≤1MiB на строку, aggregate record limit default200000/max10000000, files/bytes как retention. Limits включают parsed и original k6 rows; превышение — fail, без silent truncation. Event index использует bounded in-memory maps, а не обещание constant memory для произвольной серии.

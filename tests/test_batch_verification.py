@@ -173,6 +173,27 @@ class BatchVerificationTests(unittest.TestCase):
             self.assertTrue(all(a['state']=='not_started' for a in report['attempts']))
             self.assertEqual(report['runs'],{})
 
+    def test_file_only_archive_restore_preserves_before_dispatch_audit(self):
+        from scripts.artifact_retention import archive,restore
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);raw=root/'raw';fixture(raw,before_dispatch=True)
+            expected=verify_batch(raw)
+            archive(raw,root/'retained.zip');restore(root/'retained.zip',root/'restored')
+            self.assertFalse((root/'restored/runs').exists())
+            restored=verify_batch(root/'restored',recorded_root=str(raw.absolute()))
+            self.assertEqual(restored['gates']['run_binding']['status'],'pass',restored['gates'])
+            self.assertEqual(restored,expected)
+
+    def test_missing_populated_runs_is_not_validated_as_empty(self):
+        import shutil
+        with tempfile.TemporaryDirectory() as tmp:
+            raw=Path(tmp)/'raw';fixture(raw)
+            self.assertTrue((raw/'runs').resolve().is_relative_to(Path(tmp).resolve()))
+            shutil.rmtree(raw/'runs')
+            report=verify_batch(raw)
+            self.assertEqual(report['gates']['run_binding']['status'],'fail')
+            self.assertEqual(len(report['runs']),4)
+
     def test_canceled_cooldown_does_not_invent_block_summary(self):
         for external in ((),((0,1,1),)):
             with self.subTest(external=external),tempfile.TemporaryDirectory() as tmp:

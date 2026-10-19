@@ -4,6 +4,8 @@
 
 ## Offline verification native и batch artifacts
 
+File-only retention не сохраняет пустые directories: отсутствующий runs/ означает empty retained set; ledger-driven checks отсутствующих attempted payloads действуют полностью. Zero-dispatch restore не создаёт synthetic files или runs. [Проверка](../development/t15-retention-verification.md).
+
 Optional source-bound compiler contract batch audit/seal-batch: `compiler_evidence={repo,build_root,runner_root,output,go?}`; CLI all-or-none `--compiler-build-root/--compiler-runner-root/--compiler-output`, optional `--compiler-repo/--compiler-go`. Fresh capture, native rebuild SHA до replay, full response join и late guards определены в [ADR0037](../adr/0037-source-bound-compiler-audit.md); [команды/evidence](../development/t15-source-compiler-verification.md). Gates compiler_reproduction / compiler_run_source_alignment независимы от runtime/precision/pilot validity. Registered plan_provenance может PASS только по проверенным metadata/references/compiler; budget UNKNOWN. Storage-only verify не принимает compiler input options.
 
 Batch API: `scripts.batch_verification.verify_batch(root, *, recorded_root, canonical_plan, source_evidence, max_events, max_files, max_bytes)` имеет defaults, возвращает report со всеми attempts/slots и отдельными run reports. `audit_and_publish_batch(root,destination,**options)` публикует новый immutable index вне raw; `verify_index(destination)` — только storage. Plan exact bytes входят в checksum. Structural inventory не подтверждает receipts; per-run errors/prefix ledger failures не удаляют другие assignments. Source evidence передаётся существующему verifier. [Контракт и команды](../development/t15-batch-verification.md).

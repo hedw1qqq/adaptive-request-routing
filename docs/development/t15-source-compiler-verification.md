@@ -42,4 +42,4 @@ Hosted CI39307782404 выявил Linux-only ошибку unit fixture: syntheti
 
 ## Остальная приёмка
 
-Source bridge не закрывает всю T15. Нужны совместная проверка полного pipeline/retention restore на актуальных фактических outputs, явный выбор резервируемого приватного raw storage и отдельные научные prerequisites. T17 проверяет аналитику на известных fixtures, T18 — интеграцию, T16 — реальную calibration/precision/pilot; main freeze/budget только после gates. Existing runtime/resource/precision UNKNOWN не заполнять по compiler proof.
+Source bridge не закрывает всю T15. Совместная [retention restore/fresh audit проверка](t15-retention-verification.md) добавлена19.10: actual normal/aborted/CLI и synthetic canonical/default/pilot, затем новый source-bound replay восстановленного canonical raw. Требуются явный выбор резервируемого приватного raw storage и отдельные научные prerequisites. T17 проверяет аналитику на известных fixtures, T18 — интеграцию, T16 — реальную calibration/precision/pilot; main freeze/budget только после gates. Existing runtime/resource/precision UNKNOWN не заполнять по compiler proof.

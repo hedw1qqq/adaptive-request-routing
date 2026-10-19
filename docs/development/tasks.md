@@ -164,6 +164,8 @@ P0 — блокирует достоверный результат; P1 — об
 
 ## T15 — Реализовать артефакты и архивирование
 
+19.10 complete local restore audit: [evidence](t15-retention-verification.md),6closed batches, exact reports/inventories, unsealed canonical envelopes и source-bound replay restored raw проверены. Empty runs/ omission regression исправлен; missing observed payload FAIL. Python198 tests OK. Осталось private backup storage/научные prerequisites; T15 IP. Далее независимая реализация T17, не повторная работа над уже готовыми слоями.
+
 19.10 source-bound compiler bridge готов по [ADR0037](../adr/0037-source-bound-compiler-audit.md), [actual evidence](t15-source-compiler-verification.md). Fresh compiler/index/seal, registered provenance отдельно от pilot validity, late guards и cached-output rejection проверены. Осталось complete retention/pipeline acceptance на актуальных outputs и выбор резервируемого приватного raw storage; далее T17/T18/T16. T15 In Progress. Следующие dated пункты — история слоёв.
 
 19.10 pure bulk compiler API/CLI готов: [evidence](t15-bulk-compiler-verification.md), максимум738jobs/1476resolutions и exact Windows/Linux responses проверены. Source-bound bridge ещё требуется; plan_provenance UNKNOWN, T15 In Progress. Следующий шаг — committed source/locked compiler replay proof + fresh audit integration по [плану](../architecture/plan-provenance-plan.md).

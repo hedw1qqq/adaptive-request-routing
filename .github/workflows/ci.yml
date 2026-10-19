@@ -50,6 +50,9 @@ jobs:
           python -m tests.batch_canonical_check --input "$RUNNER_TEMP/canonical-batch-audit"
           go build -o "$RUNNER_TEMP/compiler-experiment" ./cmd/experiment
           python -m tests.compiler_replay_check --experiment "$RUNNER_TEMP/compiler-experiment" --input "$RUNNER_TEMP/canonical-batch-audit" --output "$RUNNER_TEMP/pure-compiler-replay"
+          python -m tests.retained_batch_check --input "$RUNNER_TEMP/canonical-batch-audit/canonical-repeat" --output "$RUNNER_TEMP/retained-canonical-check"
+          python -m tests.retained_batch_check --input "$RUNNER_TEMP/canonical-batch-audit/registration-default-batch" --output "$RUNNER_TEMP/retained-default-check"
+          python -m tests.retained_batch_check --input "$RUNNER_TEMP/canonical-batch-audit/registration-pilot-batch" --output "$RUNNER_TEMP/retained-pilot-check" --registration-evidence-root "$RUNNER_TEMP/canonical-batch-audit/registration-pilot/references"
       - name: Compiled services execute exact resolved config and preserve raw
         run: |
           go build -race -o "$RUNNER_TEMP/service-router" ./cmd/router
@@ -289,6 +292,9 @@ jobs:
               assert before == verify_archive(bundle) == inventory(restored) == inventory(source)
               print(mode, len(before['files']), before['total_bytes'], before['receipt_identity']['status'], 'storage-only PASS')
           PY
+          for mode in normal interrupt cli cli-interrupt; do
+            python -m tests.retained_batch_check --input "$RUNNER_TEMP/compose-batch-$mode" --output "$RUNNER_TEMP/retained-audit-$mode"
+          done
       - name: Retain bounded failed-run diagnostics in the private job log
         if: failure()
         run: |

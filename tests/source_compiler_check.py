@@ -5,7 +5,7 @@ from pathlib import Path,PurePosixPath,PureWindowsPath
 import shutil
 from unittest.mock import patch
 
-from scripts.artifact_retention import inventory
+from scripts.artifact_retention import inventory,archive,restore,verify_archive
 from scripts.batch_verification import audit_and_publish_batch,verify_index
 from scripts.canonical_manifest import seal_batch_run,verify_envelope
 from scripts.compiler_provenance import compiler_guard
@@ -58,6 +58,17 @@ def check(root,build_root,runner_root,output,*,repo=None,go='go',recorded_root=N
     require(verification['gates']['batch_compiler_reproduction']['status']=='pass' and
             verification['gates']['batch_compiler_run_source_alignment']['status']=='unknown','seal compiler/runtime gate drift')
 
+    # Storage verification is followed by a new source-bound compiler audit.
+    archive(source,case/'retained.zip');restore(case/'retained.zip',case/'restored')
+    require(verify_archive(case/'retained.zip')==before==inventory(case/'restored'),'compiler fixture retention differs')
+    retained=audit_and_publish_batch(case/'restored',case/'retained-index',recorded_root=mapping or str(source),
+        compiler_evidence=base|dict(output=case/'retained-compiler'))
+    require(retained['gates']['compiler_reproduction']['status']=='pass' and len(retained['runs'])==6 and
+            retained['compiler_reproduction_observation']['compiler_fingerprint']==report['compiler_reproduction_observation']['compiler_fingerprint'] and
+            retained['compiler_reproduction_observation']['response_sha256']==report['compiler_reproduction_observation']['response_sha256'] and
+            retained['compiler_reproduction_observation']['input_inventory_sha256']==report['compiler_reproduction_observation']['input_inventory_sha256'],
+            'restored raw failed fresh source-bound reproduction')
+
     # Mutate isolated copies only. A corrupted original runner is never executed.
     copied=output/'bad-runner';shutil.copytree(base['runner_root'],copied)
     runner=json.loads((copied/'runner-build-provenance.json').read_bytes())
@@ -88,7 +99,7 @@ def check(root,build_root,runner_root,output,*,repo=None,go='go',recorded_root=N
     require(cached['gates']['compiler_reproduction']['status']==cached['gates']['plan_provenance']['status']=='fail' and
             len(cached['runs'])==6,'cached output accepted or diagnostic runs lost')
     require(inventory(source)==before,'source-bound checks mutated raw')
-    result=dict(cases=summaries,canonical_seal='unsealed',corrupt_runner='rejected',late_capture_mutation='rejected',
+    result=dict(cases=summaries,canonical_seal='unsealed',retained_source_reproduction='pass',corrupt_runner='rejected',late_capture_mutation='rejected',
                 cached_capture='rejected',research_results=False,h1_eligible=False,h2_eligible=False)
     (output/'summary.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf-8')
     print(json.dumps({k:v for k,v in result.items() if k!='cases'},sort_keys=True),flush=True)

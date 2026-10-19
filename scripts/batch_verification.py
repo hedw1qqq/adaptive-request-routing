@@ -374,9 +374,13 @@ def verify_batch(root,*,recorded_root=None,canonical_plan=None,source_evidence=N
                 receipt_sha256=None,retained=(runs_root/run).is_dir(),canonical_job=a['canonical_job'],verification=None)
         require(all(e['path'] in ROOT_FILES or e['path'].startswith('runs/') for e in before['files']),'unexpected batch root file')
         require({path.name for path in root.iterdir()}<=ROOT_FILES|{'runs'},'unexpected batch root directory')
-        require(runs_root.is_dir(),'missing runs directory')
-        require(all(path.is_dir() for path in runs_root.iterdir()),'run child is not a directory')
-        retained={path.name for path in runs_root.iterdir()}
+        # File-only retention omits an empty runs/ directory. Missing attempted
+        # payloads are still checked against every ledger slot below.
+        retained=set()
+        if runs_root.exists():
+            require(runs_root.is_dir(),'invalid runs directory')
+            require(all(path.is_dir() for path in runs_root.iterdir()),'run child is not a directory')
+            retained={path.name for path in runs_root.iterdir()}
         for name in retained: secret_name(name)
         report['orphan_directories']=sorted(retained-assignments.keys())
         require(retained<=assignments.keys(),'orphan retained run directory')
