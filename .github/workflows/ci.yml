@@ -128,6 +128,10 @@ jobs:
           assert runner['compiler_verified'] and not runner['source_verified'] and not runner['research_results']
           print(runner['commit'], runner['binary_sha256'], runner['buildinfo']['GoVersion'], 'compiled runner only')
           PY
+      - name: Fresh whole-attempt primary analysis on complete synthetic raw
+        run: |
+          ARR_ANALYSIS_BATCH_FIXTURE_DIR="$RUNNER_TEMP/analysis-batch-fixtures" go test -race ./internal/experiment -run '^TestAnalysisBatchFixtureExport$' -count=1 -v
+          python -m tests.analysis_batch_check --input "$RUNNER_TEMP/analysis-batch-fixtures" --output "$RUNNER_TEMP/analysis-batch-check"
       - name: Source-bound compiler batch index and canonical seal contracts
         run: |
           ARR_BATCH_AUDIT_FIXTURE_DIR="$RUNNER_TEMP/source-compiler-fixtures" go test -race ./internal/experiment -run '^TestBatchAuditCanonicalFixtureExport$' -count=1 -v
