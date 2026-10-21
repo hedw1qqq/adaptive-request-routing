@@ -38,6 +38,12 @@ def check_report(report,expected_source='unknown'):
                 'generator input contradiction')
     for name in ('execution','configuration','events','timeline','physical','clock_binding'):
         require(gates[name]['status']=='pass', 'functional observation contradiction')
+    return classify_generator(report)
+
+
+def classify_generator(report):
+    """Only the known drop-quality failure may become a diagnostic outcome."""
+    gates=report['gates']
     if gates['generator']['status']=='pass': return 'observed_consistent'
     counts = report['observations']['arrival_counts']
     require(gates['generator']==dict(status='fail',reasons=['arrival_accounting_or_drops']) and
