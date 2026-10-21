@@ -222,6 +222,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T17 — Реализовать проверяемую аналитику
 
+21.10 fresh raw run adapter готов: [evidence](t17-run-inputs-verification.md), [ADR0038](../adr/0038-primary-run-analysis-inputs.md).12focused/249full tests OK, Go→5closed synthetic raw→13paired variants и actual retained functional cohort проверены. Это per-run descriptive inputs; whole-batch selection/pair identity, combined mandatory sensitivity/eligibility, adaptation/censoring/immutable CLI/figures остаются обязательны. T17 IP; нижние пункты — история слоёв.
+
 21.10 numeric contrast/guard/precision layer готов: [evidence](t17-contrasts-verification.md),18focused tests, actual Go→Python configuration comparisons. Source/precision/pair/frozen eligibility не выводятся из numeric rule. Следующая реализация — fresh paired artifacts и combined sensitivity/eligibility driver; далее adaptation/censoring/CLI/V01–V12. T17 IP. Нижние пункты — история слоёв.
 
 19.10 shared block bootstrap calculation готов: [evidence](t17-bootstrap-verification.md), whole-block resampling/percentile ranks/null preservation и численные boundary tests. Provenance и scientific decisions не заявлены. Следующая реализация — matched contrasts/precision/guards, затем adaptation/censoring/analysis CLI/figures. Нижний пункт — предыдущий cohort milestone.
