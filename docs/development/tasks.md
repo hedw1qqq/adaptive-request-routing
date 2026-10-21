@@ -222,6 +222,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T17 — Реализовать проверяемую аналитику
 
+21.10 external provenance glue готов: [evidence](t17-analysis-evidence-verification.md), [ADR0040](../adr/0040-analysis-external-provenance.md).7new focused/263full Python tests OK; actual compiler replay и retained source binding, known/cached/late proof failures и reference mutation проверены. Source/pair flags отражают доказанное происхождение, не nominal coverage/precision/scientific decision. Далее measurement/exclusion/freeze eligibility, stabilization/censoring/immutable CLI/figures; T17 IP.
+
 21.10 whole-batch descriptive pairing готов: [evidence](t17-batch-analysis-verification.md), [ADR0039](../adr/0039-whole-batch-primary-analysis.md).7focused/256full Python tests OK; actual Go metadata→3synthetic batches/11raw runs/13paired variants, Linux focused race и cross-platform path mapping проверены. Whole-attempt/all-member validity и nominal coverage не заменяют scientific/source/precision/exclusion prerequisites; partial n не получает subset inference. Далее external proof/eligibility integration, stabilization/censoring/immutable CLI/figures; T17 IP.
 
 21.10 fresh raw run adapter готов: [evidence](t17-run-inputs-verification.md), [ADR0038](../adr/0038-primary-run-analysis-inputs.md).12focused/249full tests OK, Go→5closed synthetic raw→13paired variants и actual retained functional cohort проверены. Это per-run descriptive inputs; whole-batch selection/pair identity, combined mandatory sensitivity/eligibility, adaptation/censoring/immutable CLI/figures остаются обязательны. T17 IP; нижние пункты — история слоёв.

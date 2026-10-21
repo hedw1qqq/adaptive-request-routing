@@ -132,6 +132,7 @@ jobs:
         run: |
           ARR_ANALYSIS_BATCH_FIXTURE_DIR="$RUNNER_TEMP/analysis-batch-fixtures" go test -race ./internal/experiment -run '^TestAnalysisBatchFixtureExport$' -count=1 -v
           python -m tests.analysis_batch_check --input "$RUNNER_TEMP/analysis-batch-fixtures" --output "$RUNNER_TEMP/analysis-batch-check"
+          python -m tests.analysis_evidence_check --input "$RUNNER_TEMP/analysis-batch-check/E01" --build-root "$RUNNER_TEMP/committed-build-evidence" --runner-root "$RUNNER_TEMP/runner-build-evidence" --output "$RUNNER_TEMP/analysis-evidence-check"
       - name: Source-bound compiler batch index and canonical seal contracts
         run: |
           ARR_BATCH_AUDIT_FIXTURE_DIR="$RUNNER_TEMP/source-compiler-fixtures" go test -race ./internal/experiment -run '^TestBatchAuditCanonicalFixtureExport$' -count=1 -v

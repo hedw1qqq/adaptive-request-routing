@@ -2,6 +2,8 @@
 
 Принято21.10.2026; продолжение ADR0038 и analysis-plan. Protocol2/API1, научные endpoints, формулы policies и raw schemas не меняются.
 
+Дополнение [ADR0040](0040-analysis-external-provenance.md): descriptors расширены optional evidence paths; successful source/pair provenance может подтверждаться fresh verifiers/late guards. Ниже описан базовый режим без этих proofs; precision/scientific flags не повышаются.
+
 `analysis.batches.analyze_batches` принимает1–128описателей `{root, recorded_root?}`. Перед аналитикой заново проверяются inventories, batch audit и captured full plan/template bindings. После всех расчётов повторно проверяются inventories всех roots. Cached report и external proof verdict не входные параметры. IO/mutation/budget error запрещает возвращение готового результата. Output только в памяти; immutable CLI publication — следующий слой.
 
 Принимается единственная полная observed attempt. Все методы этой attempt проверяются, включая nonprimary variants; known invalid исключает весь block, unknown required completeness оставляет unavailable. Нельзя достраивать pair из разных attempts или fallback на часть external-invalid попытки. Ранее исключённые attempts, unstarted slots и все individual audits сохраняются; их callback labels не доказывают scientific exclusion. `descriptive_attempt_selected` отдельно от исходного verifier `analysis_selected=false`.

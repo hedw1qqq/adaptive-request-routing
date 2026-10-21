@@ -2,6 +2,8 @@
 
 Принято21.10.2026; protocol2/API1 не меняются. Развивает analysis-plan и ADR0013/0034. Это слой T17 перед объединением целых batch attempts, а не новый scientific verifier.
 
+Дополнение [ADR0040](0040-analysis-external-provenance.md): optional source_evidence и late binding реализованы; ограничение source_verified=false ниже описывает базовый режим без external proof. Scientific eligibility по-прежнему не подтверждается.
+
 `analysis.run_inputs.analyze_run(root, max_events=200000, max_files=10000, max_bytes=1GiB)` заново вызывает verify_run и читает только hash-bound payloads через RunReader. Cached reports не принимаются. До/после вычислений сравниваются полные inventories и fingerprint свежего verifier. IO/budget/mutation failure не публикует результат; quality-invalid run возвращает report/reasons и null calculations. Raw не изменяются. На этом этапе нет external source evidence inputs, source_verified всегда false.
 
 Полнота для описательного расчёта: integrity/execution/configuration/events/generator/physical/timeline PASS; completed owned Compose receipt. Другие definite FAIL также запрещают расчёт. Единственное исключение — clock_binding FAIL из-за отсутствующего producer-binding.json: E01 client-clock calculation допустим, но fault windows недоступны. Присутствующий противоречивый binding не считается legacy missing. Unknown source/runtime/resources/precision/measurement-completion остаются blockers, не превращаются в PASS. Unknown core gate запрещает расчёт, даже если streams можно прочитать.

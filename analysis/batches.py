@@ -4,6 +4,7 @@ from pathlib import Path
 
 from analysis.contrasts import check_pair_configurations,paired_effects,contrast_summary
 from analysis.run_inputs import analyze_run,CORE
+from analysis.evidence import OPTIONS,PROOF_GATES,preflight,guard_batch_evidence,provenance
 from scripts.artifact_retention import inventory,index_bytes,limits
 from scripts.batch_verification import verify_batch,BatchReader,plan_bytes_for_report
 from scripts.validate_contracts import require
@@ -85,29 +86,30 @@ def _summarize(hypothesis,spec,blocks,*,resamples,seed,structural_failure=False)
 
 def analyze_batches(inputs,*,max_events_per_batch=200000,max_files_per_batch=10000,max_bytes_per_batch=1<<30,
                     max_total_bytes=16<<30,resamples=10000,seed=91001):
-    """inputs: 1..128 {root, recorded_root?} descriptors, never reports or cached calculations.
+    """inputs: 1..128 raw descriptors with optional independent evidence paths.
 
-    Only captured plans are supported here. Independent source/compiler/precision
-    evidence and immutable publication belong to the analysis CLI layer.
+    Only captured plans are supported. Scientific precision/freeze validation and
+    immutable publication remain separate from these provenance checks.
     """
     require(type(max_events_per_batch) is int and 1<=max_events_per_batch<=10000000,'invalid event bound')
     limits(max_files_per_batch,max_bytes_per_batch);limits(1,max_total_bytes)
     require(type(resamples) is int and 1<=resamples<=10000 and type(seed) is int and 0<=seed<=2**64-1,'invalid bootstrap options')
     descriptors=[];roots=[]
     for item in inputs:
-        require(len(descriptors)<128 and isinstance(item,dict) and {'root'}<=item.keys()<={'root','recorded_root'},'invalid batch input')
+        require(len(descriptors)<128 and isinstance(item,dict) and {'root'}<=item.keys()<=({'root'}|OPTIONS),'invalid batch input')
         root=Path(item['root']).absolute();resolved=root.resolve()
         require(all(not (resolved==p or resolved.is_relative_to(p) or p.is_relative_to(resolved)) for p in roots),
             'duplicate/overlapping batch roots')
-        roots.append(resolved);descriptors.append((root,item.get('recorded_root')))
+        roots.append(resolved);descriptors.append(dict(item,root=root))
     require(descriptors,'empty batch inputs')
+    descriptors=preflight(descriptors)
     snapshots=[];batches=[];selections={};plan=None;plan_sha=None;templates={};batch_ids=set();run_ids=set();projects=set();total=0;structural_failure=False
-    for root,recorded_root in descriptors:
+    for descriptor in descriptors:
+        root=descriptor['root'];options={name:descriptor[name] for name in OPTIONS if name in descriptor}
         before=inventory(root,max_files=max_files_per_batch,max_bytes=max_bytes_per_batch,verify_receipts=False)
         total+=before['total_bytes'];require(total<=max_total_bytes,'aggregate analysis byte bound')
-        snapshots.append((root,before))
-        audit=verify_batch(root,recorded_root=recorded_root,max_events=max_events_per_batch,
-            max_files=max_files_per_batch,max_bytes=max_bytes_per_batch)
+        audit=verify_batch(root,**options,max_events=max_events_per_batch,max_files=max_files_per_batch,max_bytes=max_bytes_per_batch)
+        snapshots.append((root,before,audit,options))
         require(audit.get('input_inventory_sha256')==hashlib.sha256(index_bytes(before)).hexdigest(),'batch changed at verification')
         require(audit['batch_id'] is None or audit['batch_id'] not in batch_ids,'duplicate batch identity')
         if audit['batch_id'] is not None: batch_ids.add(audit['batch_id'])
@@ -119,7 +121,7 @@ def analyze_batches(inputs,*,max_events_per_batch=200000,max_files_per_batch=100
         result=dict(batch_id=audit['batch_id'],audit=audit,blocks=[],run_calculations={})
         batches.append(result)
         states=[audit['gates'][name]['status'] for name in STRUCTURE]
-        ready=all(value=='pass' for value in states)
+        ready=all(value=='pass' for value in states) and not any(audit['gates'][name]['status']=='fail' for name in PROOF_GATES)
         if not ready: structural_failure=True
         hashes={entry['path']:entry['sha256'] for entry in before['files']}
         reader=BatchReader(root,hashes,max_events_per_batch)
@@ -155,7 +157,7 @@ def analyze_batches(inputs,*,max_events_per_batch=200000,max_files_per_batch=100
                 if any(original['gates'][name]['status']=='fail' for name in CORE): failed=True;continue
                 if any(original['gates'][name]['status']!='pass' for name in CORE): unavailable=True;continue
                 calculation=analyze_run(root/'runs'/run,max_events=max_events_per_batch,
-                    max_files=max_files_per_batch,max_bytes=max_bytes_per_batch)
+                    max_files=max_files_per_batch,max_bytes=max_bytes_per_batch,source_evidence=options.get('source_evidence'))
                 require(calculation['verification']==original,'run verification differs within batch analysis')
                 result['run_calculations'][run]=calculation
                 failed=failed or calculation['status']=='quality_invalid'
@@ -186,17 +188,24 @@ def analyze_batches(inputs,*,max_events_per_batch=200000,max_files_per_batch=100
                     pair['variants']={name:paired_effects(key[1],left['variants'][name],right['variants'][name]) for name in expected}
                 except (ValueError,KeyError,TypeError):
                     pair.update(variants=None,null_reason='primary_pair_metadata_or_cohort_invalid')
+    preliminary=provenance(batches,{})
+    structural_failure=structural_failure or preliminary['source_consistency']['status']=='fail'
     comparisons={} if plan is None else {hypothesis:_summarize(hypothesis,spec,selections,
         resamples=resamples,seed=seed,structural_failure=structural_failure) for hypothesis,spec in _expected(plan).items()}
-    for root,before in snapshots:
+    proof=provenance(batches,comparisons)
+    for root,before,audit,options in snapshots:
+        guard_batch_evidence(root,audit,options,max_files=max_files_per_batch,max_bytes=max_bytes_per_batch)
+    for root,before,_,_ in snapshots:
         require(inventory(root,max_files=max_files_per_batch,max_bytes=max_bytes_per_batch,verify_receipts=False)==before,
             'raw batch changed during analysis')
     return dict(schema_version=1,protocol_version=2,kind='observed_primary_batch_calculation',scope='descriptive_functional',
-        research_results=False,h1_eligible=False,h2_eligible=False,h3_eligible=False,source_verified=False,
-        precision_evidence_verified=False,pair_identity_verified=False,scientific_conclusion=None,
+        research_results=False,h1_eligible=False,h2_eligible=False,h3_eligible=False,
+        source_verified=proof['source']['status']==proof['source_consistency']['status']=='pass',provenance_gates=proof,
+        precision_evidence_verified=False,pair_identity_verified=proof['pair_provenance']['status']=='pass',scientific_conclusion=None,
         scientific_null_reason='source_precision_protocol_prerequisites_unverified',
-        scientific_blockers=['source','precision','fault_clock_accuracy','frozen_protocol','run_measurement_validity']+
-            (['external_exclusion_evidence'] if any(a['state']=='external_invalid' for b in batches for a in b['audit']['attempts']) else []),
+        scientific_blockers=sorted(['precision','fault_clock_accuracy','frozen_protocol','run_measurement_validity']+
+            [name for name,state in proof.items() if state['status']!='pass']+
+            (['primary_nominal_coverage'] if not comparisons or any(c['missing_blocks'] for c in comparisons.values()) else [])),
         frozen_plan_sha256=plan_sha,template_sha256=templates,input_bytes=total,
         batches=sorted(batches,key=lambda b:(b['batch_id'] or '',b['audit'].get('input_inventory_sha256',''))),comparisons=comparisons,
         comparison_null_reason='canonical_inputs_unavailable' if plan is None else None)

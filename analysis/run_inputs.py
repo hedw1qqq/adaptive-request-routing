@@ -4,6 +4,7 @@ import math
 from pathlib import Path
 
 from analysis.cohorts import summarize_cohort
+from analysis.evidence import validate_source_options,guard_run_source
 from scripts.artifact_retention import inventory,index_bytes
 from scripts.validate_contracts import require
 from scripts.verify_run import verify_run,RunReader,MAX_EVENTS,parse_document
@@ -80,17 +81,18 @@ def _unavailable(reason):
     return dict(variants=None,timing=None,null_reason=reason)
 
 
-def analyze_run(root,*,max_events=MAX_EVENTS,max_files=10000,max_bytes=1<<30):
+def analyze_run(root,*,max_events=MAX_EVENTS,max_files=10000,max_bytes=1<<30,source_evidence=None):
     """Read a fresh run only. Returned calculations do not verify job/pair/freeze or accuracy.
 
     Quality failures are retained with null calculations. IO/budget/hash mutation may
     raise instead; callers must never publish a partially calculated artifact.
     """
     root=Path(root).absolute()
+    source_evidence=validate_source_options(source_evidence)
     require(type(max_events) is int and 1<=max_events<=10000000,'invalid aggregate event bound')
     before=inventory(root,max_files=max_files,max_bytes=max_bytes)
     fingerprint=hashlib.sha256(index_bytes(before)).hexdigest()
-    report=verify_run(root,max_events=max_events,max_files=max_files,max_bytes=max_bytes)
+    report=verify_run(root,max_events=max_events,max_files=max_files,max_bytes=max_bytes,source_evidence=source_evidence)
     require(report.get('input_inventory_sha256')==fingerprint,'raw inventory differs from fresh verification')
     hashes={entry['path']:entry['sha256'] for entry in before['files']}
     gates=report['gates']
@@ -102,7 +104,7 @@ def analyze_run(root,*,max_events=MAX_EVENTS,max_files=10000,max_bytes=1<<30):
     if report.get('receipt_kind')!='owned_compose_functional_execution': blockers.append('owned_compose_execution_required')
     result=dict(schema_version=1,protocol_version=2,kind='observed_primary_run_calculation',
         scope='descriptive_functional',research_results=False,h1_eligible=False,h2_eligible=False,h3_eligible=False,
-        source_verified=False,job_identity_verified=False,pair_identity_verified=False,precision_evidence_verified=False,
+        source_verified=gates['source']['status']=='pass',job_identity_verified=False,pair_identity_verified=False,precision_evidence_verified=False,
         scientific_conclusion=None,scientific_null_reason='protocol_prerequisites_unverified',
         scientific_blockers=sorted({name for name,g in gates.items() if g['status']!='pass'}|
             {'job_identity','pair_identity','frozen_protocol'}),
@@ -148,5 +150,6 @@ def analyze_run(root,*,max_events=MAX_EVENTS,max_files=10000,max_bytes=1<<30):
                         variants[name]=cohort(point,point+width)
                         variants[name+'_quantization']=cohort(point,point+width,'treatment' if dae else 'comparator')
                     result['primary'][hypothesis]=dict(variants=variants,timing=timing,null_reason=None)
+    guard_run_source(root,report,source_evidence)
     require(inventory(root,max_files=max_files,max_bytes=max_bytes)==before,'raw changed during analysis')
     return result
