@@ -3,6 +3,7 @@ import copy
 import json
 
 from tests.test_verify_run import run_fixture,fixture,resign
+from scripts.verify_run import expected_work_class
 
 
 def document(root,name,value):
@@ -30,7 +31,14 @@ def primary_raw(root,scenario='E01',resolution=None):
     else:
         resolution=copy.deepcopy(resolution)
         config=resolution['config'];load=resolution['load_plan']
-    assert load['start_rate_rps']==1 and all(s['target_rate_rps']==1 for s in load['stages'])
+    sends=[];offset=0;rate=load['start_rate_rps']
+    for stage in load['stages']:
+        duration_ns=stage['duration_ms']*1000000
+        if not duration_ns:
+            rate=stage['target_rate_rps'];continue
+        assert rate==stage['target_rate_rps'] and duration_ns%1000000000==0
+        sends.extend(offset+i*1000000000//rate for i in range(rate*(duration_ns//1000000000)))
+        offset+=duration_ns
     run=load['run_id'];start=resolution['measurement_start_offset_ms']*1000000
     end=resolution['measurement_end_offset_ms']*1000000
     anchor=dict(schema_version=1,protocol_version=2,kind='producer_anchor',run_id=run,scenario='work',
@@ -46,17 +54,20 @@ def primary_raw(root,scenario='E01',resolution=None):
         conditional_upper_ns=12000000,conditional_interval_width_ns=5000000,clock_error_bound_ns=None,
         h1_eligible=False,h2_eligible=False)
     base_clients,base_router,physical=fixture();clients=[];routers=[];terminals=[]
-    count=end//1000000000
-    for i in range(count):
-        send=i*1000000000
-        duration=100000000 if send==start+60000000000 else 11000000
+    count=len(sends)
+    for i,send in enumerate(sends):
+        work_class=expected_work_class(load['workload_seed'],i,load['long_fraction'])
+        service=config['workload']['long_ms' if work_class=='long' else 'short_ms']
+        duration=int((service+1)*1000000)
+        if config['scenario'] in ('E01','E05a') and send==start+60000000000: duration=100000000
         request=f'{run}:{i}'
         clients.append(base_clients[0]|dict(run_id=run,request_id=request,work_index=i,send_offset_ns=send,
-            terminal_offset_ns=send+duration,duration_ns=duration,full_call_duration_ns=duration))
+            terminal_offset_ns=send+duration,duration_ns=duration,full_call_duration_ns=duration,work_class=work_class,
+            native_http_duration_ms=service+.123456,native_http_duration_ns=int(service*1000000)+123456))
         routers.append(base_router[0]|dict(run_id=run,request_id=request,token_id=i,
             reserve_offset_ns=send+1,terminal_offset_ns=send+3))
         terminals.append(physical['replica-1'][1]|dict(run_id=run,request_id=request,terminal_sequence=i+1,
-            admit_offset_ns=send+1,start_offset_ns=send+2,end_offset_ns=send+3))
+            admit_offset_ns=send+1,start_offset_ns=send+2,end_offset_ns=send+3,work_class=work_class))
     rows(root,'client-events.jsonl',clients);rows(root,'router.stdout',routers)
     for endpoint in config['replicas']['endpoints']:
         replica=endpoint['id'];events=terminals if replica=='replica-1' else []
@@ -66,23 +77,22 @@ def primary_raw(root,scenario='E01',resolution=None):
     initial=config.get('initial_states',[dict(replica_id=e['id'],state=dict(service_multiplier=1,
         available=True,fail_probability=0)) for e in config['replicas']['endpoints']])
     timeline=[]
-    def applied(phase,event_id,target,offset,state):
+    def applied(phase,event_id,target,offset,state,action='state'):
         return dict(schema_version=1,protocol_version=2,run_id=run,event_id=event_id,target=target,phase=phase,
-            action='state',origin_utc=origin,planned_offset_ns=offset,attempted=True,
+            action=action,origin_utc=origin,planned_offset_ns=offset,attempted=True,
             sent_utc='2026-10-10T00:00:01Z',ack_utc='2026-10-10T00:00:01.003Z',state=state,
             outcome='applied',actual_lower_offset_ns=offset+1000000,actual_upper_offset_ns=offset+3000000,
-            anchor_uncertainty_ns=None,reported_applied_utc='2026-10-10T01:00:00Z',
-            reported_replica_offset_ns=5,failure_reason=None)
+            anchor_uncertainty_ns=None,reported_applied_utc='2026-10-10T01:00:00Z' if action=='state' else None,
+            reported_replica_offset_ns=5 if action=='state' else None,failure_reason=None)
     for i,state in enumerate(initial):
         timeline.append(applied('initialization',f'init-state-{i}',state['replica_id'],0,state['state']))
     for event in config['events']:
-        assert event['type']=='state'
         for target in event['replica_ids']:
-            timeline.append(applied('measurement',event['event_id'],target,round(event['offset_s']*1e9),event['state']))
+            timeline.append(applied('measurement',event['event_id'],target,round(event['offset_s']*1e9),event['state'],event['type']))
     rows(root,'timeline.jsonl',timeline)
     summary=dict(schema_version=1,protocol_version=2,run_id=run,planned=count,actual=count,terminal=count,
         dropped_iterations=0,iterations=count,preallocated_vus=load['preallocated_vus'],max_vus=load['max_vus'],
-        achieved_rate_rps=1,k6_version='2.3.0')
+        achieved_rate_rps=count*1000000000/end,k6_version='2.3.0')
     (root/'k6.stdout').write_text('ARR_ANCHOR '+json.dumps(anchor)+'\n'+
         ''.join('ARR_EVENT '+json.dumps(v)+'\n' for v in clients)+'ARR_SUMMARY '+json.dumps(summary)+'\n',encoding='utf-8')
     receipt=json.loads((root/'execution-receipt.json').read_bytes())

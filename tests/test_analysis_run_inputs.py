@@ -43,6 +43,11 @@ class RunInputTests(unittest.TestCase):
             self.assertEqual(h1['variants']['conditional_left']['counts']['slo_violations'],0)
             self.assertEqual(h1['variants']['conditional_left_quantization']['counts']['slo_violations'],1)
             self.assertEqual(h3['variants']['nominal']['counts']['sent'],60)
+            transitions=result['transitions'];self.assertEqual(transitions['status'],'calculated')
+            degraded=transitions['events'][0]
+            self.assertEqual(degraded['variants']['nominal']['t0_ns'],h1['timing']['nominal_t0_ns'])
+            self.assertEqual(degraded['variants']['nominal']['null_reason'],'unstable_reference')
+            self.assertEqual(degraded['variants']['conditional_left']['null_reason'],'reference_outside_phase')
             self.assertFalse(result['h1_eligible']);self.assertFalse(result['h3_eligible'])
 
     def test_no_age_is_comparator_for_quantization(self):
@@ -68,6 +73,7 @@ class RunInputTests(unittest.TestCase):
                 else:
                     self.assertIsNone(result['primary']['H1']['variants'])
                     self.assertEqual(result['primary']['H1']['null_reason'],'clock_binding_unavailable')
+                    self.assertEqual(result['transitions']['null_reason'],'clock_binding_unavailable')
 
     def test_contradictory_binding_invalidates_even_client_calculation(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -111,6 +117,7 @@ class RunInputTests(unittest.TestCase):
             result=analyze_run(root)
             self.assertEqual(result['primary']['H1']['null_reason'],'fault_projection_invalid')
             self.assertIsNone(result['primary']['H1']['variants'])
+            self.assertEqual(result['transitions']['null_reason'],'transition_projection_invalid')
 
     def test_missing_connection_timing_never_uses_subset(self):
         with tempfile.TemporaryDirectory() as tmp:

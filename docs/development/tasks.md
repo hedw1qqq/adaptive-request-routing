@@ -222,6 +222,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T17 — Реализовать проверяемую аналитику
 
+22.10 operational stabilization/censoring готов: [evidence](t17-transitions-verification.md), [ADR0041](../adr/0041-operational-stabilization.md).9new/272full Python tests OK;7Go scenarios/12synthetic transitions/whole-batch regression и retained functional raw проверены. Stable/unknown/failed reference, observed0/right-censored/unavailable и future-reference timing различаются; source/scientific gates не повышены. Далее eligibility, E08/age/health diagnostics, immutable CLI/figures; T17 IP.
+
 21.10 external provenance glue готов: [evidence](t17-analysis-evidence-verification.md), [ADR0040](../adr/0040-analysis-external-provenance.md).7new focused/263full Python tests OK; actual compiler replay и retained source binding, known/cached/late proof failures и reference mutation проверены. Source/pair flags отражают доказанное происхождение, не nominal coverage/precision/scientific decision. Далее measurement/exclusion/freeze eligibility, stabilization/censoring/immutable CLI/figures; T17 IP.
 
 21.10 whole-batch descriptive pairing готов: [evidence](t17-batch-analysis-verification.md), [ADR0039](../adr/0039-whole-batch-primary-analysis.md).7focused/256full Python tests OK; actual Go metadata→3synthetic batches/11raw runs/13paired variants, Linux focused race и cross-platform path mapping проверены. Whole-attempt/all-member validity и nominal coverage не заменяют scientific/source/precision/exclusion prerequisites; partial n не получает subset inference. Далее external proof/eligibility integration, stabilization/censoring/immutable CLI/figures; T17 IP.
