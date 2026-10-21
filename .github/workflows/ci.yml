@@ -49,6 +49,7 @@ jobs:
           ARR_BATCH_AUDIT_FIXTURE_DIR="$RUNNER_TEMP/canonical-batch-audit" go test -race ./internal/experiment -run '^TestBatchAuditCanonicalFixtureExport$' -count=1 -v
           python -m tests.batch_canonical_check --input "$RUNNER_TEMP/canonical-batch-audit"
           go build -o "$RUNNER_TEMP/compiler-experiment" ./cmd/experiment
+          python -m tests.contrast_config_check --experiment "$RUNNER_TEMP/compiler-experiment" --output "$RUNNER_TEMP/contrast-config-check"
           python -m tests.compiler_replay_check --experiment "$RUNNER_TEMP/compiler-experiment" --input "$RUNNER_TEMP/canonical-batch-audit" --output "$RUNNER_TEMP/pure-compiler-replay"
           python -m tests.retained_batch_check --input "$RUNNER_TEMP/canonical-batch-audit/canonical-repeat" --output "$RUNNER_TEMP/retained-canonical-check"
           python -m tests.retained_batch_check --input "$RUNNER_TEMP/canonical-batch-audit/registration-default-batch" --output "$RUNNER_TEMP/retained-default-check"

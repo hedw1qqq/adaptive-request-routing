@@ -222,6 +222,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T17 — Реализовать проверяемую аналитику
 
+21.10 numeric contrast/guard/precision layer готов: [evidence](t17-contrasts-verification.md),18focused tests, actual Go→Python configuration comparisons. Source/precision/pair/frozen eligibility не выводятся из numeric rule. Следующая реализация — fresh paired artifacts и combined sensitivity/eligibility driver; далее adaptation/censoring/CLI/V01–V12. T17 IP. Нижние пункты — история слоёв.
+
 19.10 shared block bootstrap calculation готов: [evidence](t17-bootstrap-verification.md), whole-block resampling/percentile ranks/null preservation и численные boundary tests. Provenance и scientific decisions не заявлены. Следующая реализация — matched contrasts/precision/guards, затем adaptation/censoring/analysis CLI/figures. Нижний пункт — предыдущий cohort milestone.
 
 19.10 первый слой готов: [cohort evidence](t17-cohorts-verification.md), [план](../architecture/analysis-plan.md). Pure nearest-rank/cohorts/SLO sensitivity с explicit count provenance, known synthetic calculations и actual functional count agreement; scientific inference ещё отсутствует. Следующий шаг paired contrasts/bootstrap/guards, затем stabilization/censoring и CLI/figures. T17 In Progress, не закрывать по cohort calculator.
