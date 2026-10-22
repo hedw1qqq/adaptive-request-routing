@@ -5,11 +5,12 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import threading
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.calibration_direct import validate_inputs,direct_summary,capture,write_manifest,run
+from scripts.calibration_direct import validate_inputs,direct_summary,capture,capture_generator,replica_command,write_manifest,run
 from tests.test_verify_run import fixture
 
 
@@ -25,6 +26,66 @@ def example():
 
 
 class DirectCalibrationTests(unittest.TestCase):
+    def test_fast_profile_is_explicit_and_legacy_summary_remains_compatible(self):
+        normal=replica_command('replica-1','r',1001,'replica');fast=replica_command('replica-1','r',1001,'fast')
+        self.assertEqual([x.replace('10ms','1ns') for x in normal],fast)
+        for mode in ['replica','fast']:validate_inputs(**inputs(),ncpu=12,target_mode=mode,observe_generator=True)
+        with self.assertRaises(ValueError):validate_inputs(**inputs(),ncpu=12,target_mode='noop')
+        with self.assertRaises(ValueError):validate_inputs(**inputs(),ncpu=12,observe_generator=1)
+        validate_inputs(**inputs(),ncpu=12,generator_cpu_quota=4)
+        for quota in [True,0,5,2.5]:
+            with self.assertRaises(ValueError):validate_inputs(**inputs(),ncpu=12,generator_cpu_quota=quota)
+        with self.assertRaises(ValueError):validate_inputs(**(inputs()|dict(generator_cpus='8')),ncpu=12,generator_cpu_quota=2)
+        c,p,s,options=example();legacy=direct_summary(c,p,s,**options)
+        self.assertNotIn('replica_queue',legacy)
+        spans=direct_summary(c,p,s,**options,include_spans=True)
+        self.assertEqual(spans['replica_queue']['p99_ns'],1);self.assertEqual(spans['replica_service']['p99_ns'],1)
+        self.assertIsNone(direct_summary(c,p[:-1],s,**options,include_spans=True)['replica_queue']['p99_ns'])
+
+    def test_generator_observer_is_joined_and_does_not_mask_generator_failure(self):
+        for fail in [False,True]:
+            with self.subTest(fail=fail),tempfile.TemporaryDirectory() as tmp:
+                seen=threading.Event();root=Path(tmp)
+                def stats(args,**kwargs):
+                    self.assertEqual(args[:2],['docker','stats']);seen.set()
+                    return subprocess.CompletedProcess(args,0,b'{"Name":"owned-generator","CPUPerc":"12.5%","MemUsage":"1MiB / 2GiB"}\n',b'')
+                def generator(*args,**kwargs):
+                    self.assertTrue(seen.wait(1))
+                    if fail:raise ValueError('original generator failure')
+                    return b'original stdout'
+                with patch('scripts.calibration_direct.subprocess.run',side_effect=stats),patch('scripts.calibration_direct.capture',side_effect=generator):
+                    if fail:
+                        with self.assertRaisesRegex(ValueError,'original generator failure'):capture_generator([],{},root,'owned-generator',10,observe=True)
+                    else:self.assertEqual(capture_generator([],{},root,'owned-generator',10,observe=True),b'original stdout')
+                rows=[json.loads(line) for line in (root/'generator-docker-stats.jsonl').read_text().splitlines()]
+                self.assertGreaterEqual(len(rows),1);self.assertEqual(rows[0]['status'],'observed')
+                self.assertFalse(rows[0]['resource_verified']);self.assertIn('not process RSS',rows[0]['memory_interpretation'])
+                self.assertFalse(any(t.name=='direct-generator-stats' for t in threading.enumerate()))
+
+    def test_optional_observer_timeout_and_failure_are_not_successful_resources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with patch('scripts.calibration_direct.capture',return_value=b'raw'),patch('scripts.calibration_direct.subprocess.run') as invoke:
+                self.assertEqual(capture_generator([],{},root,'owned-generator',10,observe=False),b'raw');invoke.assert_not_called()
+            seen=threading.Event()
+            def timeout(*args,**kwargs):seen.set();raise subprocess.TimeoutExpired(['docker'],4)
+            def generator(*args,**kwargs):self.assertTrue(seen.wait(1));return b'raw'
+            with patch('scripts.calibration_direct.subprocess.run',side_effect=timeout),patch('scripts.calibration_direct.capture',side_effect=generator):
+                capture_generator([],{},root,'owned-generator',10,observe=True)
+            row=json.loads((root/'generator-docker-stats.jsonl').read_text().splitlines()[0])
+            self.assertEqual(row['status'],'unavailable');self.assertFalse(row['resource_verified'])
+
+    def test_observer_file_failure_preserves_primary_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'generator-docker-stats.jsonl').write_bytes(b'existing raw')
+            with patch('scripts.calibration_direct.capture',side_effect=ValueError('primary generator failure')):
+                with self.assertRaisesRegex(ValueError,'primary generator failure'):
+                    capture_generator([],{},root,'owned-generator',10,observe=True)
+            self.assertEqual((root/'generator-docker-stats.jsonl').read_bytes(),b'existing raw')
+            errors=json.loads((root/'generator-observer-errors.json').read_text())
+            self.assertIn('FileExistsError',str(errors))
+            self.assertFalse(any(t.name=='direct-generator-stats' for t in threading.enumerate()))
+
     def test_bounds_and_nonoverlapping_guest_resources_before_creation(self):
         validate_inputs(**inputs(),ncpu=12)
         for key,value in [('replica','router'),('rate',True),('rate',0),('rate',4001),('seconds',0),('warmup',91),

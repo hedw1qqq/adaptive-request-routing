@@ -122,11 +122,16 @@ export function producerAnchor(p, scenario, iteration, originMS, observedMS, pro
 
 export function buildOptions(p) {
   validatePlan(p);
+  // ADR0050: k6 activates VUs after creating its regular-duration deadline.
+  // Reserve a zero-arrival tail for visiting late logical slots, inside drain.
+  const guardMS = Math.min(1000, p.graceful_stop_ms - p.client_deadline_ms);
+  const stages = p.stages.map(s => ({ duration: `${s.duration_ms}ms`, target: s.target_rate_rps }));
+  if (guardMS > 0) stages.push({ duration: '0ms', target: 0 }, { duration: `${guardMS}ms`, target: 0 });
   return { discardResponseBodies: false, maxRedirects: 0, throw: false, noConnectionReuse: false,
     noVUConnectionReuse: false, systemTags: ['status', 'method', 'name', 'scenario', 'expected_response'],
     scenarios: { work: { executor: 'ramping-arrival-rate', startRate: p.start_rate_rps, timeUnit: '1s',
-      preAllocatedVUs: p.preallocated_vus, maxVUs: p.max_vus, gracefulStop: `${p.graceful_stop_ms}ms`,
-      stages: p.stages.map(s => ({ duration: `${s.duration_ms}ms`, target: s.target_rate_rps })) } } };
+      preAllocatedVUs: p.preallocated_vus, maxVUs: p.max_vus, gracefulStop: `${p.graceful_stop_ms - guardMS}ms`,
+      stages } } };
 }
 
 export function mix64(x) {
@@ -160,6 +165,15 @@ const errorStatus = Object.freeze({ invalid_request: 400, request_too_large: 413
   upstream_5xx: 500, deadline: 504, transport_error: 502, client_cancel: 502,
   invalid_response: 502, not_sent: 502, internal_error: 502 });
 const upstreamErrors = new Set(['upstream_5xx', 'unavailable', 'internal_error']);
+
+// Failure-only diagnostic: preserve the observed clocks, including backwards
+// values. This is never a client terminal and never repairs an invalid run.
+export function clientObservationFailure(request, beforeMS, afterMS, originMS, error) {
+  return { kind: 'client_observation_failure', run_id: request.run_id,
+    request_id: request.request_id, work_index: request.work_index,
+    before_unix_ms: beforeMS, after_unix_ms: afterMS, scenario_start_unix_ms: originMS,
+    reason: String(error) };
+}
 
 export function clientEvent(p, request, response, beforeMS, afterMS, originMS) {
   requireValue(integer(beforeMS) && integer(afterMS) && integer(originMS) && afterMS >= beforeMS && beforeMS >= originMS, 'invalid/backward client clock');

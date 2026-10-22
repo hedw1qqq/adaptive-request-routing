@@ -4,10 +4,12 @@ import hashlib
 import json
 import re
 import subprocess
+import threading
+import time
 import uuid
 from pathlib import Path
 
-from analysis.cohorts import summarize_cohort
+from analysis.cohorts import summarize_cohort,_quantiles
 from scripts import compose_functional as cf
 from scripts.artifact_retention import source_file, stream_hash
 from scripts.replica_observation import audit_replica_stream
@@ -24,7 +26,9 @@ def cpu_set(value):
     return result
 
 
-def validate_inputs(replica,rate,seconds,warmup,vus,seed,replica_cpus,generator_cpus,ncpu):
+def validate_inputs(replica,rate,seconds,warmup,vus,seed,replica_cpus,generator_cpus,ncpu,*,target_mode='replica',observe_generator=False,generator_cpu_quota=2):
+    cf.require(target_mode in ('replica','fast'),'invalid target mode')
+    cf.require(type(observe_generator) is bool,'invalid observer option')
     cf.require(replica in ('replica-1','replica-2','replica-3','replica-4'),'invalid replica')
     cf.require(type(rate) is int and 1<=rate<=4000,'invalid rate')
     cf.require(type(seconds) is int and 10<=seconds<=120,'invalid measurement duration')
@@ -33,11 +37,13 @@ def validate_inputs(replica,rate,seconds,warmup,vus,seed,replica_cpus,generator_
     cf.require(type(vus) is int and 1<=vus<=2048,'invalid VU bound')
     cf.require(type(seed) is int and 0<=seed<2**64,'invalid seed')
     a,b=cpu_set(replica_cpus),cpu_set(generator_cpus)
+    cf.require(type(generator_cpu_quota) is int and 1<=generator_cpu_quota<=min(4,len(b)),'invalid generator CPU quota')
     cf.require(type(ncpu) is int and ncpu>0 and max(a|b)<ncpu,'guest CPU unavailable')
     cf.require(not a&b,'replica/generator guest CPU sets overlap')
 
 
-def direct_summary(clients,records,summary,*,run_id,replica,warmup,seconds):
+def direct_summary(clients,records,summary,*,run_id,replica,warmup,seconds,include_spans=False):
+    cf.require(type(include_spans) is bool,'invalid span option')
     validate_document('generator-summary',summary)
     cf.require(summary['run_id']==run_id,'foreign generator summary')
     cf.require(summary['actual']==summary['terminal']==summary['iterations']==len(clients),'unclosed client accounting')
@@ -58,11 +64,18 @@ def direct_summary(clients,records,summary,*,run_id,replica,warmup,seconds):
     left,right=warmup*10**9,(warmup+seconds)*10**9
     cohort=summarize_cohort(clients,expected_run_id=run_id,start_ns=left,end_ns=right,
         sent_count=sum(left<=r['send_offset_ns']<right for r in clients),slo_ns=100000000)
+    selected={r['request_id'] for r in clients if left<=r['send_offset_ns']<right}
+    started=[r for key,r in terminals.items() if key in selected and r['start_offset_ns'] is not None]
+    reason=None if physical['physical_complete'] else 'physical_completeness_unverified'
     quality=physical['physical_complete'] and summary['dropped_iterations']==0 and 0<=summary['planned']-summary['actual']<=1
-    return dict(physical_audit=physical,measurement=cohort,quality_verified=quality,
+    result=dict(physical_audit=physical,measurement=cohort,quality_verified=quality,
         quality_reason=None if quality else 'physical_incomplete_generator_drops_or_pacing_gap',
         observed_physical_terminals=len(terminals),clients_without_physical=len(ids-set(terminals)),
         native_error_bound_ns=None,provisional_C_ref_rps=None,precision_verified=False,research_results=False)
+    if include_spans:result.update(
+        replica_queue=_quantiles([r['queue_duration_ns'] for r in started],'replica_local_queue_duration_ns',reason),
+        replica_service=_quantiles([r['service_duration_ns'] for r in started],'replica_local_service_duration_ns',reason))
+    return result
 
 
 def capture(args,env,directory,name,timeout):
@@ -77,6 +90,54 @@ def capture(args,env,directory,name,timeout):
     cf.require(result.returncode==0,f'{name} exit {result.returncode}; original streams retained')
     cf.require(len(result.stdout)<=128<<20 and len(result.stderr)<=4<<20,'captured output exceeds bound')
     return result.stdout
+
+
+def capture_generator(args,env,directory,name,timeout,*,observe):
+    if not observe:return capture(args,env,directory,'k6',timeout)
+    stop=threading.Event();failures=[]
+    def sample():
+        try:
+            with (directory/'generator-docker-stats.jsonl').open('x',encoding='utf-8') as stream:
+                for sequence in range(256):
+                    if stop.is_set():break
+                    begin=time.monotonic_ns()
+                    try:
+                        result=subprocess.run(['docker','stats','--no-stream','--no-trunc','--format','{{json .}}',name],
+                            cwd=cf.ROOT,env=env,capture_output=True,timeout=4,check=False)
+                        oversized=len(result.stdout)>16384 or len(result.stderr)>4096
+                        record=dict(returncode=result.returncode,stdout=result.stdout[:16384].decode('utf-8',errors='replace'),
+                            stderr=result.stderr[:4096].decode('utf-8',errors='replace'),truncated=oversized,
+                            status='observed' if result.returncode==0 and not oversized else 'unavailable')
+                    except subprocess.TimeoutExpired:
+                        record=dict(status='unavailable',reason='docker_stats_timeout')
+                    record.update(kind='supplementary_docker_stats',sequence=sequence,generator_name=name,
+                        observer_start_monotonic_ns=begin,observer_end_monotonic_ns=time.monotonic_ns(),
+                        research_results=False,resource_verified=False,memory_interpretation='Docker cgroup working set; not process RSS')
+                    stream.write(json.dumps(record,allow_nan=False)+'\n');stream.flush()
+                    if stop.wait(1):break
+        except Exception as error:failures.append(type(error).__name__+': '+str(error))
+    worker=threading.Thread(target=sample,name='direct-generator-stats')
+    worker.start();error=None;raw=None
+    try:raw=capture(args,env,directory,'k6',timeout)
+    except BaseException as caught:error=caught
+    finally:
+        # The in-flight CLI has its own four-second timeout. Do not publish a
+        # manifest while an observer could still append to the captured files.
+        stop.set();worker.join()
+        if failures:
+            cf.write_json(directory/'generator-observer-errors.json',dict(errors=failures,research_results=False))
+            if error is None:error=RuntimeError('; '.join(failures))
+    if error is not None:raise error
+    return raw
+
+
+def replica_command(replica,run_id,seed,mode):
+    cf.require(mode in ('replica','fast'),'invalid target mode')
+    demand='1ns' if mode=='fast' else '10ms'
+    return ['--listen=0.0.0.0:8080','--admin-listen=0.0.0.0:9081',f'--id={replica}',f'--run-id={run_id}',
+        '--workers=4','--queue=64','--profile=delay','--distribution=deterministic',
+        '--mean='+demand,'--short='+demand,'--long='+demand,'--long-fraction=0','--response-bytes=256',
+        f'--workload-seed={seed}','--fault-seed=201001']
 
 
 def projection(container):
@@ -99,8 +160,11 @@ def write_manifest(directory):
 
 
 def run(args):
+    mode=getattr(args,'target_mode','replica');observe=getattr(args,'observe_generator',False)
+    generator_quota=getattr(args,'generator_cpu_quota',2)
     info=json.loads(cf.command(['docker','info','--format','{{json .}}']).stdout)
-    validate_inputs(args.replica,args.rate,args.seconds,args.warmup,args.vus,args.seed,args.replica_cpus,args.generator_cpus,info['NCPU'])
+    validate_inputs(args.replica,args.rate,args.seconds,args.warmup,args.vus,args.seed,args.replica_cpus,args.generator_cpus,info['NCPU'],
+        target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota)
     env,lock=cf.image_environment()
     nonce=uuid.uuid4().hex[:12];project='arr-functional-'+nonce;run_id='calibration_direct_'+nonce
     parent=cf.ROOT/'experiment-data'/'calibration';parent.mkdir(parents=True,exist_ok=True)
@@ -108,9 +172,10 @@ def run(args):
     env.update(ARR_ARTIFACT_DIR=str(directory),ARR_BUILD_ID='fixture',ARR_RUN_ID=run_id,ARR_POLICY='round_robin',ARR_VARIANT='default')
     replica=args.replica
     report=dict(kind='direct_replica_calibration_observation',schema_version=1,protocol_version=2,
-        purpose='limited_calibration_probe',run_id=run_id,status='failed',failure_reason='not_completed',cleanup_verified=False,
+        purpose='limited_generator_probe' if mode=='fast' else 'limited_calibration_probe',target_mode=mode,
+        generator_headroom_verified=False,run_id=run_id,status='failed',failure_reason='not_completed',cleanup_verified=False,
         research_results=False,source_verified=False,resource_isolation_verified=False,precision_verified=False,independent_backup=False)
-    cf.write_json(directory/'inputs.json',vars(args))
+    cf.write_json(directory/'inputs.json',vars(args)|dict(target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota))
     cf.write_json(directory/'environment.json',{key:info.get(key) for key in ('ID','ServerVersion','OSType','Architecture','KernelVersion','NCPU','MemTotal','CgroupDriver','CgroupVersion')})
     cf.write_json(directory/'owner.json',dict(project=project,run_id=run_id,kind=report['kind'],research_results=False,environment=cf.captured_environment(env),images=lock,
         observed_commit=cf.command(['git','rev-parse','HEAD']).stdout.decode().strip(),observed_git_status=cf.command(['git','status','--porcelain']).stdout.decode()))
@@ -120,10 +185,8 @@ def run(args):
         client_deadline_ms=2500,graceful_stop_ms=5000)
     validate_document('load-plan',plan);cf.write_json(directory/'load-plan.json',plan)
     override={'services':{replica:dict(cpuset=args.replica_cpus,cpus=1,mem_limit='512m',environment={'GOMAXPROCS':'1'},
-        command=['--listen=0.0.0.0:8080','--admin-listen=0.0.0.0:9081',f'--id={replica}',f'--run-id={run_id}',
-            '--workers=4','--queue=64','--profile=delay','--distribution=deterministic','--mean=10ms','--short=10ms','--long=10ms',
-            '--long-fraction=0','--response-bytes=256',f'--workload-seed={args.seed}','--fault-seed=201001']),
-        'generator':dict(cpuset=args.generator_cpus,cpus=2,mem_limit='2g')}}
+        command=replica_command(replica,run_id,args.seed,mode)),
+        'generator':dict(cpuset=args.generator_cpus,cpus=generator_quota,mem_limit='2g')}}
     cf.write_json(directory/'override.json',override)
     base=cf.compose_args(project)+['-f',str(directory/'override.json')]
     error=None;owned=False;clients=summary=None
@@ -137,7 +200,8 @@ def run(args):
         admin='http://'+binding;cf.wait_http(admin+'/readyz',30)
         cf.write_json(directory/'runtime-before.json',cf.get_json(admin+'/admin/v1/runtime'))
         cf.write_json(directory/'settings-before.json',[projection(c) for c in cf.inspect_project(project)])
-        raw=capture(base+['run','--no-deps','--name',project+'-generator','generator'],env,directory,'k6',args.warmup+args.seconds+45)
+        raw=capture_generator(base+['run','--no-deps','--name',project+'-generator','generator'],env,directory,project+'-generator',
+            args.warmup+args.seconds+45,observe=observe)
         clients,summary=cf.parse_generator_output(raw)
         with (directory/'client-events.jsonl').open('x',encoding='utf-8') as stream:
             for row in clients:stream.write(json.dumps(row,separators=(',',':'),allow_nan=False)+'\n')
@@ -156,7 +220,8 @@ def run(args):
                 raw=capture(['docker','logs',containers[0]['Id']],env,directory,'replica',30)
                 records=[json.loads(line) for line in raw.decode('utf-8').splitlines() if line.strip()]
                 if clients is not None and error is None:
-                    report.update(direct_summary(clients,records,summary,run_id=run_id,replica=replica,warmup=args.warmup,seconds=args.seconds))
+                    report.update(direct_summary(clients,records,summary,run_id=run_id,replica=replica,warmup=args.warmup,
+                        seconds=args.seconds,include_spans=mode=='fast'))
                     report.update(status='observed',failure_reason=None)
         except BaseException as caught:
             report['collection_error']=str(caught)
@@ -180,6 +245,9 @@ def main():
     parser.add_argument('--seconds',type=int,default=20);parser.add_argument('--warmup',type=int,default=10)
     parser.add_argument('--vus',type=int,default=32);parser.add_argument('--seed',type=int,default=1001)
     parser.add_argument('--replica-cpus',default='0');parser.add_argument('--generator-cpus',default='8-11')
+    parser.add_argument('--target-mode',choices=('replica','fast'),default='replica')
+    parser.add_argument('--observe-generator',action='store_true')
+    parser.add_argument('--generator-cpu-quota',type=int,default=2)
     run(parser.parse_args())
 
 

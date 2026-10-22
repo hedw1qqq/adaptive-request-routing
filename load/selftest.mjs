@@ -1,6 +1,6 @@
 // Runs unchanged under Node (optional) and the pinned k6 runtime (required).
 import { parseStrictJSON, validatePlan, buildOptions, plannedIterations, mix64,
-  workIdentity, nativeTiming, clientEvent, summarize, producerAnchor, validateClockEndpoint, clockProbeAck, clockProbeHeaders } from './core.mjs';
+  workIdentity, nativeTiming, clientEvent, clientObservationFailure, summarize, producerAnchor, validateClockEndpoint, clockProbeAck, clockProbeHeaders } from './core.mjs';
 
 export const options = { vus: 1, iterations: 1 };
 
@@ -23,6 +23,15 @@ export function runSelfTests() {
     start_rate_rps: 10, stages: [{ duration_ms: 1000, target_rate_rps: 10 }],
     preallocated_vus: 4, max_vus: 4, client_deadline_ms: 2500, graceful_stop_ms: 5000 };
   equal(validatePlan(p), p);
+  const failedRequest = { run_id: p.run_id, request_id: `${p.run_id}:7`, work_index: 7 };
+  for (const [before, after, origin] of [[1010, 1009, 1000], [999, 1001, 1000]]) {
+    const diagnostic = clientObservationFailure(failedRequest, before, after, origin, new Error('invalid/backward client clock'));
+    equal(diagnostic, { kind: 'client_observation_failure', run_id: p.run_id,
+      request_id: `${p.run_id}:7`, work_index: 7, before_unix_ms: before,
+      after_unix_ms: after, scenario_start_unix_ms: origin, reason: 'Error: invalid/backward client clock' });
+    equal(Object.prototype.hasOwnProperty.call(diagnostic, 'duration_ns'), false);
+    rejects(() => clientEvent(p, failedRequest, {}, before, after, origin));
+  }
   const probes = [0, 1, 2].map(i => ({ probe_id: `p${i}`, sent_unix_ms: 1000 + i * 2, received_unix_ms: 1002 + i * 2 }));
   equal(producerAnchor(p, 'work', 0, 1010, 1011, probes), {
     schema_version: 1, protocol_version: 2, kind: 'producer_anchor', run_id: p.run_id,
@@ -77,6 +86,25 @@ export function runSelfTests() {
   equal(plannedIterations({ ...p, stages: [{ duration_ms: 1000, target_rate_rps: 20 }] }), 15);
   equal(buildOptions(burst).scenarios.work.stages[1], { duration: '0ms', target: 30 });
   equal(buildOptions(p).maxRedirects, 0);
+  const guarded = buildOptions(p).scenarios.work;
+  equal(guarded.stages.slice(-2), [{ duration: '0ms', target: 0 }, { duration: '1000ms', target: 0 }]);
+  equal(guarded.gracefulStop, '4000ms');
+  equal(guarded.stages.slice(0, p.stages.length), [{ duration: '1000ms', target: 10 }]);
+  equal(plannedIterations({ ...p, stages: guarded.stages.map(s => ({ duration_ms: parseInt(s.duration, 10), target_rate_rps: s.target })) }), plannedIterations(p));
+  for (const slack of [0, 50, 1000, 2500]) {
+    const bounded = { ...p, graceful_stop_ms: p.client_deadline_ms + slack };
+    const before = JSON.stringify(bounded), runtime = buildOptions(bounded).scenarios.work;
+    const tail = Math.min(1000, slack);
+    equal(runtime.stages.length, p.stages.length + (tail ? 2 : 0));
+    equal(runtime.stages.reduce((n, s) => n + parseInt(s.duration, 10), 0) + parseInt(runtime.gracefulStop, 10), 1000 + bounded.graceful_stop_ms);
+    equal(parseInt(runtime.gracefulStop, 10) >= bounded.client_deadline_ms, true);
+    equal(JSON.stringify(bounded), before);
+  }
+  const frozen = Object.freeze({ ...p, stages: Object.freeze(p.stages.map(s => Object.freeze({ ...s }))) });
+  equal(buildOptions(frozen).scenarios.work.stages.length, 3);
+  const emissionTimes = Array.from({ length: 10 }, (_, i) => 50 + (i + 1) * 100);
+  equal(emissionTimes.filter(t => t < 1000).length, 9);
+  equal(emissionTimes.filter(t => t < 2000).length, 10);
   equal(nativeTiming({ duration: .1234567 }).native_http_duration_ns, 123457);
   equal(nativeTiming({ duration: 0 }).native_http_duration_ns, 0);
   equal(nativeTiming({ duration: -1 }).timing_null_reason, 'invalid_native_duration');

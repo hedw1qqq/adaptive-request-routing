@@ -1,7 +1,7 @@
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { Counter } from 'k6/metrics';
-import { parseStrictJSON, validatePlan, buildOptions, workIdentity, clientEvent, summarize,
+import { parseStrictJSON, validatePlan, buildOptions, workIdentity, clientEvent, clientObservationFailure, summarize,
   validateClockEndpoint, clockProbeAck, producerAnchor, clockProbeHeaders } from './core.mjs';
 
 if (!__ENV.ARR_LOAD_PLAN) throw new Error('ARR_LOAD_PLAN path is required');
@@ -52,6 +52,8 @@ export default function (data) {
     terminal.add(1);
     if (event.error_code === 'internal_error') exec.test.fail('router internal accounting error');
   } catch (error) {
+    console.error(`generator observation diagnostic ${JSON.stringify(clientObservationFailure(
+      request, before, after, exec.scenario.startTime, error))}`);
     exec.test.fail(`generator observation failure: ${String(error)}`);
   }
 }
