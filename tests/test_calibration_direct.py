@@ -1,0 +1,123 @@
+"""Direct calibration arithmetic and bounds, not measured capacity."""
+from argparse import Namespace
+from copy import deepcopy
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from scripts.calibration_direct import validate_inputs,direct_summary,capture,write_manifest,run
+from tests.test_verify_run import fixture
+
+
+def inputs():
+    return dict(replica='replica-1',rate=200,seconds=20,warmup=10,vus=32,seed=1001,replica_cpus='0',generator_cpus='8-11')
+
+
+def example():
+    clients,_,physical=fixture();run_id=clients[0]['run_id']
+    summary=dict(schema_version=1,protocol_version=2,run_id=run_id,planned=1,actual=1,terminal=1,
+        dropped_iterations=0,iterations=1,preallocated_vus=1,max_vus=1,achieved_rate_rps=.05,k6_version='2.3.0')
+    return clients,physical['replica-1'],summary,dict(run_id=run_id,replica='replica-1',warmup=0,seconds=20)
+
+
+class DirectCalibrationTests(unittest.TestCase):
+    def test_bounds_and_nonoverlapping_guest_resources_before_creation(self):
+        validate_inputs(**inputs(),ncpu=12)
+        for key,value in [('replica','router'),('rate',True),('rate',0),('rate',4001),('seconds',0),('warmup',91),
+                ('vus',0),('vus',2049),('seed',-1),('seed',2**64),('replica_cpus','8'),('generator_cpus','0,1'),
+                ('generator_cpus','12'),('generator_cpus','1-0'),('generator_cpus','1,1'),('generator_cpus','1;echo'),
+                ('generator_cpus','0-1000000')]:
+            with self.subTest(key=key,value=value),self.assertRaises(ValueError):validate_inputs(**(inputs()|{key:value}),ncpu=12)
+        with self.assertRaises(ValueError):validate_inputs(**(inputs()|dict(rate=4000,seconds=120)),ncpu=12)
+        with tempfile.TemporaryDirectory() as tmp,patch('scripts.calibration_direct.cf.ROOT',Path(tmp)),patch('scripts.calibration_direct.cf.command') as invoke:
+            invoke.return_value.stdout=b'{"NCPU":12}'
+            with self.assertRaises(ValueError):run(Namespace(**(inputs()|dict(rate=0))))
+            self.assertEqual(list(Path(tmp).iterdir()),[])
+            self.assertEqual(invoke.call_count,1)
+
+    def test_known_cohort_and_same_clock_physical_inputs(self):
+        c,p,s,options=example();before=deepcopy((c,p,s))
+        result=direct_summary(c,p,s,**options)
+        self.assertEqual((c,p,s),before);self.assertTrue(result['quality_verified'])
+        self.assertEqual(result['measurement']['counts']['sent'],1)
+        self.assertEqual(result['measurement']['cohort_goodput_rps'],.05)
+        self.assertEqual(result['measurement']['full_call_success']['p99_ns'],c[0]['full_call_duration_ns'])
+        self.assertIsNone(result['provisional_C_ref_rps']);self.assertIsNone(result['native_error_bound_ns'])
+        self.assertFalse(result['research_results']);self.assertFalse(result['precision_verified'])
+        self.assertEqual(result['clients_without_physical'],0)
+        result=direct_summary(c,p,s,**(options|dict(warmup=10)))
+        self.assertEqual(result['measurement']['counts']['sent'],0)
+        self.assertIsNone(result['measurement']['full_call_success']['p99_ns'])
+
+    def test_drops_unknown_tail_and_identity_contradictions(self):
+        c,p,s,options=example()
+        self.assertFalse(direct_summary(c,p[:-1],s,**options)['quality_verified'])
+        self.assertFalse(direct_summary(c,p,s|dict(planned=2,dropped_iterations=1),**options)['quality_verified'])
+        for alter in ('foreign_client','foreign_summary','missing_physical','extra_physical','duplicate_client','unclosed','physical_class'):
+            cc,pp,ss=deepcopy((c,p,s))
+            if alter=='foreign_client':cc[0]['run_id']='other'
+            if alter=='foreign_summary':ss['run_id']='other'
+            if alter=='missing_physical':pp=[pp[0],pp[-1]|dict(terminal_count=0)]
+            if alter=='extra_physical':pp[1]['request_id']='other:0'
+            if alter=='duplicate_client':cc+=deepcopy(cc);ss.update(planned=2,actual=2,terminal=2,iterations=2)
+            if alter=='unclosed':ss['terminal']=0
+            if alter=='physical_class':pp[1]['work_class']='long'
+            with self.subTest(alter=alter),self.assertRaises(ValueError):direct_summary(cc,pp,ss,**options)
+
+    def test_failed_command_and_timeout_retain_original_streams(self):
+        with tempfile.TemporaryDirectory() as tmp,patch('scripts.calibration_direct.subprocess.run') as invoke:
+            root=Path(tmp)
+            invoke.return_value=subprocess.CompletedProcess(['docker'],1,b'partial raw',b'failed')
+            with self.assertRaises(ValueError):capture(['docker'],{},root,'failure',1)
+            self.assertEqual((root/'failure.stdout').read_bytes(),b'partial raw')
+            invoke.side_effect=subprocess.TimeoutExpired(['docker'],1,output=b'partial timeout',stderr=b'context')
+            with self.assertRaises(subprocess.TimeoutExpired):capture(['docker'],{},root,'timeout',1)
+            self.assertEqual((root/'timeout.stdout').read_bytes(),b'partial timeout')
+            write_manifest(root)
+            for line in (root/'SHA256SUMS').read_text().splitlines():
+                sha,name=line.split('  ',1);self.assertEqual(hashlib.sha256((root/name).read_bytes()).hexdigest(),sha)
+            manifest=json.loads((root/'manifest.json').read_text());self.assertFalse(manifest['independent_backup'])
+            with self.assertRaises(FileExistsError):write_manifest(root)
+
+    def test_overload_is_an_outcome_but_missing_server_rejection_is_contradiction(self):
+        c,p,s,options=example()
+        c[0].update(status=503,outcome='queue_full',error_code='queue_full')
+        p[1].update(outcome='queue_full',start_offset_ns=None,queue_duration_ns=None,service_duration_ns=None,captured_multiplier=None)
+        result=direct_summary(c,p,s,**options)
+        self.assertTrue(result['quality_verified']);self.assertEqual(result['measurement']['counts']['error'],1)
+        self.assertIsNone(result['measurement']['full_call_success']['p99_ns'])
+        with self.assertRaises(ValueError):direct_summary(c,[p[0],p[-1]|dict(terminal_count=0)],s,**options)
+
+    def test_existing_project_is_never_cleaned_and_partial_start_raw_is_retained(self):
+        from scripts import compose_functional as cf
+        plan=(cf.ROOT/'load/functional-plan.json').read_bytes()
+        for collision in (True,False):
+            with self.subTest(collision=collision),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);(root/'load').mkdir();(root/'load/functional-plan.json').write_bytes(plan)
+                def readonly(args,*a,**kw):
+                    output=b'{"NCPU":12}' if args[:2]==['docker','info'] else b'a'*40 if 'rev-parse' in args else b''
+                    return subprocess.CompletedProcess(args,0,output,b'')
+                def process(args,**kw):
+                    return subprocess.CompletedProcess(args,1 if 'up' in args else 0,
+                        b'{"partial":"boot bytes"}\n' if 'logs' in args else b'partial start',b'original stderr')
+                container={'Id':'owned','Config':{'Labels':{'com.docker.compose.service':'replica-1'}},'State':{'ExitCode':0}}
+                with patch('scripts.calibration_direct.cf.ROOT',root),patch('scripts.calibration_direct.cf.command',side_effect=readonly),\
+                     patch('scripts.calibration_direct.cf.image_environment',return_value=({},{})),\
+                     patch('scripts.calibration_direct.cf.inspect_project',side_effect=[[container]] if collision else [[],[container],[container]]),\
+                     patch('scripts.calibration_direct.cf.cleanup') as cleanup,patch('scripts.calibration_direct.subprocess.run',side_effect=process):
+                    with self.assertRaises(ValueError):run(Namespace(**inputs()))
+                    directory=next((root/'experiment-data/calibration').iterdir())
+                    report=json.loads((directory/'report.json').read_text())
+                    self.assertEqual(report['status'],'failed');self.assertTrue((directory/'SHA256SUMS').exists())
+                    if collision:
+                        cleanup.assert_not_called()
+                    else:
+                        cleanup.assert_called_once()
+                        self.assertEqual((directory/'replica.stdout').read_bytes(),b'{"partial":"boot bytes"}\n')
+
+
+if __name__=='__main__':unittest.main()

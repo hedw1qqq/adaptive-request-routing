@@ -211,6 +211,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T16 — Откалибровать компоненты, точность и провести пилот
 
+22.10 In Progress: автор выбрал текущий Windows/WSL/Docker Desktop, local-only storage разрешено для ограниченных работ. [Direct adapter/фактический probe](t16-calibration.md), [scoped plan](../architecture/calibration-plan.md): replica1,c4/Q64/10ms,200rps,10+20s,32VU →6000global/4000measurement successes,0drops/errors,p99full12ms.344full Python PASS/1Windows skip до final ownership fix;25final focused PASS; native accuracy/headroom/host isolation не подтверждены, final C_ref=null. Следующий шаг — coarse direct grid и generator headroom, затем нормативные three-repeat capacity/pilot; не подменять их первым успешным point. Независимый backup T15 не выполнен и по поручению автора не блокирует functional/limited pilot.
+
 - **Описание:** direct replica/router/generator curves; precision gates, 5 s H1 samples, warmup, E09 rates и n10/20; default-only без tuning.
 - **Цель:** выбрать реализуемый диапазон и план точности до main data.
 - **Предусловия:** исправен end-to-end stack и validator.
