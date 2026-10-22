@@ -8,12 +8,27 @@ from analysis.evidence import validate_source_options,guard_run_source
 from analysis.transition_inputs import analyze_transitions
 from analysis.periodic_inputs import analyze_periodic
 from analysis.router_diagnostics import analyze_router_diagnostics
+from analysis.event_series import analyze_event_series
 from scripts.artifact_retention import inventory,index_bytes
-from scripts.validate_contracts import require
+from scripts.validate_contracts import require,validate_document
 from scripts.verify_run import verify_run,RunReader,MAX_EVENTS,parse_document
 
 CORE=('integrity','execution','configuration','events','generator','physical','timeline')
 NS=1000000000
+
+
+class _AnalysisReader(RunReader):
+    """One immutable, hash-bound snapshot per stream; final inventory still guards raw."""
+    def __init__(self,*args):
+        super().__init__(*args);self.cache={};self.schemas={}
+
+    def rows(self,name,schema=None):
+        if name not in self.cache:
+            self.cache[name]=super().rows(name,schema);self.schemas[name]={schema}
+        elif schema is not None and schema not in self.schemas[name]:
+            for row in self.cache[name]: validate_document(schema,row)
+            self.schemas[name].add(schema)
+        return self.cache[name]
 
 
 def _missing_binding_only(reader,run_id):
@@ -100,7 +115,7 @@ def analyze_run(root,*,max_events=MAX_EVENTS,max_files=10000,max_bytes=1<<30,sou
     hashes={entry['path']:entry['sha256'] for entry in before['files']}
     gates=report['gates']
     missing_clock='producer-binding.json' not in hashes
-    reader=RunReader(root,hashes,max_events)
+    reader=_AnalysisReader(root,hashes,max_events)
     missing_clock_only=missing_clock and all(gates[name]['status']=='pass' for name in CORE) and _missing_binding_only(reader,report['run_id'])
     failures=[name for name,g in gates.items() if g['status']=='fail' and not (name=='clock_binding' and missing_clock_only)]
     blockers=sorted(set(failures)|{name for name in CORE if gates[name]['status']!='pass'})
@@ -114,7 +129,7 @@ def analyze_run(root,*,max_events=MAX_EVENTS,max_files=10000,max_bytes=1<<30,sou
         status='quality_invalid' if failures else 'quality_unavailable' if blockers else 'descriptive_calculated',
         calculation_blockers=blockers,input_inventory_sha256=fingerprint,verification=report,
         count_basis='fresh_closed_global_generator_A_equals_C_and_client_send_offsets',
-        resolution=None,measurement=None,connection_success=None,primary=None,transitions=None,periodic=None,router_diagnostics=None)
+        resolution=None,measurement=None,connection_success=None,primary=None,transitions=None,periodic=None,router_diagnostics=None,event_series=None)
     if not blockers:
         resolution=reader.document('resolution.json');config=resolution['config']
         start=resolution['measurement_start_offset_ms']*1000000;end=resolution['measurement_end_offset_ms']*1000000
@@ -156,6 +171,7 @@ def analyze_run(root,*,max_events=MAX_EVENTS,max_files=10000,max_bytes=1<<30,sou
         result['transitions']=analyze_transitions(reader,config,clients,run_id,start,end,max_events=max_events)
         result['periodic']=analyze_periodic(reader,config,clients,run_id,start,end,max_events=max_events)
         result['router_diagnostics']=analyze_router_diagnostics(reader,config,clients,run_id,start,end,result['transitions'],max_events=max_events)
+        result['event_series']=analyze_event_series(reader,config,clients,run_id,start,end,result['router_diagnostics'],result['transitions'],max_events=max_events)
     guard_run_source(root,report,source_evidence)
     require(inventory(root,max_files=max_files,max_bytes=max_bytes)==before,'raw changed during analysis')
     return result

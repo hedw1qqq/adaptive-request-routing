@@ -10,7 +10,7 @@ T14: [owned single-run API](docs/development/t14-compose-run-verification.md), [
 
 Выбор одной из stateless HTTP-реплик при изменении нагрузки, скорости и доступности. Базовые политики: Round Robin, Random, Least In-Flight, P2C-LIF, P2C-EWMA, P2C-Peak-EWMA. Исследуемая модификация P2C-DAE сочетает две временные шкалы RTT и возраст незавершённых запросов. Её эффективность и научная новизна **не доказаны**; предусмотрены source-pinned Peak baseline, matched DAE/no_age и отрицательные случаи. H1/H2 изолируют age, H3 сравнивает полные политики. Близкий научный предшественник — Hellemans–Van Houdt (R17).
 
-Стек будущей реализации: Go, HTTP/1.1, Docker Compose, k6, Prometheus, Grafana, Python для анализа. Переиспользуемая публичная Go-библиотека routing и один HTTP-router; bounded worker/queue replicas. Retries, hedging, autoscaling, gRPC и согласование состояния не входят в основную работу.
+Стек: Go, HTTP/1.1, Docker Compose, k6, Prometheus, Grafana, Python для анализа. Переиспользуемая публичная Go-библиотека routing и один HTTP-router; bounded worker/queue replicas. Retries, hedging, autoscaling, gRPC и согласование состояния не входят в основную работу.
 
 ```mermaid
 flowchart LR
@@ -116,7 +116,7 @@ Output должен быть новым и находиться вне raw/evide
 .venv/Scripts/python.exe -m analysis verify-figures --input tmp/figures-new
 ```
 
-Доступны adapters V02/V07/V10/V11/V12. Все12IDs входят в catalog; оставшиеся7честно not_implemented, missing values не заменяются curves/zero. PNG/SVG/CSV и source hashes публикуются в новом каталоге; для synthetic inputs обязательно указывать `SYNTHETIC TEST DATA`. Scientific approval не появляется при render/storage verification. [Проверки/остаток](docs/development/t17-figures-verification.md).
+Доступны adapters V02/V03/V04/V05/V07/V10/V11/V12. V03 строит raw send-cohort timelines, V04 различает все reservations и sampled candidate snapshots, V05 сохраняет exact grouped successful full-call ECDF и отдельную error mass. Все12IDs входят в catalog; V01/V06/V08/V09 остаются not_implemented. Missing values не заменяются curves/zero. PNG/SVG/CSV и source hashes публикуются в новом каталоге; для synthetic inputs обязательно указывать `SYNTHETIC TEST DATA`. Scientific approval не появляется при render/storage verification. [Проверки/остаток](docs/development/t17-event-figures-verification.md).
 
 ## Честность и воспроизводимость
 

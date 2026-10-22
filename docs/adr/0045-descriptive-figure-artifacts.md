@@ -1,5 +1,7 @@
 # ADR0045 — descriptive figure artifacts
 
+Актуализация22.10: [ADR0046](0046-raw-event-figure-inputs.md) добавляет V03/V04/V05 и повышает caps до512figures/2048payloads/1million table rows. Далее сохранён исходный scope первого шага; его список не является текущим остатком T17.
+
 Принято22.10.2026. T17 V01–V12 остаются полным scope. Сначала общий renderer/publication и adapters уже доступных V02/V07/V10/V11/V12; V01/V03/V04/V05/V06/V08/V09 остаются not_implemented с конкретной причиной в catalog, без пустых картинок/фиктивных curves. Scientific acceptance T17 не закрывается по этому подмножеству. Следующие adapters требуют calibration/overhead inputs и fresh event-series/ECDF/class data.
 
 Matplotlib3.11.2/Agg выбран для static PNG/SVG без GUI/TeX/сети; numpy только его dependency, статистические estimates не пересчитываются библиотекой. Exact transitive pins в requirements/analysis.lock включают schema.lock; Python3.12.1. Версии resolved pip22.10, поддержка API проверена в [savefig](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.savefig.html), [SVG metadata](https://matplotlib.org/stable/api/backend_svg_api.html), [svg.hashsalt](https://matplotlib.org/stable/users/explain/configuration.html). Использовать bundled DejaVuSans, фиксировать hash font/pins/Python/renderer source. SVG Date omitted, per-figure deterministic hashsalt; repeatability только в одинаковом pinned environment, не обещание cross-platform identical rasterization.

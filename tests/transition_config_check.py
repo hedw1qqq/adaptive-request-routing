@@ -24,6 +24,12 @@ def check(executable,output):
             evidence_prefix=output/scenario)
         require(not stderr,'resolver stderr');resolution=parse_document(stdout.decode('utf-8'));validate_document('job-resolution',resolution)
         raw=output/('raw-'+scenario);primary_raw(raw,resolution=resolution);result=analyze_run(raw)
+        series=result['event_series'];measurement=result['measurement']
+        require(series['status']=='calculated' and sum(b['sent'] for b in series['bins'])==measurement['counts']['sent'] and
+            series['distributions'][0]['success']==measurement['counts']['success'] and
+            series['time_alignment_verified'] is False,'event-series cohort/uncertainty mismatch')
+        require(len(series['bins'])==(96 if scenario=='E08' else 72 if scenario=='E07' else 60) and
+            all(b['target']['mean_rate_rps']>0 for b in series['bins']),'wrong event-series grid/target integral')
         diagnostic=result['router_diagnostics']
         require(diagnostic['status']=='calculated' and diagnostic['calculation']['clock_translation']['status']=='conditional',
             'router/client diagnostic join unavailable')

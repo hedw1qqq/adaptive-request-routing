@@ -7,10 +7,9 @@ from analysis.run_inputs import CORE
 from scripts.artifact_retention import index_bytes
 from scripts.validate_contracts import require
 
-PENDING={'V01':'calibration_adapter_not_implemented','V03':'event_series_adapter_not_implemented',
-    'V04':'replica_heatmap_adapter_not_implemented','V05':'raw_ecdf_adapter_not_implemented',
-    'V06':'saturation_adapter_not_implemented','V08':'overhead_adapter_not_implemented','V09':'ablation_adapter_not_implemented'}
-SUPPORTED=('V02','V07','V10','V11','V12')
+PENDING={'V01':'calibration_adapter_not_implemented','V06':'saturation_adapter_not_implemented',
+    'V08':'overhead_adapter_not_implemented','V09':'ablation_adapter_not_implemented'}
+SUPPORTED=('V02','V03','V04','V05','V07','V10','V11','V12')
 ENDPOINTS={'H1':('violation_difference','log_goodput_ratio','error_difference'),
     'H2':('log_native_ratio','log_native_conservative_ratio','error_difference'),
     'H3':('violation_difference','log_goodput_ratio','error_difference')}
@@ -22,7 +21,7 @@ def _finite(value):
 
 
 def _append(rows,row):
-    require(len(rows)<100000,'figure table row bound')
+    require(len(rows)<1000000,'figure table row bound')
     for key,v in row.items():
         if isinstance(v,str): require(len(v)<=(1<<20 if key.endswith('reason') or key in ('failures','unknown_gates','scientific_blockers') else 4096),'figure string bound')
         elif v is not None and type(v) in (int,float): _finite(v)
@@ -51,6 +50,9 @@ def extract_tables(report):
                 normalized_config_sha256=hashlib.sha256(index_bytes(cfg)).hexdigest())
             contexts.append(context)
             common={k:context[k] for k in ('run_id','profile','scenario','algorithm','variant','selected')}
+            event_data=c.get('event_series')
+            if event_data and event_data['status']=='calculated':
+                _event_tables(tables,common,event_data,cfg)
             if m is not None:
                 values=dict(full_call_p99_ms=None if m['full_call_success']['p99_ns'] is None else m['full_call_success']['p99_ns']/1000000,
                     native_http_p99_ms=None if m['native_http_success']['p99_ns'] is None else m['native_http_success']['p99_ns']/1000000,
@@ -115,10 +117,59 @@ def extract_tables(report):
             scientific_conclusion=None,scientific_null_reason=comparison['scientific_null_reason'],
             summary_null_reason=comparison['summary_null_reason'],boundary_sensitive=comparison['boundary_sensitive'],
             scientific_blockers=';'.join(report['scientific_blockers'])))
-    require(sum(len(rows) for rows in tables.values())<=100000,'aggregate figure table row bound')
+    require(sum(len(rows) for rows in tables.values())<=1000000,'aggregate figure table row bound')
     assigned={r['run_id']:r['core_quality'] for r in tables['V11'] if r['run_id'] is not None}
     return dict(tables=tables,contexts=contexts,pending=dict(PENDING),validity_counts=dict(
         nominal_slots=len(nominal) if scheduled else None,nominal_null_reason=None if scheduled else 'schedule_unverified',
         assigned_runs=len(assigned),core_pass=sum(v=='pass' for v in assigned.values()),core_fail=sum(v=='fail' for v in assigned.values()),
         core_unavailable=sum(v=='unavailable' for v in assigned.values()),attempt_slots=len(tables['V11'])),
         research_results=False,scientific_eligibility_verified=False)
+
+
+def _event_tables(tables,common,data,config):
+    start=data['start_ns'];relative=lambda ns:(ns-start)/1000000000
+    for b in data['bins']:
+        _append(tables['V03'],common|dict(kind='bin',start_s=relative(b['start_ns']),end_s=relative(b['end_ns']),
+            center_s=(relative(b['start_ns'])+relative(b['end_ns']))/2,sent=b['sent'],success=b['success'],error=b['error'],
+            target_mean_rps=_finite(b['target']['mean_rate_rps']),target_integral_numerator=b['target']['numerator'],
+            target_integral_denominator=b['target']['denominator'],actual_send_rate_rps=b['actual_send_rate_rps'],
+            cohort_goodput_rps=b['goodput_rps'],completion_throughput_rps=b['completion_throughput_rps'],
+            completion_success_throughput_rps=b['completion_success_throughput_rps'],error_fraction=b['error_fraction'],
+            slo_violation_fraction=b['slo_violation_fraction'],full_call_p95_ms=None if b['p95_ns'] is None else b['p95_ns']/1000000,
+            full_call_p50_ms=None if b['p50_ns'] is None else b['p50_ns']/1000000,
+            full_call_p99_ms=None if b['p99_ns'] is None else b['p99_ns']/1000000,null_reason=b['p99_null_reason'],partial_bin=b['partial_bin']))
+    for b in data['boundaries']:
+        _append(tables['V03'],common|dict(kind='conditional_event_band',event_id=b['event_id'],
+            lower_s=relative(b['start_lower_ns']),upper_s=relative(b['start_upper_ns']),timing_basis=b['kind'],absolute_accuracy_verified=False))
+    for b in data['first_age_markers']:
+        _append(tables['V03'],common|dict(kind='conditional_age_band',event_id=b['event_id'],
+            lower_s=relative(b['lower_ns']),upper_s=relative(b['upper_ns']),interpretation=b['interpretation'],absolute_accuracy_verified=False))
+    for b in data['supplemental_windows']:
+        stats=b['statistics'];n=None if stats is None else stats['sent']
+        _append(tables['V03'],common|dict(kind='early_window',event_id=b['event_id'],from_t0_s=b['from_t0_s'],to_t0_s=b['to_t0_s'],
+            status=b['status'],sent=n,success=None if stats is None else stats['success'],error=None if stats is None else stats['error'],
+            slo_violation_fraction=None if not n else stats['slo_violations']/n,
+            error_fraction=None if not n else stats['error']/n,null_reason=b['null_reason'] or ('zero_sent' if n==0 else None)))
+    for b in data['replicas']:
+        _append(tables['V04'],common|dict(start_s=relative(b['start_ns']),end_s=relative(b['end_ns']),replica_id=b['replica_id'],
+            selection_share=_finite(b['selection_share']),shares_null_reason=b['shares_null_reason'],selected_count=b['selected_count'],
+            age_active_count=b['age_active_count'],age_changes_winner_count=b['age_changes_winner_count'],
+            total_reservations=b['total_reservations'],selected_n_before_mean=_finite(b['selected_n_before_mean']),
+            selected_n_before_null_reason=b['selected_n_before_null_reason'],candidate_snapshots=b['candidate_snapshots'],
+            candidate_inflight_mean=_finite(b['candidate_inflight_mean']),
+            candidate_oldest_age_mean_ms=None if b['candidate_oldest_age_mean_ns'] is None else _finite(b['candidate_oldest_age_mean_ns'])/1000000,
+            candidate_null_reason=b['candidate_null_reason'],sampling_basis=b['sampling_basis']))
+    for d in data['distributions']:
+        # Every class remains in the table; deterministic workloads need only the all-class curve.
+        show=d['work_class']=='all' or config['workload']['distribution']=='mixture'
+        base=common|dict(work_class=d['work_class'],show_class=show,interval_name=d['interval_name'],
+            sent=d['sent'],success=d['success'],error=d['error'],error_fraction=d['error_fraction'],null_reason=d['null_reason'])
+        if d['histogram'] is None:
+            _append(tables['V05'],base|dict(duration_ns=None,count=None,cumulative_count=None,ecdf=None,ccdf=None));continue
+        cumulative=0;last=-1
+        for value,count in d['histogram']:
+            require(type(value) is int and value>=0 and value>last and type(count) is int and count>0,'invalid grouped ECDF')
+            cumulative+=count;last=value;require(cumulative<=d['success'],'ECDF count exceeds successes')
+            _append(tables['V05'],base|dict(duration_ns=value,count=count,cumulative_count=cumulative,
+                ecdf=cumulative/d['success'],ccdf=(d['success']-cumulative)/d['success']))
+        require(cumulative==d['success'],'ECDF histogram omits successes')

@@ -55,7 +55,7 @@ def _render(stage,data,source_hash,label,output_bound):
     images={i:[] for i in SUPPORTED};created=0
     def save(fig,name,vid,caption,contexts):
         nonlocal created
-        require(created<128,'figure count bound');created+=1
+        require(created<512,'figure count bound');created+=1
         fig.text(.015,.015,'\n'.join(textwrap.wrap(label+' | DESCRIPTIVE: scientific prerequisites unverified. '+caption,150))+
             '\nanalysis SHA256 '+source_hash,fontsize=8,va='bottom')
         for obj in fig.findobj(match=Text):
@@ -74,6 +74,7 @@ def _render(stage,data,source_hash,label,output_bound):
     def figure(width,height):
         fig=Figure(figsize=(width,height));FigureCanvasAgg(fig);return fig
     with mpl.rc_context({'font.family':'DejaVu Sans','axes.spines.top':False,'axes.spines.right':False,'text.usetex':False,'text.parse_math':False}):
+        _event_figures(data,figure,save)
         rows=data['tables']['V02']
         for hypothesis in sorted({r['hypothesis'] for r in rows}):
             selected=[r for r in rows if r['hypothesis']==hypothesis];variants=list(dict.fromkeys(r['variant'] for r in selected))
@@ -201,12 +202,12 @@ def render_figures(source,destination,*,data_label='DESCRIPTIVE DATA',max_input_
 def verify_figures(root,*,max_bytes=LIMIT):
     require(type(max_bytes) is int and 1<=max_bytes<=256<<20,'invalid figure storage bound')
     root=Path(root).absolute();_directory(root);files=sorted(root.iterdir())
-    require(3<=len(files)<=512 and all(p.is_file() for p in files),'invalid figure file set')
+    require(3<=len(files)<=2048 and all(p.is_file() for p in files),'invalid figure file set')
     total=0;checks=[]
     for path in files:
         raw=_read(path,max_bytes-total);total+=len(raw)
         if path.name!='checksums.sha256': checks.append(hashlib.sha256(raw).hexdigest()+'  '+path.name+'\n')
-    require(_read(root/'checksums.sha256',65536)==''.join(checks).encode('ascii'),'figure checksum mismatch')
+    require(_read(root/'checksums.sha256',1<<20)==''.join(checks).encode('ascii'),'figure checksum mismatch')
     value=parse_document(_read(root/'figures.json',max_bytes).decode('utf-8'))
     require(type(value['schema_version']) is int and value['schema_version']==1 and
         type(value['protocol_version']) is int and value['protocol_version']==2 and
@@ -221,3 +222,113 @@ def verify_figures(root,*,max_bytes=LIMIT):
     require({p.name for p in files}==expected,'figure catalog/member mismatch')
     return dict(status='storage_only',research_results=False,scientific_eligibility_verified=False,bytes=total,
         catalog_sha256=hashlib.sha256(_read(root/'figures.json',max_bytes)).hexdigest())
+
+
+def _event_figures(data,figure,save):
+    import numpy as np
+    import matplotlib as mpl
+    from matplotlib.lines import Line2D
+    key=lambda r:r['profile']+'/'+r['scenario']+' | '+r['algorithm']+'/'+r['variant']
+    grouped=lambda vid:{k:[r for r in data['tables'][vid] if r['selected'] and key(r)==k]
+        for k in sorted({key(r) for r in data['tables'][vid] if r['selected']})}
+    for group,rows in grouped('V03').items():
+        bins=[r for r in rows if r['kind']=='bin']
+        if not bins: continue
+        ids=sorted({r['run_id'] for r in bins});fig=figure(15,9);axes=list(fig.subplots(2,2).flat)
+        styles=(('target_mean_rps','#000000','--'),('actual_send_rate_rps','#0072B2','-'),('cohort_goodput_rps','#009E73',':'),('completion_throughput_rps','#CC79A7','-.'))
+        for i,run in enumerate(ids):
+            points=sorted((r for r in bins if r['run_id']==run),key=lambda r:r['start_s']);x=[r['center_s'] for r in points]
+            for metric,color,style in styles: axes[0].plot(x,[r[metric] for r in points],color=color,ls=style,lw=1,alpha=.55,label=metric if i==0 else None)
+            for metric,color,style in (('full_call_p95_ms','#0072B2','-'),('full_call_p99_ms','#D55E00','--')):
+                if any(r[metric] is not None for r in points):
+                    labels=axes[1].get_legend_handles_labels()[1]
+                    axes[1].plot(x,[r[metric] for r in points],color=color,ls=style,lw=1,alpha=.55,label=metric if metric not in labels else None)
+            for metric,color,style in (('error_fraction','#D55E00','-'),('slo_violation_fraction','#0072B2','--')):
+                axes[2].plot(x,[r[metric] for r in points],color=color,ls=style,lw=1,alpha=.55,label=metric if i==0 else None)
+        for row in rows:
+            if row['kind'] in ('conditional_event_band','conditional_age_band'):
+                for ax in axes[:3]:
+                    color='.5' if row['kind']=='conditional_event_band' else '#CC79A7'
+                    ax.axvspan(row['lower_s'],row['upper_s'],color=color,alpha=.1)
+                    ax.axvline((row['lower_s']+row['upper_s'])/2,color=color,alpha=.25,lw=.7)
+        early=[r for r in rows if r['kind']=='early_window'];categories=sorted({(r['event_id'],r['from_t0_s'],r['to_t0_s']) for r in early})
+        for i,category in enumerate(categories):
+            values=[r['slo_violation_fraction'] for r in early if (r['event_id'],r['from_t0_s'],r['to_t0_s'])==category and r['slo_violation_fraction'] is not None]
+            for j,value in enumerate(values): axes[3].plot(i+.03*(j-(len(values)-1)/2),value,'o',ms=4,color='#0072B2',alpha=.6)
+        if categories:
+            axes[3].set_xticks(range(len(categories)),[f'{e[-22:]}\n{a}–{b}s' for e,a,b in categories],rotation=25,ha='right',fontsize=8)
+            axes[3].set_ylabel('early-window SLO fraction');axes[3].set_ylim(0,1)
+            if not any(r['slo_violation_fraction'] is not None for r in early):
+                axes[3].text(.5,.5,'No observed early-window values; reasons in CSV',transform=axes[3].transAxes,ha='center',fontsize=8)
+        else: axes[3].axis('off');axes[3].text(.05,.6,'No canonical early-window inputs',transform=axes[3].transAxes)
+        for ax,title,unit in zip(axes[:3],('send cohorts / target / completions','empirical success tails','errors / SLO violations'),('rps','full-call ms','fraction')):
+            ax.set_title(title);ax.set_xlabel('seconds since client measurement start');ax.set_ylabel(unit);ax.set_ylim(bottom=0);ax.grid(alpha=.2)
+            handles,labels=ax.get_legend_handles_labels()
+            if handles: ax.legend(fontsize=8)
+        if not any(r['full_call_p95_ms'] is not None for r in bins):
+            axes[1].text(.5,.5,'No successful latency observations',transform=axes[1].transAxes,ha='center')
+        axes[2].set_ylim(0,1);fig.suptitle('V03 '+group,fontsize=13);fig.subplots_adjust(left=.07,right=.98,top=.9,bottom=.25,wspace=.25,hspace=.55)
+        ctx=[r for r in data['contexts'] if r['run_id'] in ids]
+        save(fig,'V03-'+hashlib.sha256(group.encode()).hexdigest()[:12],'V03',
+            f'{len(ids)} distinct runs; per-bin quantiles are not averaged. Gray applied bands / purple same-pair age bands are conditional, not accuracy proof. Early windows/counts in CSV. '+_caption(ctx),ctx)
+    metrics=(('selection_share','all-reservation share'),('selected_n_before_mean','inflight before selected calls'),
+        ('candidate_inflight_mean','sampled-candidate inflight'),('candidate_oldest_age_mean_ms','sampled-candidate oldest age, ms'))
+    all_rows=[r for r in data['tables']['V04'] if r['selected']]
+    maxima={m:max((r[m] for r in all_rows if r[m] is not None),default=None) for m,title in metrics}
+    for group,rows in grouped('V04').items():
+        ids=sorted({r['run_id'] for r in rows})
+        for offset in range(0,len(ids),3):
+            page=ids[offset:offset+3];current=[r for r in rows if r['run_id'] in page]
+            if not any(r[m] is not None for r in current for m,t in metrics): continue
+            fig=figure(18,3.2*len(page)+2.5);axes=fig.subplots(len(page),4,squeeze=False)
+            for i,run in enumerate(page):
+                points=[r for r in current if r['run_id']==run];replicas=sorted({r['replica_id'] for r in points})
+                windows=sorted({(r['start_s'],r['end_s']) for r in points});positions={w:j for j,w in enumerate(windows)}
+                edges=[w[0] for w in windows]+[windows[-1][1]];rpositions={r:j for j,r in enumerate(replicas)}
+                for column,(metric,title) in enumerate(metrics):
+                    ax=axes[i,column];ax.set_title(title+'\n'+run[-12:],fontsize=10)
+                    if maxima[metric] is None:
+                        ax.axis('off');ax.text(.5,.5,'No observations',transform=ax.transAxes,ha='center');continue
+                    matrix=np.full((len(replicas),len(windows)),np.nan)
+                    for r in points:
+                        if r[metric] is not None: matrix[rpositions[r['replica_id']],positions[(r['start_s'],r['end_s'])]]=r[metric]
+                    cmap=mpl.colormaps['viridis'].with_extremes(bad='#d9d9d9')
+                    vmax=1 if metric=='selection_share' else max(1,maxima[metric])
+                    mesh=ax.pcolormesh(edges,np.arange(len(replicas)+1),np.ma.masked_invalid(matrix),cmap=cmap,vmin=0,vmax=vmax,shading='flat')
+                    tick=list(range(0,len(replicas),max(1,len(replicas)//8)));ax.set_yticks([j+.5 for j in tick],[replicas[j] for j in tick],fontsize=8)
+                    ax.set_xlabel('client measurement seconds');fig.colorbar(mesh,ax=ax,shrink=.8)
+            fig.suptitle('V04 '+group+' | global scales per metric',fontsize=13)
+            fig.subplots_adjust(left=.07,right=.98,top=.88,bottom=.2,hspace=.6,wspace=.5);ctx=[r for r in data['contexts'] if r['run_id'] in page]
+            save(fig,'V04-'+hashlib.sha256(group.encode()).hexdigest()[:12]+f'-{offset//3+1:03}','V04',
+                'Gray=unobserved, observed zero stays zero. Candidate means are decision samples, not uniform-time samples or server queue. All-receipt age counts / snapshot counts in CSV. '+_caption(ctx),ctx)
+    rows=[r for r in data['tables']['V05'] if r['selected'] and r['show_class']]
+    cells=sorted({(r['profile']+'/'+r['scenario'],r['work_class']) for r in rows})
+    colors=('#0072B2','#D55E00','#009E73','#CC79A7','#56B4E9','#E69F00','#000000','#999999')
+    for cell,work_class in cells:
+        group=[r for r in rows if r['profile']+'/'+r['scenario']==cell and r['work_class']==work_class]
+        if not any(r['duration_ns'] is not None for r in group): continue
+        fig=figure(15,6.5);axes=fig.subplots(1,2);methods=sorted({r['algorithm']+'/'+r['variant'] for r in group})
+        positive=[r['duration_ns'] for r in group if r['duration_ns'] is not None];logx=min(positive)>0 and max(positive)/min(positive)>=100
+        for i,method in enumerate(methods):
+            points=[r for r in group if r['algorithm']+'/'+r['variant']==method];ids=sorted({r['run_id'] for r in points})
+            errors={r['run_id']:r['error_fraction'] for r in points};known=[v for v in errors.values() if v is not None]
+            err='unknown' if not known else f'{min(known):.3g}–{max(known):.3g}'
+            label=f'{method}; runs={len(ids)}, error fraction={err}';plotted=False
+            for run in ids:
+                curve=sorted((r for r in points if r['run_id']==run and r['duration_ns'] is not None),key=lambda r:r['duration_ns'])
+                if not curve: continue
+                x=[curve[0]['duration_ns']/1000000]+[r['duration_ns']/1000000 for r in curve]
+                for ax,name,initial in zip(axes,('ecdf','ccdf'),(0,1)):
+                    ax.step(x,[initial]+[r[name] for r in curve],where='post',color=colors[i%len(colors)],ls=('-','--',':','-.')[(i//8)%4],
+                        alpha=.45,lw=1,label=label if not plotted else None)
+                plotted=True
+            if not plotted:
+                for ax in axes: ax.add_line(Line2D([],[],color=colors[i%len(colors)],label=label+'; no successes'))
+        for ax,title in zip(axes,('ECDF P(X ≤ x) | successes','CCDF P(X > x) | successes')):
+            ax.set_title(title);ax.set_xlabel('full-call duration, ms');ax.set_ylabel('conditional probability');ax.set_ylim(0,1);ax.grid(alpha=.2);ax.legend(fontsize=7)
+            if logx: ax.set_xscale('log')
+            else: ax.set_xlim(left=0)
+        fig.suptitle('V05 '+cell+' | work_class='+work_class,fontsize=13);fig.subplots_adjust(left=.07,right=.98,top=.85,bottom=.25,wspace=.25)
+        ctx=_context(data,cell);name=cell+'|'+work_class
+        save(fig,'V05-'+hashlib.sha256(name.encode()).hexdigest()[:12],'V05',
+            'Each line is one run; no pooled requests/CI. Error mass includes all outcomes and is not treated as success latency. '+_caption(ctx),ctx)

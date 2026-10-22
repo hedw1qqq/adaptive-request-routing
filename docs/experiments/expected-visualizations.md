@@ -2,7 +2,7 @@
 
 Графики строятся только после получения данных. Иллюстративные или искусственные curves нельзя включать в результаты без явной метки. Сейчас рисунки с результатами отсутствуют.
 
-Реализация22.10 по [ADR0045](../adr/0045-descriptive-figure-artifacts.md): общий deterministic SVG/PNG/CSV publisher и adapters V02/V07/V10/V11/V12 доступны; [verification](../development/t17-figures-verification.md). Synthetic/functional samples помечены явно, scientific figures/results не получены. V01/V03/V04/V05/V06/V08/V09 ещё not_implemented; это открытые requirements, не «нет данных» и не завершённый T17. V07 unavailable rows остаются таблицей без пустой картинки/marker0; missing nominal blocks не получают subset CI.
+Реализация22.10 по [ADR0045](../adr/0045-descriptive-figure-artifacts.md) и [ADR0046](../adr/0046-raw-event-figure-inputs.md): общий deterministic SVG/PNG/CSV publisher и adapters V02/V03/V04/V05/V07/V10/V11/V12 доступны; [event verification](../development/t17-event-figures-verification.md). Synthetic/functional samples помечены явно, scientific figures/results не получены. V01/V06/V08/V09 ещё not_implemented; это открытые requirements, не «нет данных» и не завершённый T17. V07 unavailable rows остаются таблицей без пустой картинки/marker0; missing nominal blocks не получают subset CI.
 
 | ID | График / таблица | Оси, разбиение и назначение |
 |---|---|---|
@@ -41,4 +41,4 @@ Timer workers моделируют конечный обслуживающий �
 
 Requests внутри run зависимы; resampling по blocks. Tuning и confirmatory seeds раздельны; multiple contrasts явно ограничены. Малое n и редкие tails ведут к широким CI. Неподтверждение гипотезы не доказывает нулевой эффект. Все эти ограничения должны войти в главу результатов, а не остаться только в документации стенда.
 
-V03 дополнить ранними окнами0–1/1–5/5–60s и first age-induced decision; V04 — age_changes_winner counters (не counterfactual full-trajectory эффект). E11/E11b показывать class-conditioned queue/latency и intrinsic SLO floor. V08 включает native cost/lean accounting; V12 явно разделяет measurement-limited, inconclusive и practically small.
+V03 включает ранние окна0–1/1–5/5–60s и conditional first age-induced decision; missing projection не заменяется planned timestamp. V04 использует all-receipt counters и отдельно sampled candidates, не counterfactual full-trajectory эффект. V05 ECDF/CCDF сохраняет class-conditioned successful full-call latency и error mass. E11/E11b physical class queue/occupancy и intrinsic SLO floor adapter ещё необходим. V08 включает native cost/lean accounting; V12 должен различать measurement-limited, inconclusive и practically small после реализации eligibility.
