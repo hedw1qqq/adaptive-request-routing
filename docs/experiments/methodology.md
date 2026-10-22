@@ -1,6 +1,6 @@
 # Методика исследования — protocol 2
 
-Проект протокола после аудита, **ещё не финальная preregistration**: запусков нет. Перед main T19 замораживает commit/tag, hardware, измерительную точность, n и матрицу. Canonical contrasts — [hypotheses](../research/hypotheses.md), клетки — [scenarios](scenarios.md).
+Проект протокола после аудита, **ещё не финальная preregistration**: основной серии нет. Фактические functional/preliminary calibration observations отражены в PROJECT_STATUS и не подменяют main data. Перед main T19 замораживает commit/tag, hardware, измерительную точность, n и матрицу. Canonical contrasts — [hypotheses](../research/hypotheses.md), клетки — [scenarios](scenarios.md).
 
 ## 1. Корректность и измерительная цепочка
 

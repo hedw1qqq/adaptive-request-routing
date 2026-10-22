@@ -28,4 +28,27 @@ Actual Docker settings: replica quota1e9NanoCPUs/cpuset0/memory536870912; genera
 
 ## Дальше
 
-Coarse direct rate grid, затем независимые три повтора и pass/fail bracket≤5% на каждой реплике и четырёх равных потоках; generator no-op/headroom, resource/clock monitoring, router overhead, warmup и matched pilot. V01/V08 строятся из actual inputs. C_ref сохранять только после полного методического критерия, не брать200rps из первого удачного probe. Native precision может остаться measurement-limited; это запрещает5% H2 claim, но не делает functional data фиктивными. Main/freeze требуют отдельного согласования.
+### Завершённая предварительная сетка replica-1
+
+После первого probe выполнены восемь **отдельных** runs с одинаковыми128VU,10s warmup/20s measurement,seed1001 и тем же app image ID. Планы coarse/refine/refine365 сохранены до соответствующих запусков; подбор сетки — exploratory calibration, не main preregistration. Первый32VU point не включён в эту кривую.
+
+| Target rps | Отправлено в measurement | Ошибок | Goodput rps | p99 full-call success, ms |
+|---:|---:|---:|---:|---:|
+| 200 | 4000 | 0 | 200 | 12 |
+| 300 | 6000 | 0 | 300 | 12 |
+| 350 | 7000 | 0 | 350 | 13 |
+| 365 | 7300 | 0 | 365 | 13 |
+| 375 | 7500 | 12 | 374.4 | 183 |
+| 390 | 7800 | 350 | 372.5 | 185 |
+| 400 | 8002 | 414 | 379.4 | 184 |
+| 500 | 10000 | 2274 | 386.3 | 179 |
+
+Все восемь data-quality/physical checks PASS, generator drops0; global actual86392, measurement57602sent/3050errors. Boundary pacing gaps1/run сохранены, а не объявлены drops; измерительные cohort counts не заменены интегралом offered rate. Error/SLO fractions имеют исходные знаменатели, conditional success p99 не усредняется между rates. На375rps6279SLO violations; на390/400/500 — все измерительные sends нарушают SLO, включая ошибки. Более низкий success p99 на500 относительно400 не означает улучшение качества при выросшей error fraction.
+
+В **одном run на rate** соседние365pass/375fail дают relative gap10/365≈2.74%; это не three-repeat qualification и не окончательная C_ref. Direct full-call quantiles не являются matched DAE/no_age native pilot reference для H2. Итоговая C_ref остаётся null; масштабирование этого single-node числа на4реплики не выполняется.
+
+`experiment-data/manifests/t16-direct-probes-20261022.json` связывает raw dirs/reports и figure inputs, SHA `c20874d99fa041b8526bcee86fc06aecddc42c02683b0c3786d05cb271ad7b8e`. Fresh calculation каждого run совпал с retained report; runtime identity/GOMAXPROCS1 и отсутствие owned containers/networks проверены отдельно. Это не runtime interval coverage/isolation proof.
+
+`experiment-data/analysis/direct-replica1-refined-20261022/`: analysis.json, data.csv, recipe.py, curve.png/svg, SHA256SUMS. PNG просмотрен; analysis SHA `a19d7b52c90c68e9ce3b2e647325023b71ba1606df23fdc1018d8a9cd66ef228`, PNG SHA `c9945fb1f66bc012a705a0665b17aa441008b3972043b39acd314574415b06b8`. Рецепт воспроизводится из корня `python <путь-к-recipe.py> <новый-output-dir>`; raw/source paths и hashes сохранены, final raw-file hash guards проверены. Предварительная standalone replica curve не означает завершения canonical V01: остальные replica/generator/router inputs и общая CLI integration ещё нужны. Старый coarse artifact сохранён отдельно, не перезаписан.
+
+Завершённую n1 сетку использовать как предварительный bracket; далее независимые три повтора и pass/fail bracket≤5% на каждой реплике и четырёх равных потоках; generator no-op/headroom, resource/clock monitoring, router overhead, warmup и matched pilot. V01/V08 строятся из actual inputs. C_ref сохранять только после полного методического критерия, не брать200rps из первого удачного probe. Native precision может остаться measurement-limited; это запрещает5% H2 claim, но не делает functional data фиктивными. Main/freeze требуют отдельного согласования.
