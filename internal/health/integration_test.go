@@ -19,8 +19,50 @@ import (
 	"github.com/hedw1qqq/adaptive-request-routing/routing"
 )
 
+type httpPolicyProfile struct {
+	policy  routing.PolicyID
+	variant routing.Variant
+}
+
+func httpPolicyProfiles() []httpPolicyProfile {
+	return []httpPolicyProfile{
+		{routing.RoundRobin, routing.Default}, {routing.Random, routing.Default},
+		{routing.LeastInflight, routing.Default}, {routing.P2CLIF, routing.Default},
+		{routing.P2CEWMA, routing.Default}, {routing.P2CPeakEWMA, routing.Default},
+		{routing.P2CPeakEWMA, routing.NoExplore}, {routing.P2CPeakEWMA, routing.WithAge},
+		{routing.P2CDAE, routing.Default}, {routing.P2CDAE, routing.NoAge},
+		{routing.P2CDAE, routing.Single}, {routing.P2CDAE, routing.NoExplore},
+	}
+}
+
 func TestHTTPFaultEjectionAndReadinessRecovery(t *testing.T) {
-	m, _, clock := setup(t)
+	for _, profile := range httpPolicyProfiles() {
+		t.Run(string(profile.policy)+"/"+string(profile.variant), func(t *testing.T) { httpFaultRecovery(t, profile) })
+	}
+}
+
+func httpFaultRecovery(t *testing.T, profile httpPolicyProfile) {
+	t.Helper()
+	clock := &fakeClock{now: time.Unix(100, 0)}
+	config, err := routing.ConfigFor(profile.policy, profile.variant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := routing.New(config, []routing.Replica{{ID: "a", InitiallyAvailable: true}}, routing.Options{Clock: clock, RoutingSeed: 42})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := New(DefaultConfig(), b, Options{Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := m.Close(ctx); err != nil {
+			t.Error(err)
+		}
+	})
 	var dataEvents atomic.Int64
 	p, err := replica.New(replica.Config{ID: "a", RunID: "r", Workers: 1, QueueCapacity: 1, Workload: replica.Workload{Profile: "delay", Distribution: "deterministic", Mean: time.Millisecond, Short: time.Millisecond, Long: time.Millisecond, ResponseBytes: 256}}, replica.Options{OnTerminal: func(replica.Event) { dataEvents.Add(1) }})
 	if err != nil {
@@ -31,7 +73,8 @@ func TestHTTPFaultEjectionAndReadinessRecovery(t *testing.T) {
 	defer data.Close()
 	admin := httptest.NewServer(replica.AdminHandler(p))
 	defer admin.Close()
-	h, err := router.New(router.Config{RunID: "r", Endpoints: []router.Endpoint{{ID: "a", URL: data.URL}}, Deadline: 2 * time.Second, DialTimeout: 200 * time.Millisecond, MaxInflight: 4096, RequestLimit: 4096, WorkloadProfile: "delay", ResponseBytes: 256}, m, router.Options{})
+	events := make(chan router.Terminal, 8)
+	h, err := router.New(router.Config{RunID: "r", Endpoints: []router.Endpoint{{ID: "a", URL: data.URL}}, Deadline: 2 * time.Second, DialTimeout: 200 * time.Millisecond, MaxInflight: 4096, RequestLimit: 4096, WorkloadProfile: "delay", ResponseBytes: 256}, m, router.Options{OnTerminal: func(e router.Terminal) { events <- e }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +147,19 @@ func TestHTTPFaultEjectionAndReadinessRecovery(t *testing.T) {
 	}
 	if err := p.Close(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+	for i := 0; i < 6; i++ {
+		select {
+		case e := <-events:
+			if e.CompleteError != nil || (i == 4 && (e.Reserved || e.Outcome.Attempted)) || (i != 4 && (!e.Reserved || !e.Outcome.Attempted)) {
+				t.Fatal("terminal accounting", i, e)
+			}
+		default:
+			t.Fatal("missing router terminal", i)
+		}
+	}
+	if len(events) != 0 || m.Snapshot().Inflight != 0 {
+		t.Fatal("extra terminal or retained lease")
 	}
 	if dataEvents.Load() != 5 {
 		t.Fatal("health/rejection affected data counts", dataEvents.Load())

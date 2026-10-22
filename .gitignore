@@ -22,7 +22,8 @@ __pycache__/
 *.pyc
 *.prof
 
-# Large experiment artifacts belong in the documented external archive
+# Local experimental data; independent external backup remains unfulfilled
+experiment-data/
 results/raw/
 results/tmp/
 data/prometheus/

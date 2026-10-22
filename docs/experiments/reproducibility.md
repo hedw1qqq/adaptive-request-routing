@@ -1,5 +1,11 @@
 # Воспроизводимость и форматы артефактов
 
+## Локальное хранение — решение автора22.10.2026
+
+Functional проверки и ограниченный T16 pilot выполняются на текущем ПК Windows/WSL/Docker Desktop. Данные сохранять в `experiment-data/` (правило `.gitignore`), подкаталоги functional/calibration/pilot/analysis/builds/archives/manifests. Новые runs получают свежие каталоги; raw не редактировать, исходные failed/aborted attempts сохранять. Run receipts/manifest/checksums создаются существующим pipeline; `scripts.artifact_retention archive/verify/restore` — для owned receipt trees. Старые функциональные fixtures без execution receipt имеют отдельный file inventory, не execution seal; receipt ради архива не выдумывать.
+
+На22.10 сохранены9functional raw trees, catalog-20261022.json, manifests/, SHA256SUMS-20261022 (394files snapshot) и два analysis reports; исходные tmp trees оставлены. Checksums и colocated ZIP защищают проверяемость локальной копии, но это **не независимый backup**, не scientific validity. T15 independent-backup requirement остаётся невыполненным. По разрешению автора оно не блокирует functional/limited pilot; перед main отдельно оценить storage budget и резервирование. Внешнюю backup инфраструктуру не создавать. Более ранние требования об external archive ниже применяются к полной приёмке/main и не отменяют это разрешение ограниченных локальных работ.
+
 ## Единица воспроизведения
 
 Один run = конкретный commit + resolved config + machine/environment + seeds + image digests + timeline + raw outputs. Воспроизводимость означает повторение процедуры и статистически сопоставимых эффектов, а не идентичный порядок concurrent событий.

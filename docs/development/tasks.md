@@ -263,6 +263,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T18 — Проверить интеграцию и изоляцию эксперимента
 
+22.10: [gap audit/evidence](t18-integration-verification.md) — все12profiles получили HTTP E06a/all-down/recovery и concurrent/cancel/drain checks, Go/race/vet/build/consumer PASS;7real Compose defaults по89terminals и separate cleanup audit PASS. Clean code checkout повторил actual E11 analysis. Общие scientific gates/O08 не повышены, Issue остаётся In Progress до полной приёмки; не повторять эти проверки без новых изменений. Автор выбрал текущий ПК и local-only experiment-data для functional/limited pilot; отсутствие independent backup не блокирует T16, до main оценивается отдельно.
+
 - **Описание:** короткие functional runs для всех policies, faults/cancel/all-down, dependency boundary audit.
 - **Цель:** устранить ошибки стенда до пилотных измерений.
 - **Предусловия:** политики, runner и artifact verification готовы.
