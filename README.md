@@ -116,7 +116,7 @@ Output должен быть новым и находиться вне raw/evide
 .venv/Scripts/python.exe -m analysis verify-figures --input tmp/figures-new
 ```
 
-Доступны adapters V02/V03/V04/V05/V07/V10/V11/V12. V03 строит raw send-cohort timelines, V04 различает все reservations и sampled candidate snapshots, V05 сохраняет exact grouped successful full-call ECDF и отдельную error mass. Все12IDs входят в catalog; V01/V06/V08/V09 остаются not_implemented. Missing values не заменяются curves/zero. PNG/SVG/CSV и source hashes публикуются в новом каталоге; для synthetic inputs обязательно указывать `SYNTHETIC TEST DATA`. Scientific approval не появляется при render/storage verification. [Проверки/остаток](docs/development/t17-event-figures-verification.md).
+Доступны 10 adapters: V02–V07 и V09–V12. V03–V05 используют raw events; V06 сохраняет заданную E09 α и фактическую measurement rate; V09 показывает только проверенные matched exploratory effects. Все12IDs входят в catalog; V01/V08 остаются not_implemented. Missing values не заменяются curves/zero, неполный nominal sample не получает aggregate CI. PNG/SVG/CSV и source hashes публикуются в новом каталоге; для synthetic inputs обязательно указывать `SYNTHETIC TEST DATA`. Render/storage verification не подтверждает scientific eligibility. [Проверки/остаток](docs/development/t17-secondary-verification.md).
 
 ## Честность и воспроизводимость
 

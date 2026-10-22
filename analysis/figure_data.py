@@ -7,9 +7,8 @@ from analysis.run_inputs import CORE
 from scripts.artifact_retention import index_bytes
 from scripts.validate_contracts import require
 
-PENDING={'V01':'calibration_adapter_not_implemented','V06':'saturation_adapter_not_implemented',
-    'V08':'overhead_adapter_not_implemented','V09':'ablation_adapter_not_implemented'}
-SUPPORTED=('V02','V03','V04','V05','V07','V10','V11','V12')
+PENDING={'V01':'calibration_adapter_not_implemented','V08':'overhead_adapter_not_implemented'}
+SUPPORTED=('V02','V03','V04','V05','V06','V07','V09','V10','V11','V12')
 ENDPOINTS={'H1':('violation_difference','log_goodput_ratio','error_difference'),
     'H2':('log_native_ratio','log_native_conservative_ratio','error_difference'),
     'H3':('violation_difference','log_goodput_ratio','error_difference')}
@@ -117,6 +116,7 @@ def extract_tables(report):
             scientific_conclusion=None,scientific_null_reason=comparison['scientific_null_reason'],
             summary_null_reason=comparison['summary_null_reason'],boundary_sensitive=comparison['boundary_sensitive'],
             scientific_blockers=';'.join(report['scientific_blockers'])))
+    if report.get('secondary') is not None: _secondary_tables(tables,report['secondary'])
     require(sum(len(rows) for rows in tables.values())<=1000000,'aggregate figure table row bound')
     assigned={r['run_id']:r['core_quality'] for r in tables['V11'] if r['run_id'] is not None}
     return dict(tables=tables,contexts=contexts,pending=dict(PENDING),validity_counts=dict(
@@ -173,3 +173,28 @@ def _event_tables(tables,common,data,config):
             _append(tables['V05'],base|dict(duration_ns=value,count=count,cumulative_count=cumulative,
                 ecdf=cumulative/d['success'],ccdf=(d['success']-cumulative)/d['success']))
         require(cumulative==d['success'],'ECDF histogram omits successes')
+
+
+def _secondary_tables(tables,data):
+    require(data['kind']=='secondary_exploratory_calculation' and data['scope']=='exploratory' and data['research_results'] is False and
+        data['scientific_eligibility_verified'] is False,'invalid secondary calculation header')
+    for row in data['saturation']: _append(tables['V06'],row)
+    from analysis.secondary import ENDPOINTS as secondary_endpoints
+    for group in data['ablations']:
+        common={k:group[k] for k in ('cell_key','contrast','algorithm','variant','baseline_variant','nominal_n')}
+        common.update(scope='exploratory',interval_name='full_call_duration_ns',available_n=sum(p['status']=='calculated' for p in group['points']),
+            missing_block_ids=','.join(map(str,group['missing_block_ids'])))
+        for endpoint in secondary_endpoints:
+            base=common|dict(endpoint=endpoint,scale='ratio' if endpoint.startswith('log_') else 'fraction_difference')
+            for point in group['points']:
+                effect=None if point['effects'] is None else point['effects'][endpoint];value=None if effect is None else effect['value']
+                _append(tables['V09'],base|dict(kind='paired_block',block_id=point['block_id'],batch_id=point['batch_id'],
+                    treatment_run_id=point['treatment_run_id'],comparator_run_id=point['comparator_run_id'],
+                    status=point['status'],value=None if value is None else math.exp(value) if endpoint.startswith('log_') else _finite(value),
+                    window_s=point.get('window_s'),treatment_policy=point.get('treatment_policy'),comparator_policy=point.get('comparator_policy'),
+                    treatment_counts=point.get('treatment_counts'),comparator_counts=point.get('comparator_counts'),
+                    null_reason=point['null_reason'] if effect is None else effect['reason']))
+            summary=None if group['summary'] is None else group['summary'][endpoint];ci=None if summary is None else summary['ci95']
+            _append(tables['V09'],base|dict(kind='aggregate',value=None if summary is None else _finite(summary['point']),
+                ci_lower=None if ci is None else _finite(ci['lower']),ci_upper=None if ci is None else _finite(ci['upper']),
+                null_reason=group['summary_null_reason'] if summary is None else summary['null_reason']))

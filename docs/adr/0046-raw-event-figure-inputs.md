@@ -1,5 +1,7 @@
 # ADR0046 — raw inputs для V03/V04/V05
 
+Актуализация: [ADR0048](0048-secondary-analysis-figures.md) реализует V06/V09; текущие not_implemented IDs — V01/V08. Ниже исходный scope данного шага, без отмены remaining acceptance requirements.
+
 Принято22.10.2026. Реализует следующие3adapters T17, без изменения policies/public Go API/protocol2. Fresh CORE audit предшествует вычислениям; missing/invalid run не получает curves. Новый analysis/event_series.py вызывается из run_inputs. Derived series/distributions сохраняются в immutable analysis artifact, renderer не открывает произвольные raw paths из cached JSON.
 
 Analysis-only reader memoizes hash-verified JSONL rows по имени; schema при необходимости проверяется дополнительно. Unique input records ограничены existing max_events; одинаковый stream не расходует лимит повторно для transitions/age/figures. Rows read-only внутри analysis, cache живёт только один run call; финальные source/raw inventory guards сохраняются. Verify_run и его admission semantics не меняются. Это согласованный snapshot, не доверие cached внешнему report. Tests обязаны проверить reuse/schema/unique-record budget/late mutation.

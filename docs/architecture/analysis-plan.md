@@ -106,3 +106,7 @@ Step1 реализован22.10: [verification](../development/t17-figures-verif
 ## Raw event adapters — scope22.10
 
 [ADR0046](../adr/0046-raw-event-figure-inputs.md): run-local memoized hash-bound reader→event_series pure calculation→run_inputs→figure_data/figures V03/V04/V05. Preserve unique-record bounds/final guards; exact target integral, actual conditional bands, full send-cohort tails and successful histogram, class counts, sparse candidate observations with explicit nulls. No raw-schema/policy changes. Tests known arithmetic/boundaries/trace sampling/hist overflow/cache and immutable CLI regression; all plots remain descriptive. Remaining V01/V06/V08/V09/physical class queue adapter/eligibility/reproduction not waived.
+
+## Secondary adapters —22.10
+
+[ADR0048](../adr/0048-secondary-analysis-figures.md), [verification](../development/t17-secondary-verification.md): fresh batches→secondary metadata/effects/nominal coverage→stored optional secondary→V06/V09 tables/render. E09 intended α/grid и actual measurement rate различаются; ablations проверяют exact registered policy deltas/common config и используют defaults из того же observed attempt. Whole-measurement exploratory endpoints не меняют primary windows. Missing nominal sample/endpoint сохраняет null, source/measurement/scientific flags не повышаются. Input order канонизирован; renderer не пересчитывает bootstrap. Остаток: V01/V08, physical class queue/occupancy, eligibility и clean reproduction.

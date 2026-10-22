@@ -75,6 +75,7 @@ def _render(stage,data,source_hash,label,output_bound):
         fig=Figure(figsize=(width,height));FigureCanvasAgg(fig);return fig
     with mpl.rc_context({'font.family':'DejaVu Sans','axes.spines.top':False,'axes.spines.right':False,'text.usetex':False,'text.parse_math':False}):
         _event_figures(data,figure,save)
+        _secondary_figures(data,figure,save)
         rows=data['tables']['V02']
         for hypothesis in sorted({r['hypothesis'] for r in rows}):
             selected=[r for r in rows if r['hypothesis']==hypothesis];variants=list(dict.fromkeys(r['variant'] for r in selected))
@@ -332,3 +333,53 @@ def _event_figures(data,figure,save):
         ctx=_context(data,cell);name=cell+'|'+work_class
         save(fig,'V05-'+hashlib.sha256(name.encode()).hexdigest()[:12],'V05',
             'Each line is one run; no pooled requests/CI. Error mass includes all outcomes and is not treated as success latency. '+_caption(ctx),ctx)
+
+
+def _secondary_figures(data,figure,save):
+    colors=('#0072B2','#D55E00','#009E73','#CC79A7','#56B4E9','#E69F00')
+    saturation=[r for r in data['tables']['V06'] if r['selected'] and r['status']=='calculated']
+    if saturation:
+        fig=figure(15,9);axes=list(fig.subplots(2,2).flat);methods=sorted({r['algorithm']+'/'+r['variant'] for r in saturation})
+        metrics=(('full_call_p99_ms','full-call success p99, ms'),('goodput_rps','send-cohort goodput, rps'),
+            ('slo_violation_fraction','SLO violation fraction'),('error_fraction','error fraction'))
+        for i,method in enumerate(methods):
+            rows=[r for r in saturation if r['algorithm']+'/'+r['variant']==method]
+            for ax,(metric,title) in zip(axes,metrics):
+                points=[r for r in rows if r[metric] is not None]
+                if points: ax.scatter([r['intended_alpha'] for r in points],[r[metric] for r in points],
+                    color=colors[i%len(colors)],marker=('o','s','^','D')[i%4],alpha=.55,s=20,label=method+f'; runs={len(points)}')
+        grid=sorted({a for r in saturation for a in r['e09_rates']})
+        for ax,(metric,title) in zip(axes,metrics):
+            ax.set_title(title);ax.set_xlabel('intended α from declared E09 grid');ax.set_ylim(bottom=0);ax.grid(alpha=.2)
+            ax.set_xticks(grid)
+            if metric.endswith('fraction'): ax.set_ylim(0,1)
+            handles,_=ax.get_legend_handles_labels()
+            if handles: ax.legend(fontsize=8)
+            else: ax.text(.5,.5,'No successful latency observations',transform=ax.transAxes,ha='center')
+        fig.suptitle('V06 exploratory saturation | distinct run points',fontsize=13)
+        fig.subplots_adjust(left=.07,right=.98,top=.9,bottom=.24,hspace=.5,wspace=.25)
+        ids={r['run_id'] for r in saturation};ctx=[r for r in data['contexts'] if r['run_id'] in ids]
+        save(fig,'V06-saturation','V06','Declared grid, actual measurement rps/C_ref, per-rate block counts and registration references in CSV. Start rate in generic context may be warmup. No onset estimate or pooled p99/CI; α=1 is not certified capacity. '+_caption(ctx),ctx)
+    rows=data['tables']['V09']
+    for cell in sorted({r['cell_key'] for r in rows}):
+        selected=[r for r in rows if r['cell_key']==cell]
+        if not any(r['value'] is not None for r in selected): continue
+        contrasts=sorted({r['contrast'] for r in selected});endpoints=list(dict.fromkeys(r['endpoint'] for r in selected))
+        fig=figure(18,max(6,3.7+.65*len(contrasts)));axes=list(fig.subplots(1,len(endpoints),squeeze=False).flat)
+        for ax,endpoint in zip(axes,endpoints):
+            ratio=endpoint.startswith('log_');factor=1 if ratio else 100;labels=[]
+            for y,contrast in enumerate(contrasts):
+                group=[r for r in selected if r['endpoint']==endpoint and r['contrast']==contrast]
+                aggregate=next(r for r in group if r['kind']=='aggregate');labels.append(contrast+f" [{aggregate['available_n']}/{aggregate['nominal_n']}]")
+                points=[r['value'] for r in group if r['kind']=='paired_block' and r['value'] is not None]
+                for j,value in enumerate(points): ax.plot(value*factor,y+.04*(j-(len(points)-1)/2),'o',color='#0072B2',ms=4,alpha=.55)
+                if aggregate['value'] is not None: ax.plot(aggregate['value']*factor,y,'D',color='black',ms=5)
+                if aggregate['ci_lower'] is not None: ax.plot([aggregate['ci_lower']*factor,aggregate['ci_upper']*factor],[y,y],color='black',lw=1.5)
+            ax.set_yticks(range(len(contrasts)),labels if ax is axes[0] else ['']*len(labels),fontsize=8)
+            ax.axvline(1 if ratio else 0,color='.5',ls='--',lw=.8)
+            ax.set_title(endpoint.replace('log_',''),fontsize=10);ax.set_xlabel('ratio' if ratio else 'percentage-point difference');ax.grid(axis='x',alpha=.2)
+            ax.invert_yaxis()
+        fig.suptitle('V09 EXPLORATORY | '+cell+' | whole-measurement pairs',fontsize=13)
+        fig.subplots_adjust(left=.14,right=.98,top=.85,bottom=.27,wspace=.85);ctx=_context(data,cell)
+        save(fig,'V09-'+hashlib.sha256(cell.encode()).hexdigest()[:12],'V09',
+            'Blue=paired block; black=complete nominal set / exploratory 95% CI. Missing blocks forbid subset aggregate. Baseline reuse/parameters/counts/windows in CSV; no hypothesis decision. '+_caption(ctx),ctx)

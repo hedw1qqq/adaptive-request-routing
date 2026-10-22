@@ -2,7 +2,7 @@
 
 Графики строятся только после получения данных. Иллюстративные или искусственные curves нельзя включать в результаты без явной метки. Сейчас рисунки с результатами отсутствуют.
 
-Реализация22.10 по [ADR0045](../adr/0045-descriptive-figure-artifacts.md) и [ADR0046](../adr/0046-raw-event-figure-inputs.md): общий deterministic SVG/PNG/CSV publisher и adapters V02/V03/V04/V05/V07/V10/V11/V12 доступны; [event verification](../development/t17-event-figures-verification.md). Synthetic/functional samples помечены явно, scientific figures/results не получены. V01/V06/V08/V09 ещё not_implemented; это открытые requirements, не «нет данных» и не завершённый T17. V07 unavailable rows остаются таблицей без пустой картинки/marker0; missing nominal blocks не получают subset CI.
+Реализованы общий deterministic SVG/PNG/CSV publisher и10adapters V02–V07/V09–V12 по [ADR0045](../adr/0045-descriptive-figure-artifacts.md), [ADR0046](../adr/0046-raw-event-figure-inputs.md), [ADR0048](../adr/0048-secondary-analysis-figures.md); [secondary verification](../development/t17-secondary-verification.md). Synthetic/functional samples помечены явно, scientific figures/results не получены. V01/V08 ещё not_implemented; это открытые requirements, не «нет данных» и не завершённый T17. V07 unavailable rows остаются таблицей без пустой картинки/marker0; missing nominal blocks не получают subset CI.
 
 | ID | График / таблица | Оси, разбиение и назначение |
 |---|---|---|
@@ -18,6 +18,8 @@
 | V10 | Per-run distribution | Все независимые точки, медианы; никаких bar-only диаграмм без разброса |
 | V11 | Validity table | Planned/valid/invalid runs, причины, drops, missing events |
 | V12 | Evidence matrix | Гипотеза → scenario → artifacts → эффект → решение |
+
+V06 показывает точки отдельных runs по intended α из canonical E09 grid, а не warmup start rate. Actual measurement rps/C_ref, registration/source metadata и per-rate n сохранены в CSV; одинаковое округление разных α не объединяет cells. Onset не оценивается автоматически. V09 whole-measurement effects — отдельные paired blocks и exploratory95%CI только при полном nominal sample; full-call p99/goodput ratios и fraction differences имеют разные units. Они не заменяют H1/H2/H3 или их fixed primary windows.
 
 На каждой фигуре: profile, algorithm exact ID/config hash, α/C_ref, N, units, n independent runs, что означает CI, reference event. Не использовать двойную ось, скрывающую ошибочные ответы за улучшением latency. Публикационные таблицы получают значения из analysis artifacts, без ручной подгонки. Палитра различима при дальтонизме, методы имеют также line styles; подпись читаема в чёрно-белой печати.
 

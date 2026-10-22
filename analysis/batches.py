@@ -5,6 +5,7 @@ from pathlib import Path
 from analysis.contrasts import check_pair_configurations,paired_effects,contrast_summary
 from analysis.run_inputs import analyze_run,CORE
 from analysis.evidence import OPTIONS,PROOF_GATES,preflight,guard_batch_evidence,provenance
+from analysis.secondary import calculate_secondary
 from scripts.artifact_retention import inventory,index_bytes,limits
 from scripts.batch_verification import verify_batch,BatchReader,plan_bytes_for_report
 from scripts.validate_contracts import require
@@ -193,6 +194,7 @@ def analyze_batches(inputs,*,max_events_per_batch=200000,max_files_per_batch=100
     comparisons={} if plan is None else {hypothesis:_summarize(hypothesis,spec,selections,
         resamples=resamples,seed=seed,structural_failure=structural_failure) for hypothesis,spec in _expected(plan).items()}
     proof=provenance(batches,comparisons)
+    secondary=calculate_secondary(batches,structural_failure=structural_failure,resamples=resamples,seed=seed)
     for root,before,audit,options in snapshots:
         guard_batch_evidence(root,audit,options,max_files=max_files_per_batch,max_bytes=max_bytes_per_batch)
     for root,before,_,_ in snapshots:
@@ -208,4 +210,4 @@ def analyze_batches(inputs,*,max_events_per_batch=200000,max_files_per_batch=100
             (['primary_nominal_coverage'] if not comparisons or any(c['missing_blocks'] for c in comparisons.values()) else [])),
         frozen_plan_sha256=plan_sha,template_sha256=templates,input_bytes=total,
         batches=sorted(batches,key=lambda b:(b['batch_id'] or '',b['audit'].get('input_inventory_sha256',''))),comparisons=comparisons,
-        comparison_null_reason='canonical_inputs_unavailable' if plan is None else None)
+        comparison_null_reason='canonical_inputs_unavailable' if plan is None else None,secondary=secondary)
