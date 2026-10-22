@@ -95,7 +95,18 @@ go run ./cmd/replica --config tmp/config.json --run-id my-run --id replica-1 --l
 go run ./cmd/router --config tmp/config.json --run-id my-run --replica-admin replica-1=http://127.0.0.1:9081 --replica-admin replica-2=http://127.0.0.1:9082 --health-file tmp/my-run-health.jsonl --trace-file tmp/my-run-trace.jsonl
 ```
 
-Пример предполагает N2 и соответствующие data URLs в config; обе replicas запускаются отдельно с разными id/listeners. Пути raw должны быть новыми. Experiment flags вместе с config запрещены; начальные состояния и timeline применяет runner через Controller, сервисы их самостоятельно не исполняют. [Точный contract и actual CLI verification](docs/development/t14-service-config-verification.md). Owned single-run доступен через run-compose; batch/repeats ещё в T14.
+Пример предполагает N2 и соответствующие data URLs в config; обе replicas запускаются отдельно с разными id/listeners. Пути raw должны быть новыми. Experiment flags вместе с config запрещены; начальные состояния и timeline применяет runner через Controller, сервисы их самостоятельно не исполняют. [Точный contract и actual CLI verification](docs/development/t14-service-config-verification.md). Owned single-run доступен через run-compose; serial batch/repeats — через run-batch с сохранёнными schedule/limits; [команды и ограничения](docs/development/batch-cli.md).
+
+## Offline analysis
+
+Для существующего closed batch создайте `tmp/analysis-inputs.json`: `{"batches":[{"root":"raw-batch"}]}`. Здесь raw находится в `tmp/raw-batch`: paths относительны inputs JSON. Для нескольких batch перечислите все descriptors; independent source/compiler/registration options описаны в [ADR0043](docs/adr/0043-immutable-analysis-cli.md).
+
+```text
+.venv/Scripts/python.exe -m analysis analyze --inputs tmp/analysis-inputs.json --output tmp/analysis-new
+.venv/Scripts/python.exe -m analysis verify --input tmp/analysis-new
+```
+
+Output должен быть новым и находиться вне raw/evidence. Analyze заново проверяет raw и публикует analysis.json/inputs.json/checksums.sha256; ошибки и unknown сохраняются. Verify подтверждает только storage integrity. Scientific precision/freeze, age/health diagnostics и figures ещё не завершены; [фактические проверки CLI](docs/development/t17-analysis-cli-verification.md). Команды не запускают нагрузку или основную серию.
 
 ## Честность и воспроизводимость
 

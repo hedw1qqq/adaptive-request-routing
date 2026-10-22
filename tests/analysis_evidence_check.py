@@ -7,7 +7,8 @@ import shutil
 from unittest.mock import patch
 
 from analysis.batches import analyze_batches,_summarize
-from scripts.artifact_retention import inventory
+from analysis.artifacts import publish_analysis,verify_analysis
+from scripts.artifact_retention import inventory,sync_directory
 from scripts.batch_verification import recorded_path
 from scripts.build_provenance import save_document
 from scripts.compiler_provenance import compiler_guard
@@ -28,7 +29,8 @@ def check(root,build_root,runner_root,output,*,repo=None,go='go'):
         runner_root=Path(runner_root).absolute(),go=go)
     evidence=base|dict(output=output/'compiler')
     descriptor=dict(root=root,recorded_root=mapping,compiler_evidence=evidence)
-    result=analyze_batches([descriptor],resamples=40)
+    result=publish_analysis([descriptor],output/'artifact',resamples=40)
+    require(verify_analysis(output/'artifact')['status']=='storage_only','publication storage check failed')
     proof=result['batches'][0]['audit']['compiler_reproduction_observation']
     require(result['provenance_gates']['compiler_reproduction']['status']=='pass' and proof['plan_jobs']==468 and
         proof['resolved_requests']==4,'actual compiler failed to reproduce primary raw identities')
@@ -65,12 +67,24 @@ def check(root,build_root,runner_root,output,*,repo=None,go='go'):
         except ValueError: pass
         else: raise ValueError('late compiler mutation survived analysis')
     require(changed,'negative fixture never reached a valid compiler capture')
+    staged=base|dict(output=output/'staged-compiler');changed_after_stage=False
+    def mutate_after_stage(path):
+        nonlocal changed_after_stage
+        sync_directory(path)
+        if Path(path).name=='artifact':
+            with (Path(staged['output'])/'replay.stdout').open('ab') as stream: stream.write(b' ')
+            changed_after_stage=True
+    with patch('analysis.artifacts.sync_directory',side_effect=mutate_after_stage):
+        try: publish_analysis([descriptor|dict(compiler_evidence=staged)],output/'late-artifact',resamples=40)
+        except ValueError: pass
+        else: raise ValueError('compiler mutation after staging survived publication')
+    require(changed_after_stage and not (output/'late-artifact').exists(),'late publication negative did not reach staged artifact')
     require(inventory(root,verify_receipts=False)==before,'source compiler analysis changed raw')
     compiler_guard(evidence,proof)
     save_document(output/'analysis.json',dict(fixture_kind='synthetic_test_fixture',**result))
     summary=dict(compiler_reproduction='pass',plan_jobs=proof['plan_jobs'],resolved_requests=proof['resolved_requests'],
         raw_unchanged=True,cached_capture='rejected_before_audit',corrupt_runner='blocked_with_all_run_reports',
-        late_capture='rejected',source_verified=False,
+        late_capture='rejected',after_staging_capture='rejected_without_publication',artifact_verification='storage_only',source_verified=False,
         research_results=False,analysis_sha256=hashlib.sha256((output/'analysis.json').read_bytes()).hexdigest())
     save_document(output/'summary.json',summary);print(json.dumps(summary,sort_keys=True))
 

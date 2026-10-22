@@ -118,7 +118,7 @@ def analyze_batches(inputs,*,max_events_per_batch=200000,max_files_per_batch=100
         owned_projects={run['project'] for run in audit['runs'].values()}
         require(not (projects & owned_projects),'duplicate project identity across batches')
         projects.update(owned_projects)
-        result=dict(batch_id=audit['batch_id'],audit=audit,blocks=[],run_calculations={})
+        result=dict(input_root=str(root),batch_id=audit['batch_id'],audit=audit,blocks=[],run_calculations={})
         batches.append(result)
         states=[audit['gates'][name]['status'] for name in STRUCTURE]
         ready=all(value=='pass' for value in states) and not any(audit['gates'][name]['status']=='fail' for name in PROOF_GATES)
