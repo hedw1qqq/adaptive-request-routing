@@ -51,7 +51,7 @@ def _inputs(values,destination):
 
 
 def _sources():
-    files=sorted([*ROOT.glob('analysis/*.py'),*ROOT.glob('scripts/*.py'),*ROOT.glob('schemas/**/*.json'),ROOT/'requirements/schema.lock'])
+    files=sorted([*ROOT.glob('analysis/*.py'),*ROOT.glob('scripts/*.py'),*ROOT.glob('schemas/**/*.json'),*ROOT.glob('requirements/*.lock')])
     require(len(files)<=512,'analyzer source file bound');entries=[];total=0
     for path in files:
         digest=hashlib.sha256();size=0
@@ -135,4 +135,4 @@ def verify_analysis(root,*,max_bytes=OUTPUT_BYTES):
     require(isinstance(inputs['batches'],list) and 1<=len(inputs['batches'])<=128 and
         set(inputs['analysis_options'])==set(DEFAULTS),'invalid stored inputs')
     return dict(status='storage_only',research_results=False,scientific_eligibility_verified=False,
-        analysis_sha256=hashes[0].split()[0],bytes=total+len(checksum))
+        analysis_sha256=hashes[0].split()[0],inputs_sha256=hashes[1].split()[0],bytes=total+len(checksum))

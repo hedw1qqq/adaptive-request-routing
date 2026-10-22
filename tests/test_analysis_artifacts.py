@@ -18,7 +18,7 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 def resign(root):
-    (root/'checksums.sha256').write_text(''.join(hashlib.sha256((root/n).read_bytes()).hexdigest()+'  '+n+'\n' for n in FILES),encoding='ascii')
+    (root/'checksums.sha256').write_bytes(''.join(hashlib.sha256((root/n).read_bytes()).hexdigest()+'  '+n+'\n' for n in FILES).encode('ascii'))
 
 
 class AnalysisArtifactTests(unittest.TestCase):
@@ -45,7 +45,7 @@ class AnalysisArtifactTests(unittest.TestCase):
             with self.assertRaises(ValueError): verify_analysis(out)
             (out/'analysis.json').write_bytes(original);value=read(out,'analysis.json');value['h1_eligible']=True
             doc(out,'analysis.json',value);resign(out)
-            with self.assertRaises(ValueError): verify_analysis(out)
+            with self.assertRaisesRegex(ValueError,'header/science flags'): verify_analysis(out)
 
     def test_destination_preflight_rejects_overlap_and_cached_inputs_before_analysis(self):
         with tempfile.TemporaryDirectory() as tmp:

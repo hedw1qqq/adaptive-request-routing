@@ -4,6 +4,8 @@
 
 ## Offline verification native и batch artifacts
 
+Figure API: `analysis.figures.render_figures(source,destination,*,data_label,max_input_bytes=64MiB,max_output_bytes=64MiB)` читает immutable analysis artifact, а не cached-report approval. CLI `python -m analysis figures --input <analysis> --output <new-dir> --data-label <label>` / `verify-figures --input <figures>`; storage-only verifier. Catalog12IDs, пока5implemented adapters, contexts/CSV/PNG/SVG/late guards/limits — [ADR0045](../adr/0045-descriptive-figure-artifacts.md). `verify_analysis` теперь возвращает также inputs_sha256, чтобы изменение payload при равном размере не проходило late guard. Analyzer fingerprints охватывают все requirements/*.lock; это observed-file fingerprints, не loaded-code attestation.
+
 Offline analysis: `analysis.artifacts.publish_analysis(inputs,destination,*,max_output_bytes=256MiB,**analysis_options)` выполняет fresh analyze_batches и atomic no-replace publication после повторных raw/external guards. `verify_analysis(root,*,max_bytes=256MiB)` — storage-only, не scientific/current-source verification. CLI: `python -m analysis analyze --inputs <descriptors.json> --output <new-directory>` / `verify --input <artifact>`. Descriptors relative paths, flags/defaults/limits,3file layout и source-fingerprint boundary — [ADR0043](../adr/0043-immutable-analysis-cli.md). Batch calculation включает input_root для однозначного join с normalized descriptors; cached reports не inputs.
 
 File-only retention не сохраняет пустые directories: отсутствующий runs/ означает empty retained set; ledger-driven checks отсутствующих attempted payloads действуют полностью. Zero-dispatch restore не создаёт synthetic files или runs. [Проверка](../development/t15-retention-verification.md).

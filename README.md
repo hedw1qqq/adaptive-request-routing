@@ -106,7 +106,17 @@ go run ./cmd/router --config tmp/config.json --run-id my-run --replica-admin rep
 .venv/Scripts/python.exe -m analysis verify --input tmp/analysis-new
 ```
 
-Output должен быть новым и находиться вне raw/evidence. Analyze заново проверяет raw и публикует analysis.json/inputs.json/checksums.sha256; ошибки и unknown сохраняются. Verify подтверждает только storage integrity. Scientific precision/freeze, age/health diagnostics и figures ещё не завершены; [фактические проверки CLI](docs/development/t17-analysis-cli-verification.md). Команды не запускают нагрузку или основную серию.
+Output должен быть новым и находиться вне raw/evidence. Analyze заново проверяет raw и публикует analysis.json/inputs.json/checksums.sha256; ошибки и unknown сохраняются. Verify подтверждает только storage integrity. Scientific precision/freeze и полный V01–V12 ещё не завершены; [фактические проверки CLI](docs/development/t17-analysis-cli-verification.md). Команды не запускают нагрузку или основную серию.
+
+Статические figures требуют дополнительных exact dependencies:
+
+```text
+.venv/Scripts/python.exe -m pip install -r requirements/analysis.lock
+.venv/Scripts/python.exe -m analysis figures --input tmp/analysis-new --output tmp/figures-new --data-label "DESCRIPTIVE FUNCTIONAL DATA"
+.venv/Scripts/python.exe -m analysis verify-figures --input tmp/figures-new
+```
+
+Доступны adapters V02/V07/V10/V11/V12. Все12IDs входят в catalog; оставшиеся7честно not_implemented, missing values не заменяются curves/zero. PNG/SVG/CSV и source hashes публикуются в новом каталоге; для synthetic inputs обязательно указывать `SYNTHETIC TEST DATA`. Scientific approval не появляется при render/storage verification. [Проверки/остаток](docs/development/t17-figures-verification.md).
 
 ## Честность и воспроизводимость
 

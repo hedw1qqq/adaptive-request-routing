@@ -2,6 +2,8 @@
 
 Графики строятся только после получения данных. Иллюстративные или искусственные curves нельзя включать в результаты без явной метки. Сейчас рисунки с результатами отсутствуют.
 
+Реализация22.10 по [ADR0045](../adr/0045-descriptive-figure-artifacts.md): общий deterministic SVG/PNG/CSV publisher и adapters V02/V07/V10/V11/V12 доступны; [verification](../development/t17-figures-verification.md). Synthetic/functional samples помечены явно, scientific figures/results не получены. V01/V03/V04/V05/V06/V08/V09 ещё not_implemented; это открытые requirements, не «нет данных» и не завершённый T17. V07 unavailable rows остаются таблицей без пустой картинки/marker0; missing nominal blocks не получают subset CI.
+
 | ID | График / таблица | Оси, разбиение и назначение |
 |---|---|---|
 | V01 | Capacity curves | Offered rps против goodput, p99 и errors; direct/router отдельные panels |

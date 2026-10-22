@@ -31,7 +31,7 @@ def plan_fixture():
 
 
 def paired_blocks(hypothesis='H1'):
-    cell='delay/E01' if hypothesis=='H2' else 'delay/E05a';width=300000000000 if hypothesis=='H2' else 5000000000
+    cell='delay/E01' if hypothesis=='H2' else 'delay/E05a';width=300000000000 if hypothesis=='H2' else 60000000000 if hypothesis=='H3' else 5000000000
     variants=('nominal',) if hypothesis=='H2' else VARIANTS
     result={}
     for block in range(2001,2011):

@@ -222,6 +222,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T17 — Реализовать проверяемую аналитику
 
+22.10 figure pipeline step1 готов: [ADR0045](../adr/0045-descriptive-figure-artifacts.md), [evidence](t17-figures-verification.md).7new/307full Python tests OK/1Windows skip; final focused/render checks после nonnegative axes/PNG metadata. Implemented adapters V02/V07/V10/V11/V12; остальные7IDs и complete eligibility/clean reproduction открыты. Реальные retained artifacts и явно labelled synthetic DTOs проверены без workload runs; publication/verify только descriptive/storage. T17 IP, не закрывать по5adapters.
+
 22.10 age/health clock diagnostics готовы: [ADR0044](../adr/0044-router-clock-diagnostics.md), [evidence](t17-router-diagnostics-verification.md).10new/300full Python tests OK/1Windows skip,23focused после metadata annotation, Linux focused Go race и actual DTO cross-language check;8canonical configs/retained raw/immutable CLI regression проверены. Conditional translation не absolute accuracy; first-age ambiguity/censoring и health absence различаются. Далее complete eligibility/V01–V12/clean reproduction; T17 IP.
 
 22.10 immutable analysis CLI готов: [ADR0043](../adr/0043-immutable-analysis-cli.md), [evidence](t17-analysis-cli-verification.md).9new/290full Python tests OK/1Windows skip; raw/evidence/output preflight, no overwrite, exact repeatability, late raw/source/capture rejection после staging/fsync и actual CLI batches проверены. Verify только storage; independent precision/measurement/freeze/exclusions не подтверждены. Далее eligibility, age/health clocks и V01–V12/clean reproduction; T17 IP.

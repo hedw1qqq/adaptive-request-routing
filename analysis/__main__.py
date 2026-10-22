@@ -37,16 +37,29 @@ def main():
     for key,default in DEFAULTS.items(): analyze.add_argument('--'+key.replace('_','-'),type=int,default=default)
     analyze.add_argument('--max-output-bytes',type=int,default=OUTPUT_BYTES)
     verify=commands.add_parser('verify');verify.add_argument('--input',required=True,type=Path);verify.add_argument('--max-bytes',type=int,default=OUTPUT_BYTES)
+    figures=commands.add_parser('figures');figures.add_argument('--input',required=True,type=Path);figures.add_argument('--output',required=True,type=Path)
+    figures.add_argument('--data-label',default='DESCRIPTIVE DATA');figures.add_argument('--max-input-bytes',type=int,default=64<<20)
+    figures.add_argument('--max-output-bytes',type=int,default=64<<20)
+    stored=commands.add_parser('verify-figures');stored.add_argument('--input',required=True,type=Path);stored.add_argument('--max-bytes',type=int,default=64<<20)
     args=parser.parse_args()
     try:
         if args.command=='verify': result=verify_analysis(args.input,max_bytes=args.max_bytes)
+        elif args.command=='verify-figures':
+            from analysis.figures import verify_figures
+            result=verify_figures(args.input,max_bytes=args.max_bytes)
+        elif args.command=='figures':
+            from analysis.figures import render_figures
+            catalog=render_figures(args.input,args.output,data_label=args.data_label,max_input_bytes=args.max_input_bytes,max_output_bytes=args.max_output_bytes)
+            result=dict(status='descriptive_figures_published',research_results=False,
+                rendered_ids=[e['id'] for e in catalog['entries'] if e['status']=='rendered'],
+                pending_ids=[e['id'] for e in catalog['entries'] if e['status']=='not_implemented'])
         else:
             report=publish_analysis(load_inputs(args.inputs),args.output,max_output_bytes=args.max_output_bytes,
                 **{key:getattr(args,key) for key in DEFAULTS})
             result=dict(status='descriptive_published',research_results=False,batches=len(report['batches']),
                 comparisons=len(report['comparisons']),output=str(args.output.absolute()))
         print(json.dumps(result,sort_keys=True,allow_nan=False));return 0
-    except (OSError,ValueError,KeyError,TypeError) as error:
+    except (OSError,ValueError,KeyError,TypeError,ImportError,ArithmeticError) as error:
         print('analysis: '+str(error),file=sys.stderr);return 2
 
 
