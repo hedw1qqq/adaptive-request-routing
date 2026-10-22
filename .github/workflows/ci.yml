@@ -44,6 +44,10 @@ jobs:
         run: |
           ARR_CONTROL_FIXTURE_DIR="$RUNNER_TEMP/control-fixtures" go test ./internal/experiment -run Controller -count=1
           python -m tests.control_timeline_check --input "$RUNNER_TEMP/control-fixtures"
+      - name: Go Recorder and Python conditional router diagnostics
+        run: |
+          ARR_ROUTER_DIAGNOSTIC_FIXTURE_DIR="$RUNNER_TEMP/router-diagnostic-fixture" go test -race ./internal/observability -run '^TestRouterDiagnosticFixtureExport$' -count=1
+          python -m tests.router_diagnostic_check --input "$RUNNER_TEMP/router-diagnostic-fixture" --output "$RUNNER_TEMP/router-diagnostic-check"
       - name: Go/Python canonical batch attempt contracts
         run: |
           ARR_BATCH_AUDIT_FIXTURE_DIR="$RUNNER_TEMP/canonical-batch-audit" go test -race ./internal/experiment -run '^TestBatchAuditCanonicalFixtureExport$' -count=1 -v

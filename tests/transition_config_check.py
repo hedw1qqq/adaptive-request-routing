@@ -24,6 +24,14 @@ def check(executable,output):
             evidence_prefix=output/scenario)
         require(not stderr,'resolver stderr');resolution=parse_document(stdout.decode('utf-8'));validate_document('job-resolution',resolution)
         raw=output/('raw-'+scenario);primary_raw(raw,resolution=resolution);result=analyze_run(raw)
+        diagnostic=result['router_diagnostics']
+        require(diagnostic['status']=='calculated' and diagnostic['calculation']['clock_translation']['status']=='conditional',
+            'router/client diagnostic join unavailable')
+        require(diagnostic['calculation']['measurement_age_counts']['client_attempts']==result['measurement']['counts']['sent'] and
+            diagnostic['calculation']['sampled_traces']['records']==0 and diagnostic['calculation']['time_alignment_verified'] is False,
+            'router diagnostic counts/source assumptions mismatch')
+        require(all(e['age']['status']=='right_censored' for e in diagnostic['calculation']['events']),
+            'zero-age synthetic fixture manufactured first decision')
         if scenario=='E08':
             require(result['status']=='descriptive_calculated' and result['periodic']['status']=='calculated','periodic raw/config join failed')
             calculation=result['periodic']['calculation']

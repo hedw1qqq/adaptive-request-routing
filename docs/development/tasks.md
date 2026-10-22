@@ -222,6 +222,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T17 — Реализовать проверяемую аналитику
 
+22.10 age/health clock diagnostics готовы: [ADR0044](../adr/0044-router-clock-diagnostics.md), [evidence](t17-router-diagnostics-verification.md).10new/300full Python tests OK/1Windows skip,23focused после metadata annotation, Linux focused Go race и actual DTO cross-language check;8canonical configs/retained raw/immutable CLI regression проверены. Conditional translation не absolute accuracy; first-age ambiguity/censoring и health absence различаются. Далее complete eligibility/V01–V12/clean reproduction; T17 IP.
+
 22.10 immutable analysis CLI готов: [ADR0043](../adr/0043-immutable-analysis-cli.md), [evidence](t17-analysis-cli-verification.md).9new/290full Python tests OK/1Windows skip; raw/evidence/output preflight, no overwrite, exact repeatability, late raw/source/capture rejection после staging/fsync и actual CLI batches проверены. Verify только storage; independent precision/measurement/freeze/exclusions не подтверждены. Далее eligibility, age/health clocks и V01–V12/clean reproduction; T17 IP.
 
 22.10 E08 lag/oscillation/overshoot и post-event overshoot готовы по [ADR0042](../adr/0042-temporal-diagnostics.md), [evidence](t17-periodic-verification.md).281full Python tests OK (1 Windows skip);8Go-config synthetic scenarios,96periodic bins/16plateaus/8cycles, known10s lag, missing/constant/ties/end-tail и late mutation проверены. Это descriptive diagnostics, не scientific accuracy/causal delay. Далее eligibility, age/health clocks, immutable CLI/V01–V12; T17 IP.
