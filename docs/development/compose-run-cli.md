@@ -34,6 +34,24 @@ Linux использует те же flags и ELF binary (`go build -o tmp/exper
 
 ## Контракт и завершение
 
+Краткий **functional E11 class check** использует тот же build/run/audit workflow выше, с производным config:
+
+```powershell
+$classConfig = Get-Content examples/functional-compose.json -Raw | ConvertFrom-Json
+$classConfig.experiment_id = 'functional_e11_class'
+$classConfig.scenario = 'E11'
+$classConfig.workload.distribution = 'mixture'
+$classConfig.workload.short_ms = 5
+$classConfig.workload.long_ms = 105
+$classConfig.workload.long_fraction = 0.05
+$classConfig.arrivals.reference_capacity_rps = 100
+$classConfigPath = Join-Path (Get-Location) 'tmp/functional-e11-new.json'
+if (Test-Path -LiteralPath $classConfigPath) { throw 'Use a fresh config path' }
+[IO.File]::WriteAllText($classConfigPath, ($classConfig | ConvertTo-Json -Depth 30), [Text.UTF8Encoding]::new($false))
+```
+
+Подставить этот config в `resolve`, оставить3s stage/30rps из example и requested warmup1s; `run-compose` purpose=functional/timeout5m, затем обычный independent audit. C_ref=100 — functional placeholder, не calibration. После terminal receipt `analysis.run_inputs.analyze_run(root)` даёт physical_classes; premature live raw не анализировать. Startup/collection/cleanup входят в wall budget сверх4s traffic; aborted attempts сохранять отдельно, не считать successful repeats. Это проверка pipeline, не canonical300s E11/pilot/main. Class/clock semantics — [ADR0049](../adr/0049-physical-class-diagnostics.md); фактические два attempts22.10 — PROJECT_STATUS.
+
 Required: resolution/output/context/app-image/purpose=functional/aux-cpus. Optional source-root default `.`, aux-memory-mb512/aux-gomaxprocs1, uid/gid, timeout5m, admin-timeout1s, docker-timeout5s, cleanup-timeout3m, artifact-budget-bytes64MiB. Timeouts ограничены как в RunCompose. Images читаются из строгого infra/images.lock.json schema1/linux-amd64: unknown/case aliases/duplicate keys/не pinned reference отклоняются. Auxiliary requests относятся к relay/diagnostics, app scientific settings берутся только из Config.
 
 Project name random arr-run12hex; host ports distinct и зарезервированы вместе, освобождаются перед RunCompose. Bind race — invalid без нового port/project retry. Actual ports и full identities сохраняются в compose/admin/ownership artifacts. Владелец не удаляет чужие IDs или внешнее поколение процесса.

@@ -52,6 +52,8 @@ def extract_tables(report):
             event_data=c.get('event_series')
             if event_data and event_data['status']=='calculated':
                 _event_tables(tables,common,event_data,cfg)
+            physical=c.get('physical_classes')
+            if physical and physical['status'] in ('calculated','unavailable','invalid'): _class_tables(tables,common,physical,cfg)
             if m is not None:
                 values=dict(full_call_p99_ms=None if m['full_call_success']['p99_ns'] is None else m['full_call_success']['p99_ns']/1000000,
                     native_http_p99_ms=None if m['native_http_success']['p99_ns'] is None else m['native_http_success']['p99_ns']/1000000,
@@ -162,7 +164,7 @@ def _event_tables(tables,common,data,config):
     for d in data['distributions']:
         # Every class remains in the table; deterministic workloads need only the all-class curve.
         show=d['work_class']=='all' or config['workload']['distribution']=='mixture'
-        base=common|dict(work_class=d['work_class'],show_class=show,interval_name=d['interval_name'],
+        base=common|dict(kind='client_ecdf',work_class=d['work_class'],show_class=show,interval_name=d['interval_name'],
             sent=d['sent'],success=d['success'],error=d['error'],error_fraction=d['error_fraction'],null_reason=d['null_reason'])
         if d['histogram'] is None:
             _append(tables['V05'],base|dict(duration_ns=None,count=None,cumulative_count=None,ecdf=None,ccdf=None));continue
@@ -198,3 +200,24 @@ def _secondary_tables(tables,data):
             _append(tables['V09'],base|dict(kind='aggregate',value=None if summary is None else _finite(summary['point']),
                 ci_lower=None if ci is None else _finite(ci['lower']),ci_upper=None if ci is None else _finite(ci['upper']),
                 null_reason=group['summary_null_reason'] if summary is None else summary['null_reason']))
+
+
+def _class_tables(tables,common,data,config):
+    require(data['kind']=='physical_class_calculation' and data['research_results'] is False and data['time_alignment_verified'] is False,
+        'invalid physical class calculation header')
+    exposure=data['nominal_requested_service_exposure'];overall=data['overall']
+    for group in data['classes']:
+        p=group['physical'];client=group['client']
+        _append(tables['V05'],common|dict(kind='physical_class',show_class=False,work_class=group['work_class'],status=data['status'],
+            interval_name='replica_local_queue_and_service_duration_ns',duration_ns=None,count=None,cumulative_count=None,ecdf=None,ccdf=None,
+            client_sent=client['counts']['sent'],client_errors=client['counts']['error'],
+            client_slo_violations=client['counts']['slo_violations'],physical_started=p['observed_started'],physical_not_started=p['observed_not_started'],
+            physical_outcomes=p['physical_outcomes'],queue_n=p['queue']['n'],queue_null_reason=p['queue']['null_reason'],
+            queue_p50_ms=None if p['queue']['p50_ns'] is None else p['queue']['p50_ns']/1000000,
+            queue_p95_ms=None if p['queue']['p95_ns'] is None else p['queue']['p95_ns']/1000000,
+            queue_p99_ms=None if p['queue']['p99_ns'] is None else p['queue']['p99_ns']/1000000,
+            service_sum_ns=p['service_sum_ns'],cohort_service_time_share=group['cohort_service_time_share'],share_null_reason=group['share_null_reason'],
+            overall_error_fraction=overall['error_fraction'],overall_slo_violation_fraction=overall['slo_violation_fraction'],
+            nominal_target_exposure_fraction=exposure['target_fraction'],nominal_observed_exposure_fraction=exposure['observed_fraction'],
+            nominal_exposure_null_reason=exposure['null_reason'],slo_ms=config['observations']['slo_ms'],
+            null_reason=data['null_reason'],sample_basis=p['sample_basis']))

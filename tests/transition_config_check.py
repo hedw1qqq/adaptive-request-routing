@@ -30,6 +30,13 @@ def check(executable,output):
             series['time_alignment_verified'] is False,'event-series cohort/uncertainty mismatch')
         require(len(series['bins'])==(96 if scenario=='E08' else 72 if scenario=='E07' else 60) and
             all(b['target']['mean_rate_rps']>0 for b in series['bins']),'wrong event-series grid/target integral')
+        if scenario in ('E11','E11b'):
+            physical=result['physical_classes']
+            require(physical['status']=='calculated' and physical['overall']['sent']==measurement['counts']['sent'] and
+                sum(c['client']['counts']['sent'] for c in physical['classes'])==measurement['counts']['sent'],
+                'physical class cohort count mismatch')
+            require(physical['nominal_requested_service_exposure']['target_fraction']==(.05 if scenario=='E11' else 0) and
+                physical['time_window_occupancy'] is None,'nominal class exposure or clock semantics mismatch')
         diagnostic=result['router_diagnostics']
         require(diagnostic['status']=='calculated' and diagnostic['calculation']['clock_translation']['status']=='conditional',
             'router/client diagnostic join unavailable')

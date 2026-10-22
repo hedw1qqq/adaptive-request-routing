@@ -76,6 +76,7 @@ def _render(stage,data,source_hash,label,output_bound):
     with mpl.rc_context({'font.family':'DejaVu Sans','axes.spines.top':False,'axes.spines.right':False,'text.usetex':False,'text.parse_math':False}):
         _event_figures(data,figure,save)
         _secondary_figures(data,figure,save)
+        _class_figures(data,figure,save)
         rows=data['tables']['V02']
         for hypothesis in sorted({r['hypothesis'] for r in rows}):
             selected=[r for r in rows if r['hypothesis']==hypothesis];variants=list(dict.fromkeys(r['variant'] for r in selected))
@@ -383,3 +384,39 @@ def _secondary_figures(data,figure,save):
         fig.subplots_adjust(left=.14,right=.98,top=.85,bottom=.27,wspace=.85);ctx=_context(data,cell)
         save(fig,'V09-'+hashlib.sha256(cell.encode()).hexdigest()[:12],'V09',
             'Blue=paired block; black=complete nominal set / exploratory 95% CI. Missing blocks forbid subset aggregate. Baseline reuse/parameters/counts/windows in CSV; no hypothesis decision. '+_caption(ctx),ctx)
+
+
+def _class_figures(data,figure,save):
+    rows=[r for r in data['tables']['V05'] if r.get('kind')=='physical_class' and r['selected'] and r['status']=='calculated']
+    for cell in sorted({r['profile']+'/'+r['scenario'] for r in rows}):
+        current=[r for r in rows if r['profile']+'/'+r['scenario']==cell]
+        if not any(r['client_sent'] for r in current): continue
+        methods=sorted({r['algorithm']+'/'+r['variant'] for r in current});fig=figure(17,7);axes=fig.subplots(1,3)
+        for i,method in enumerate(methods):
+            group=[r for r in current if r['algorithm']+'/'+r['variant']==method]
+            for name,color,offset in (('short','#0072B2',-.08),('long','#D55E00',.08)):
+                points=[r['queue_p99_ms'] for r in group if r['work_class']==name and r['queue_p99_ms'] is not None]
+                for j,value in enumerate(points): axes[0].plot(i+offset,value,'o',color=color,alpha=.55,ms=4,label=name if i==0 and j==0 else None)
+            long=[r for r in group if r['work_class']=='long']
+            for r in long:
+                if r['cohort_service_time_share'] is not None: axes[1].plot(i,r['cohort_service_time_share'],'o',color='#D55E00',alpha=.55,ms=4)
+            for metric,label,color,marker,offset in (
+                ('overall_slo_violation_fraction','client SLO fraction','#0072B2','o',-.12),
+                ('overall_error_fraction','client error fraction','#D55E00','x',-.04),
+                ('nominal_observed_exposure_fraction','observed nominal service>L','#009E73','s',.04),
+                ('nominal_target_exposure_fraction','configured target exposure','#000000','_',.12)):
+                for j,r in enumerate(long):
+                    if r[metric] is not None: axes[2].plot(i+offset,r[metric],marker,color=color,alpha=.55,ms=5,label=label if i==0 and j==0 else None)
+        labels=[method+f" (n={len({r['run_id'] for r in current if r['algorithm']+'/'+r['variant']==method})})" for method in methods]
+        for ax,title,unit in zip(axes,('started-attempt queue p99','long cohort service-time share','client outcomes / nominal exposure'),('replica-local ms','fraction of recorded service time','fraction of client send cohort')):
+            ax.set_title(title,fontsize=11);ax.set_ylabel(unit);ax.set_xticks(range(len(methods)),labels,rotation=25,ha='right',fontsize=8)
+            ax.set_xlim(-.5,len(methods)-.5)
+            ax.grid(axis='y',alpha=.2);ax.set_ylim(bottom=0)
+            handles,_=ax.get_legend_handles_labels()
+            if handles: ax.legend(fontsize=7)
+            if not ax.get_lines(): ax.text(.5,.5,'No observed samples',transform=ax.transAxes,ha='center')
+        axes[1].set_ylim(0,1);axes[2].set_ylim(0,1);ctx=_context(data,cell)
+        fig.suptitle('V05 physical class diagnostics | '+cell,fontsize=13)
+        fig.subplots_adjust(left=.07,right=.98,top=.87,bottom=.31,wspace=.35)
+        save(fig,'V05-physical-'+hashlib.sha256(cell.encode()).hexdigest()[:12],'V05',
+            'One point per run; no request-level CI. Started errors contribute service time; non-started stages stay null. Cohort share is not time-window utilization or CPU time. Nominal exposure is configured base service, not a measured SLO bound. '+_caption(ctx),ctx)
