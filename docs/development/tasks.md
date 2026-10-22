@@ -222,6 +222,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T17 — Реализовать проверяемую аналитику
 
+22.10 E08 lag/oscillation/overshoot и post-event overshoot готовы по [ADR0042](../adr/0042-temporal-diagnostics.md), [evidence](t17-periodic-verification.md).281full Python tests OK (1 Windows skip);8Go-config synthetic scenarios,96periodic bins/16plateaus/8cycles, known10s lag, missing/constant/ties/end-tail и late mutation проверены. Это descriptive diagnostics, не scientific accuracy/causal delay. Далее eligibility, age/health clocks, immutable CLI/V01–V12; T17 IP.
+
 22.10 operational stabilization/censoring готов: [evidence](t17-transitions-verification.md), [ADR0041](../adr/0041-operational-stabilization.md).9new/272full Python tests OK;7Go scenarios/12synthetic transitions/whole-batch regression и retained functional raw проверены. Stable/unknown/failed reference, observed0/right-censored/unavailable и future-reference timing различаются; source/scientific gates не повышены. Далее eligibility, E08/age/health diagnostics, immutable CLI/figures; T17 IP.
 
 21.10 external provenance glue готов: [evidence](t17-analysis-evidence-verification.md), [ADR0040](../adr/0040-analysis-external-provenance.md).7new focused/263full Python tests OK; actual compiler replay и retained source binding, known/cached/late proof failures и reference mutation проверены. Source/pair flags отражают доказанное происхождение, не nominal coverage/precision/scientific decision. Далее measurement/exclusion/freeze eligibility, stabilization/censoring/immutable CLI/figures; T17 IP.

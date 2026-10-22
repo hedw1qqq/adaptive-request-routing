@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from analysis.run_inputs import analyze_run
+from analysis.periodic_inputs import analyze_periodic
 from analysis.cohorts import summarize_cohort
 from scripts.artifact_retention import inventory
 from scripts.verify_run import verify_run
@@ -27,6 +28,7 @@ class RunInputTests(unittest.TestCase):
             self.assertIn('precision',result['scientific_blockers'])
             self.assertIsNone(result['scientific_conclusion']);self.assertFalse(result['h2_eligible'])
             self.assertEqual(inventory(root),before)
+            self.assertEqual(result['periodic']['status'],'not_applicable')
 
     def test_actual_ack_projection_and_all_sensitivities(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -108,6 +110,7 @@ class RunInputTests(unittest.TestCase):
                 resign(root);result=analyze_run(root)
                 self.assertEqual(result['status'],status);self.assertIsNone(result['measurement'])
                 self.assertIsNone(result['primary'])
+                self.assertIsNone(result['periodic'])
 
     def test_foreign_timeline_origin_disables_fault_windows_without_utc_subtraction(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -177,6 +180,15 @@ class RunInputTests(unittest.TestCase):
             self.assertIsNotNone(result['primary']['H1']['variants'])
             self.assertIsNone(result['primary']['H3']['variants'])
             self.assertEqual(result['primary']['H3']['null_reason'],'primary_window_outside_phase')
+
+    def test_final_guard_after_temporal_calculation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'raw';primary_raw(root)
+            def mutate(*args,**kwargs):
+                result=analyze_periodic(*args,**kwargs)
+                with (root/'client-events.jsonl').open('ab') as stream: stream.write(b' ')
+                return result
+            with patch('analysis.run_inputs.analyze_periodic',side_effect=mutate),self.assertRaises(ValueError): analyze_run(root)
 
 
 if __name__=='__main__': unittest.main()

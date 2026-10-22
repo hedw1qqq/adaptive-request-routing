@@ -37,6 +37,8 @@ class TransitionTests(unittest.TestCase):
         self.assertEqual(result['minimum_data_offset_ns'],120*NS)
         self.assertFalse(result['right_censored']);self.assertFalse(result['time_alignment_verified'])
         self.assertEqual(result['reference']['pooled']['success'],1200)
+        self.assertEqual(result['peak_overshoot']['value_ns'],0)
+        self.assertEqual(len(result['post_event_bins_5s']),24)
         self.assertEqual((clients,routers),before)
 
     def test_latency_tolerances_inclusive_with_absolute_floor(self):
@@ -78,6 +80,7 @@ class TransitionTests(unittest.TestCase):
             result=calculate(clients,routers)
             self.assertEqual(result['status'],'unavailable');self.assertEqual(result['null_reason'],'unstable_reference')
             self.assertIsNone(result['adaptation_time_ns']);self.assertFalse(result['right_censored'])
+            self.assertIsNone(result['peak_overshoot']['value_ns'])
         sparse=calculate(*records(rate=1))
         self.assertIsNone(sparse['reference']['stable'])
         self.assertEqual(sparse['reference']['stability_null_reason'],'insufficient_reference_observations')
@@ -102,6 +105,7 @@ class TransitionTests(unittest.TestCase):
         self.assertTrue(result['reference']['stable']);self.assertTrue(result['right_censored'])
         self.assertEqual(result['status'],'right_censored');self.assertIsNone(result['adaptation_time_ns'])
         self.assertEqual(result['horizon_ns'],90*NS)
+        self.assertEqual(result['peak_overshoot']['value_ns'],100*MS)
         self.assertTrue(all(t['passed'] is False for t in result['candidate_triples']))
 
     def test_drain_completions_count_and_bad_equilibrium_is_still_visible(self):

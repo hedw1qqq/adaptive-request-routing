@@ -1,0 +1,13 @@
+# ADR0042 — periodic lag/oscillation и peak overshoot
+
+Принято22.10.2026 до scientific main. Уточняет metrics; primary H1/H2/H3, policy formulas/API1/protocol2 не меняет. Метрики exploratory, периоды одного run не независимые repetitions.
+
+E08:96client send-cohort bins по5s; offered input — target rate из проверенного config, response — full-call success p95 nearest-rank. Для lag использовать сдвиги0,5,…,30s, сравнивая target[0:n−k] с response[k:n]. Pearson demeaning по соответствующему overlap. Выбор максимума/точные ties считать через integer cross-products и variance products; float correlation только presentation. Tie → меньший lag, без epsilon. Любой missing/<100success bin делает lag unavailable целиком, без subset/pairwise deletion. Constant input/response и undefined overlap сохраняют null с причиной. Curve/n_pairs обязательны; лаг — correlation diagnostic, не причинная задержка или гарантия идентификации.
+
+Selection oscillation — mean exact L1-distance соседних5s reservation-share vectors, joined по client request_id (ADR0041). Zero-reservation bin делает aggregate unavailable; individual pairs/reasons сохраняются. Нельзя усреднить только доступные соседние pairs.
+
+E08 overshoot: для каждого из16плато30s reference — pooled full-call success p95 последних10s данного plateau; peak — max его шести5s p95. Требуется≥100successes в каждом5s bin; иначе null. Это peak-minus-tail, tail не аттестуется как equilibrium. Сохранять tail counts/quality и low/high labels. Выводить whole-run и per60s-cycle lag/oscillation, все plateaus; короткие cycle overlaps/aliasing явно видны в curve, не bootstrap cycles как independent runs.
+
+Для E03/E05/E06/E07/E11 transitions дополнить stabilization post-event5s overshoot относительно stable fixed reference ADR0041. Только full5s windows; если конец фазы не на grid, добавить один full5s end-aligned window, чтобы tail не пропал. Этот window может пересекаться с предыдущим; максимум — descriptive, samples не становятся независимыми. Reference unstable или любой window<100successes → unavailable, без пропуска плохих windows. Никакого clamp отрицательной разности к0.
+
+Модули: private grid/peak helpers в transitions, analysis.periodic (bounded pure arithmetic), periodic_inputs (hash-bound canonical E08 adapter), run_inputs integration. Source/clock/freeze/scientific gates не повышаются; derived calculator DTOs не attestation. Limits≤1285s bins/129with-tail и aggregate records; stdlib only. Проверки: known lag/direction/ties/large-baseline precision, missing/constant inputs, exact oscillation, pooled-tail-vs-bin-average, post-event tail coverage, actual Go E08→synthetic raw/whole-batch compatibility и immutable raw guards.

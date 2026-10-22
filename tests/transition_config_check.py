@@ -1,4 +1,4 @@
-"""Go scenarios to synthetic raw stabilization diagnostics; no workload execution."""
+"""Go scenarios to synthetic raw temporal diagnostics; no workload execution."""
 import argparse
 import json
 from pathlib import Path
@@ -17,13 +17,25 @@ def check(executable,output):
     template=parse_document((ROOT/'tests/fixtures/contracts/config-valid.json').read_text('utf-8'))
     template['arrivals']['reference_capacity_rps']=2;save_document(output/'template.json',template)
     cases=[]
-    for scenario in ('E03','E05a','E05b','E06b','E07','E11','E11b'):
+    for scenario in ('E03','E05a','E05b','E06b','E07','E08','E11','E11b'):
         stdout,stderr=bounded_command([str(executable),'resolve-job','--config',str(output/'template.json'),
             '--plan-key',f'delay/{scenario}/2001/p2c_dae/default','--run-id','synthetic_transition_'+scenario,
             '--endpoint','http://router:8080/v1/work'],timeout=30,max_stdout=2<<20,max_stderr=65536,
             evidence_prefix=output/scenario)
         require(not stderr,'resolver stderr');resolution=parse_document(stdout.decode('utf-8'));validate_document('job-resolution',resolution)
         raw=output/('raw-'+scenario);primary_raw(raw,resolution=resolution);result=analyze_run(raw)
+        if scenario=='E08':
+            require(result['status']=='descriptive_calculated' and result['periodic']['status']=='calculated','periodic raw/config join failed')
+            calculation=result['periodic']['calculation']
+            require(len(calculation['bins'])==96 and len(calculation['plateaus'])==16 and len(calculation['cycles'])==8,
+                'periodic windows omitted')
+            require(calculation['lag']['lag_ns'] is None and all(p['peak_overshoot']['value_ns'] is None for p in calculation['plateaus']),
+                'sparse periodic fixture manufactured lag/overshoot')
+            require(calculation['selection_oscillation']['mean_l1']==0 and result['measurement']['counts']['sent']==720,
+                'periodic counts/selection mismatch')
+            require(result['transitions']['status']=='not_applicable','E08 manufactured adaptation')
+            save_document(output/(scenario+'-analysis.json'),dict(fixture_kind='synthetic_test_fixture',**result))
+            cases.append(dict(scenario=scenario,transitions=0,measurement_sent=720));continue
         require(result['status']=='descriptive_calculated' and result['transitions']['status']=='calculated','transition raw/config join failed')
         events=result['transitions']['events']
         require(len(events)==(1 if scenario in ('E03','E07') else 2),'wrong number of phase transitions')

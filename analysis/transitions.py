@@ -72,6 +72,18 @@ class _Series:
             selection_shares={i:v/reserved for i,v in acc['selection_counts'].items()} if reserved else None,
             shares_null_reason=None if reserved else 'zero_reservations',last_terminal_ns=acc['last_terminal_ns'] if sent else None)
 
+    def grid(self,start,end,width,*,end_aligned=False):
+        require(all(_ns(v) for v in (start,end,width)) and width>0 and end>start,'invalid diagnostic grid')
+        n=(end-start)//width;require(n<=128,'diagnostic window budget exceeded')
+        tail=end_aligned and n>0 and start+n*width<end
+        acc=[self._acc() for _ in range(n+int(tail))]
+        for row in self.rows:
+            send=row[0]
+            if start<=send<start+n*width: self._feed(acc[(send-start)//width],row)
+            if tail and end-width<=send<end: self._feed(acc[-1],row)
+        starts=[start+i*width for i in range(n)]+([end-width] if tail else [])
+        return [self._stats(a,s,s+width) for a,s in zip(acc,starts)]
+
     def calculate(self,*,t0_ns,phase_end_ns,reference_start_ns,reference_end_ns):
         require(all(_ns(v) for v in (t0_ns,phase_end_ns,reference_start_ns,reference_end_ns)) and phase_end_ns>t0_ns and
             reference_end_ns-reference_start_ns in (3*WINDOW,6*WINDOW),'invalid phase/reference offsets')
@@ -84,7 +96,8 @@ class _Series:
             candidate_coverage_end_ns=t0_ns+bins*WINDOW,horizon_ns=(bins-3)*WINDOW if bins>=3 else None,
             status='unavailable',null_reason=None,adaptation_time_ns=None,right_censored=False,
             first_verified_start_ns=None,earliest_reporting_offset_ns=None,minimum_data_offset_ns=None,
-            reference=None,candidate_bins=[],candidate_triples=[])
+            reference=None,candidate_bins=[],candidate_triples=[],post_event_bins_5s=[],
+            peak_overshoot=dict(value_ns=None,null_reason='reference_unavailable'))
         if bins<3:
             result['null_reason']='insufficient_phase_horizon';return result
         if not (t0_ns<=reference_start_ns<reference_end_ns<=phase_end_ns):
@@ -110,8 +123,12 @@ class _Series:
             mean_selection_shares=None if means is None else {i:float(v) for i,v in means.items()},
             stable=stable,stability_null_reason='insufficient_reference_observations' if stable is None else None)
         result['candidate_bins']=candidate_bins
-        result['minimum_data_offset_ns']=max(reference_end_ns,t0_ns+bins*WINDOW,
-            *(a['last_terminal_ns'] for a in candidate+refs))
+        post=self.grid(t0_ns,phase_end_ns,WINDOW//2,end_aligned=True)
+        result['post_event_bins_5s']=post
+        result['peak_overshoot']=_peak_overshoot(post,ref['p95_ns'],reference_ok=stable is True,
+            reference_reason='unstable_reference')
+        result['minimum_data_offset_ns']=max(reference_end_ns,phase_end_ns,
+            *(a['last_terminal_ns'] for a in candidate+refs),*(b['last_terminal_ns'] or 0 for b in post))
         if stable is not True:
             result['null_reason']='unstable_reference';return result
         triples=[]
@@ -132,6 +149,16 @@ class _Series:
         elif earlier_unknown: result['null_reason']='insufficient_candidate_observations'
         else: result.update(status='right_censored',null_reason='right_censored',right_censored=True)
         return result
+
+
+def _peak_overshoot(windows,reference_p95_ns,*,reference_ok=True,reference_reason='reference_unavailable'):
+    missing=[i for i,b in enumerate(windows) if b['success']<100 or b['p95_ns'] is None]
+    peak=max(b['p95_ns'] for b in windows) if windows and not missing else None
+    reason=reference_reason if not reference_ok else 'reference_unavailable' if reference_p95_ns is None else (
+        'insufficient_phase_horizon' if not windows else 'insufficient_bin_successes' if missing else None)
+    return dict(interval_name='full_call_duration_ns',minimum_successes_per_bin=100,peak_p95_ns=peak,
+        reference_p95_ns=reference_p95_ns,missing_bin_indices=missing,value_ns=None if reason else peak-reference_p95_ns,
+        null_reason=reason)
 
 
 def _within(sample,reference,mean_shares):
