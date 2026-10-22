@@ -36,7 +36,7 @@ func TestDecisionReceiptIsImmutableAndOwnsCandidates(t *testing.T) {
 }
 
 func TestDAEDecisionCounterfactualUsesSamePair(t *testing.T) {
-	for _, variant := range []routing.Variant{routing.Default, routing.NoAge} {
+	for _, variant := range []routing.Variant{routing.Default, routing.NoAge, routing.Single} {
 		c, err := routing.ConfigFor(routing.P2CDAE, variant)
 		if err != nil {
 			t.Fatal(err)
@@ -65,6 +65,24 @@ func TestDAEDecisionCounterfactualUsesSamePair(t *testing.T) {
 		mustComplete(t, b, selected, routing.NotSent)
 		mustComplete(t, b, pending, routing.NotSent)
 	}
+}
+
+func TestDAESingleHealthyReplicaHasNoAgeCounterfactual(t *testing.T) {
+	c, err := routing.ConfigFor(routing.P2CDAE, routing.Single)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.DAE.Epsilon = 0
+	b, clock := newLatencyPolicy(t, c, []routing.Replica{{ID: "a", InitiallyAvailable: true}})
+	pending := mustPick(t, b)
+	clock.add(100 * time.Millisecond)
+	selected := mustPick(t, b)
+	d := selected.Decision()
+	if d.CandidateCount != 0 || d.AgeActive || d.AgeChangesWinner {
+		t.Fatal("one healthy replica is not a same-pair observation", d)
+	}
+	mustComplete(t, b, selected, routing.NotSent)
+	mustComplete(t, b, pending, routing.NotSent)
 }
 
 func TestDecisionReadsDoNotChangePolicyTrajectory(t *testing.T) {

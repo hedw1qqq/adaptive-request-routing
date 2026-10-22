@@ -141,6 +141,8 @@ O08 runtime stop/start: boot generation/correlation реализована по 
 
 ## 11. Первая конкретная задача
 
+При реализации V09 учесть [ADR0047](docs/adr/0047-single-age-diagnostics.md): `single` сохраняет age term и counterfactual pair flags, его нельзя путать с одной healthy replica (m=1). Admission bug и ошибочный negative test исправлены; не возвращать variant exclusion в diagnostics.
+
 Актуальная инженерная очередь на22.10.2026: продолжить T17 adapters V06/V09 на fresh validated batch/run calculations. Сначала прочитать текущий§3, [analysis plan](docs/architecture/analysis-plan.md), [scenarios S1–S7](docs/experiments/scenarios.md), [metrics](docs/experiments/metrics.md) и [statistical analysis](docs/experiments/statistical-analysis.md). Не писать заново уже готовые CLI/auditors/compiler bridge/event adapters. V06 обязан сохранить actual registered E09 rates/config hashes и все observed runs без усреднения p99; V09 — точную matched/default identity и exploratory designation, без превращения дополнительных contrasts в H1–H3. Добавить bounded table/render adapters, known-data negatives и fresh immutable export, затем обновить acceptance/evidence/Issue17; не закрывать T17 по числу графиков.
 
 Независимые prerequisites остаются: V01/V08 calibration/overhead inputs, physical class diagnostics, measurement/freeze/exclusion eligibility, T18 integration и T16 limited pilot. O08 forced-kill completeness и приватное backup storage O05 не закрыты готовым boot/retention tooling. Не использовать container launch/stdout receipt или replica origin_utc как точный t0; clocks/precision проверять независимо. Многосуточная main серия требует отдельного бюджета и пройденных prerequisite gates.

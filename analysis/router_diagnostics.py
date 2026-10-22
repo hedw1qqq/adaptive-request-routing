@@ -110,7 +110,7 @@ def router_diagnostics(clients,routers,health,traces,*,expected_run_id,config,st
         for s,d,ok,request,e,replica in series.rows]
     index={r['request_id']:r for r in raw};dae=config['algorithm']=='p2c_dae';changed=[]
     for r in raw:
-        require(not (r['age_active'] or r['age_changes_winner']) or dae and config['variant']!='single' and
+        require(not (r['age_active'] or r['age_changes_winner']) or dae and
             r['selected_reason']=='policy' and r['token_id'] is not None,'age flag outside DAE pair policy')
         require(not r['age_changes_winner'] or r['age_active'],'age changed without active term')
         if r['age_changes_winner']: changed.append(dict(at_ns=r['reserve_offset_ns'],identity=r['request_id']))
@@ -138,7 +138,7 @@ def router_diagnostics(clients,routers,health,traces,*,expected_run_id,config,st
         if not window[1]<window[2]:
             event['null_reason']='projected_phase_intervals_overlap';events.append(event);continue
         event['null_reason']=None
-        event['age']=_first(changed,window) if dae and config['variant']!='single' else dict(status='not_applicable',null_reason='no_DAE_pair_counterfactual')
+        event['age']=_first(changed,window) if dae else dict(status='not_applicable',null_reason='no_DAE_pair_counterfactual')
         for replica in spec['targets']:
             for available,name in ((False,'down'),(True,'up')):
                 rows=[dict(at_ns=r['offset_ns'],identity=r['epoch']) for r in groups[replica]['transitions'] if r['available']==available]
@@ -149,7 +149,7 @@ def router_diagnostics(clients,routers,health,traces,*,expected_run_id,config,st
         run_id=expected_run_id,records_checked=checked,clock_translation=clock,measurement_age_counts=counts,
         counts_basis='client_send_cohort_joined_router_receipts',all_run_first_age_change_router_offset_ns=
         min(r['at_ns'] for r in changed) if changed else None,all_run_first_age_change_null_reason=None if changed else
-        'no_recorded_age_change' if dae and config['variant']!='single' else 'not_applicable_for_policy',
+        'no_recorded_age_change' if dae else 'not_applicable_for_policy',
         sampled_traces=sampled,health=groups,events=events)
 
 

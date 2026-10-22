@@ -1,5 +1,13 @@
 # T17 — age/health diagnostics: проверка22.10.2026
 
+## Коррекция single после проверки вариантов
+
+[ADR0047](../adr/0047-single-age-diagnostics.md) исправляет admission аналитики: `variant=single` сохраняет age term и same-pair counters, меняется только τ_s=τ_f. Исходный негативный Python-тест ошибочно принимал это имя варианта за случай одной healthy replica (m=1). Go ConfigFor/selectLatencyLocked и algorithms.md однозначно различают эти случаи; формулы и Go production code не изменялись.
+
+Новый Python positive test воспроизвёл `age flag outside DAE pair policy` до исправления (RED), после удаления трёх variant exclusions проходит (GREEN). `single` с age change получает observed first event; без recorded change — right_censored вместо not_applicable. Fresh synthetic raw с корректными single parameters проходит analyze_run/event_series, сохраняя scientific flags false. Go fake-clock test расширен Single; отдельный тест подтверждает отсутствие pair flags при m=1. Linux Go1.27.2 focused `-race` PASS, Windows focused Go PASS, gofmt clean. Python **33 focused tests OK, 42.379 s** (`tmp/t17-single-diagnostics-python-20261022.log`); после уточнения exact negative rejection reasons отдельно повторён соответствующий test — OK. Полный suite финальной коррекции проверяет CI; локальные 317 tests из event-figure milestone не приписываются этой ревизии.
+
+Исходные raw и старые analysis artifacts не изменялись. Новых нагрузочных/научных runs нет. Следующий функциональный шаг остаётся V06/V09; этот bugfix не закрывает T17/AC12, accuracy или freeze gates. Ниже сохранены свидетельства первоначального diagnostics milestone.
+
 [ADR0044](../adr/0044-router-clock-diagnostics.md): `analysis.router_diagnostics` и `run_inputs` integration. All-receipt age counts/first event, sampled trace validation, conditional clock translation, health epoch chains/downtime и event-boundary/UP→stabilization intervals. Public Go/raw contracts и политики не меняются. Result/source/scientific flags не повышаются.
 
 ## Проверки и границы

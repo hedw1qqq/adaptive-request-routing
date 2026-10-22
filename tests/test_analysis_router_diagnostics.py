@@ -8,7 +8,7 @@ import unittest
 from analysis.router_diagnostics import router_diagnostics,analyze_router_diagnostics,_first,_up_stabilization,DiagnosticBudgetError
 from analysis.run_inputs import analyze_run
 from tests.test_analysis_transitions import records,IDS,MS,NS
-from tests.primary_raw_fixture import primary_raw,rows
+from tests.primary_raw_fixture import primary_raw,rows,document
 from tests.test_verify_run import resign
 
 
@@ -49,16 +49,39 @@ class RouterDiagnosticTests(unittest.TestCase):
         self.assertEqual(first['delay_interval_ns'],dict(lower=999*MS,upper=1011*MS))
         self.assertEqual((config,c,r),before)
 
-    def test_no_age_semantics_zero_first_and_exploration_single_non_dae_negatives(self):
+    def test_no_age_semantics_zero_first_and_exploration_non_dae_negatives(self):
         config,c,r=data('no_age');r[0].update(age_active=True,age_changes_winner=True,reserve_offset_ns=0)
         result=calculate(config,c,r);self.assertEqual(result['all_run_first_age_change_router_offset_ns'],0)
-        for mode in ('explore','single','other','inactive'):
+        for mode in ('explore','other','inactive'):
             cfg,c,r=data();r[0].update(age_active=True,age_changes_winner=True)
             if mode=='explore': r[0]['selected_reason']='explore'
-            elif mode=='single': cfg['variant']='single'
             elif mode=='other': cfg['algorithm']='p2c_peak_ewma'
             else: r[0]['age_active']=False
-            with self.subTest(mode=mode),self.assertRaises(ValueError): calculate(cfg,c,r)
+            reason='age changed without active term' if mode=='inactive' else 'age flag outside DAE pair policy'
+            with self.subTest(mode=mode),self.assertRaisesRegex(ValueError,reason): calculate(cfg,c,r)
+
+    def test_single_variant_keeps_age_term_and_is_not_single_healthy_replica(self):
+        config,c,r=data('single');config['policy']['tau_slow_ms']=config['policy']['tau_fast_ms']
+        r[2].update(age_active=True,age_changes_winner=True)
+        result=calculate(config,c,r)
+        self.assertEqual(result['measurement_age_counts']['age_changes_winner'],1)
+        self.assertEqual(result['all_run_first_age_change_router_offset_ns'],1022*MS)
+        self.assertEqual(result['events'][0]['age']['status'],'observed')
+        r[2].update(age_active=False,age_changes_winner=False);result=calculate(config,c,r)
+        self.assertTrue(result['events'][0]['age']['right_censored'])
+        self.assertEqual(result['all_run_first_age_change_null_reason'],'no_recorded_age_change')
+
+    def test_single_variant_fresh_raw_retains_censoring_instead_of_not_applicable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'raw';primary_raw(root,'E05a')
+            resolution=json.loads((root/'resolution.json').read_bytes());config=resolution['config']
+            config['variant']='single';config['policy']['tau_slow_ms']=config['policy']['tau_fast_ms']
+            document(root,'resolution.json',resolution);document(root,'resolved-config.json',config);resign(root)
+            result=analyze_run(root);diagnostic=result['router_diagnostics']
+            self.assertEqual(result['status'],'descriptive_calculated');self.assertEqual(diagnostic['status'],'calculated')
+            self.assertTrue(all(e['age']['status']=='right_censored' for e in diagnostic['calculation']['events']))
+            self.assertEqual(result['event_series']['status'],'calculated')
+            self.assertFalse(result['h1_eligible']);self.assertIsNone(result['scientific_conclusion'])
 
     def test_no_success_or_inconsistent_translation_never_uses_midpoint_or_utc(self):
         config,c,r=data()
