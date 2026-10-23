@@ -2,6 +2,8 @@
 
 Protocol 2 и public API v1 по ADR0001/ADR0002. Ниже канонические спецификации задач; текущие статусы и evidence находятся в PROJECT_STATUS.md и GitHub Issues. Инженерная реализация авторизована 09.10.2026. Ссылки задач находятся в [github-tracking.md](github-tracking.md).
 
+T15/T16 checkpoint24.10: PR32 merged; [SDK source/build и shared dependency](t16-sdk-build-proof-verification.md) готовы как отдельный scoped reader. Следующая проверяемая подзадача — полная source-chain/batch интеграция этого reader с explicit roots и unchanged raw reference, а не новая сборочная инфраструктура. Общий source PASS требует app/runner/image chain; calibration/headroom/warmup/matched pilot остаются открыты. Independent backup не выполнен и не блокирует независимые инженерные проверки.
+
 P0 — блокирует достоверный результат; P1 — обязательная завершающая/расширенная часть. Сложность S≈0.5–1, M≈1–3, L≈3–6 рабочих дней автора с проверкой; это плановая оценка, не обещание скорости ИИ. Машинное время экспериментов учитывается отдельно.
 
 ## T01 — Согласовать scope, оборудование и правила ВКР
