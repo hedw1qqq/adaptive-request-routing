@@ -69,6 +69,7 @@ type NativeRunOptions struct {
 	Targets                   []AdminTarget
 	ArtifactBudgetBytes       int64
 	AdminTimeout              time.Duration
+	MonotonicReference        *MonotonicExecutableReference
 }
 type ExecutionReceipt struct {
 	SchemaVersion                 int               `json:"schema_version"`
@@ -91,6 +92,7 @@ type ExecutionReceipt struct {
 	H2Eligible                    bool              `json:"h2_eligible"`
 	PhysicalComplete              bool              `json:"physical_complete"`
 	ResourceVerified              bool              `json:"resource_verified"`
+	ClockSource                   string            `json:"clock_source,omitempty"`
 }
 
 func validateNativeResolution(r LoadResolution) (LoadResolution, error) {
@@ -133,6 +135,16 @@ func RunNative(parent context.Context, r LoadResolution, o NativeRunOptions) (re
 	if err != nil {
 		return receipt, errors.Join(ErrNativeRun, err)
 	}
+	o.MonotonicReference, err = copyRunReference(o.MonotonicReference)
+	if err != nil {
+		return receipt, err
+	}
+	if o.MonotonicReference != nil {
+		binary, err := filepath.Abs(o.Binary)
+		if err != nil || binary != o.MonotonicReference.Path {
+			return receipt, ErrNativeRun
+		}
+	}
 	if _, err := regularProducerPath(o.Script); err != nil {
 		return receipt, err
 	}
@@ -158,6 +170,10 @@ func RunNative(parent context.Context, r LoadResolution, o NativeRunOptions) (re
 	}
 	var clients atomic.Int64
 	receipt = ExecutionReceipt{SchemaVersion: 1, ProtocolVersion: 2, Kind: "native_functional_execution", RunID: r.LoadPlan.RunID, Status: "invalid", StartUTC: time.Now().UTC().Format(time.RFC3339Nano), MeasurementDurationMS: r.MeasurementEndOffsetMS - r.MeasurementStartOffsetMS}
+	if o.MonotonicReference != nil {
+		receipt.Kind = "native_monotonic_functional_execution"
+		receipt.ClockSource = monotonicProducerSource
+	}
 	defer func() {
 		hashes, closeErr := a.closePayloads()
 		result = errors.Join(result, closeErr, parent.Err())
@@ -185,6 +201,12 @@ func RunNative(parent context.Context, r LoadResolution, o NativeRunOptions) (re
 			receipt.FailureReason = &reason
 		}
 	}()
+	if err := enableRunReference(a, o.MonotonicReference); err != nil {
+		return receipt, err
+	}
+	if o.MonotonicReference != nil {
+		defer func() { result = errors.Join(result, o.MonotonicReference.Check()) }()
+	}
 	for _, item := range []struct {
 		name  string
 		value any
@@ -203,6 +225,7 @@ func RunNative(parent context.Context, r LoadResolution, o NativeRunOptions) (re
 	}
 	controller.options.Record = func(row TimelineEvent) error { return a.writeJSON("timeline.jsonl", row, true) }
 	controller.options.RecordBinding = func(b ProducerBinding) error { return a.writeJSON("producer-binding.json", b, true) }
+	controller.options.RecordMonotonicBinding = func(b MonotonicProducerBinding) error { return a.writeJSON("producer-monotonic-binding.json", b, true) }
 	if err := nativeBootChecks(parent, controller, a); err != nil {
 		return receipt, err
 	}
@@ -211,18 +234,28 @@ func RunNative(parent context.Context, r LoadResolution, o NativeRunOptions) (re
 	}
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	producer, err := StartNativeProducer(ctx, ProducerOptions{RunID: r.LoadPlan.RunID, Binary: o.Binary, Script: o.Script, LoadPlanPath: filepath.Join(a.directory, "load-plan.json"), ConfigPath: filepath.Join(a.directory, "k6-config.json"), Stdout: stdout, Stderr: stderr, MaxStdoutBytes: o.ArtifactBudgetBytes, Record: func(row ProducerRecord) error {
+	producer, err := StartNativeProducer(ctx, ProducerOptions{RunID: r.LoadPlan.RunID, Binary: o.Binary, Script: o.Script, LoadPlanPath: filepath.Join(a.directory, "load-plan.json"), ConfigPath: filepath.Join(a.directory, "k6-config.json"), Stdout: stdout, Stderr: stderr, MaxStdoutBytes: o.ArtifactBudgetBytes, MonotonicReference: o.MonotonicReference, Record: func(row ProducerRecord) error {
 		name := "client-events.jsonl"
 		durable := false
 		switch row.Kind {
 		case "anchor":
 			name = "producer-anchor.json"
 			durable = true
+		case "summary":
+			name = "generator-summary.json"
+		case "monotonic_anchor":
+			name = "producer-monotonic-anchor.json"
+			durable = true
+		case "monotonic_summary":
+			name = "generator-summary.json"
+		case "client":
+		default:
+			return ErrProducerOutput
+		}
+		if durable {
 			if err := stdout.sync(); err != nil {
 				return errors.Join(ErrRunArtifacts, err)
 			}
-		case "summary":
-			name = "generator-summary.json"
 		}
 		f, err := a.file(name)
 		if err != nil {
@@ -248,21 +281,16 @@ func RunNative(parent context.Context, r LoadResolution, o NativeRunOptions) (re
 	// Producer.Close runs before the artifact finalizer. No writer is disposed
 	// while stdout/record callbacks or phase execution could still be active.
 	defer producer.Close()
-	source, err := producer.AwaitAnchor(ctx)
+	executePhase, err := awaitRunPhase(ctx, producer, controller, producer.Clock(), o.MonotonicReference != nil, time.Duration(r.MeasurementStartOffsetMS)*time.Millisecond)
 	if err != nil {
 		_ = producer.Close()
 		return receipt, err
 	}
-	type phaseResult struct {
-		binding ProducerBinding
-		err     error
-	}
 	phaseCtx, phaseCancel := context.WithCancel(ctx)
 	defer phaseCancel()
-	phases := make(chan phaseResult, 1)
+	phases := make(chan runPhaseResult, 1)
 	go func() {
-		b, _, err := controller.RunProducerEvents(phaseCtx, producer.Clock(), source.Source, source.Receipt, time.Duration(r.MeasurementStartOffsetMS)*time.Millisecond)
-		phases <- phaseResult{b, err}
+		phases <- executePhase(phaseCtx)
 	}()
 	type producerResult struct {
 		err      error
@@ -273,7 +301,7 @@ func RunNative(parent context.Context, r LoadResolution, o NativeRunOptions) (re
 		err := producer.Wait(context.Background())
 		done <- producerResult{err, time.Now()}
 	}()
-	var phase phaseResult
+	var phase runPhaseResult
 	var completed producerResult
 	select {
 	case phase = <-phases:
@@ -286,10 +314,10 @@ func RunNative(parent context.Context, r LoadResolution, o NativeRunOptions) (re
 		phase = <-phases
 	}
 	_ = producer.Close()
-	if !phase.binding.Anchor.Origin.IsZero() {
-		origin := phase.binding.Anchor.Origin.UTC().Format(time.RFC3339Nano)
+	if !phase.anchor.Origin.IsZero() {
+		origin := phase.anchor.Origin.UTC().Format(time.RFC3339Nano)
 		receipt.EstimatedMeasurementOriginUTC = &origin
-		relation := nativeCompletionRelation(phase.binding.Anchor.Origin, time.Duration(phase.binding.ConditionalIntervalWidthNS), time.Duration(receipt.MeasurementDurationMS)*time.Millisecond, completed.observed)
+		relation := nativeCompletionRelation(phase.anchor.Origin, time.Duration(phase.width), time.Duration(receipt.MeasurementDurationMS)*time.Millisecond, completed.observed)
 		receipt.ObservedCompletionRelation = &relation
 	}
 	result = errors.Join(phase.err, completed.err)

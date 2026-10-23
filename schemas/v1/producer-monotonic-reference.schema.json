@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:producer-monotonic-reference",
+  "title": "SDK executable reference metadata; external bytes and source not attested",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "const": "custom_monotonic_k6_reference"
+    },
+    "clock_source": {
+      "const": "k6_go_monotonic_spike_v1"
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "^(?:/|[A-Za-z]:[\\\\/]|\\\\\\\\)"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 4,
+      "maximum": 134217728
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "descriptor_path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096
+    },
+    "descriptor_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "reported_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "pattern": "k6/x/arrclock_spike \\[js\\]"
+    },
+    "base_k6_commit": {
+      "const": "e0887846143ab176d4b5483c9d52cf3b3e009f1a"
+    },
+    "go_version": {
+      "const": "go version go1.27.2 linux/amd64"
+    },
+    "source_verified": {
+      "const": false
+    }
+  },
+  "required": [
+    "kind",
+    "clock_source",
+    "path",
+    "bytes",
+    "sha256",
+    "descriptor_path",
+    "descriptor_sha256",
+    "reported_version",
+    "base_k6_commit",
+    "go_version",
+    "source_verified"
+  ]
+}

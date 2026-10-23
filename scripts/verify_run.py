@@ -17,6 +17,20 @@ MAX_LINE_BYTES = 1 << 20
 NATIVE_PAYLOADS = frozenset(('resolution.json', 'resolved-config.json', 'load-plan.json', 'admin-targets.json',
     'k6-config.json', 'boot-observations.jsonl', 'timeline.jsonl', 'producer-binding.json', 'k6.stdout',
     'k6.stderr', 'client-events.jsonl', 'producer-anchor.json', 'generator-summary.json'))
+MONOTONIC_SOURCE = 'k6_go_monotonic_spike_v1'
+MONOTONIC_NATIVE_PAYLOADS = (NATIVE_PAYLOADS - {'producer-anchor.json', 'producer-binding.json'}) | {
+    'producer-monotonic-anchor.json', 'producer-monotonic-binding.json', 'producer-reference.json'}
+RECEIPT_SCHEMAS = dict(native_functional_execution='native-execution',
+    owned_compose_functional_execution='compose-execution', native_monotonic_functional_execution='native-monotonic-execution',
+    owned_compose_monotonic_functional_execution='compose-monotonic-execution')
+
+
+def monotonic_receipt(receipt):
+    kind = receipt.get('kind')
+    require(kind in RECEIPT_SCHEMAS, 'unsupported execution kind')
+    mono = kind in ('native_monotonic_functional_execution', 'owned_compose_monotonic_functional_execution')
+    require(receipt.get('clock_source') == MONOTONIC_SOURCE if mono else 'clock_source' not in receipt, 'receipt clock source mismatch')
+    return mono
 
 
 def parse_document(text):
@@ -222,7 +236,12 @@ def verify_configuration(reader, receipt, *, check_input_copies=True):
     return c, load, start, end
 
 
-def verify_generator(reader, clients, load, run_id):
+def verify_generator(reader, clients, load, run_id, *, clock_source=None):
+    require(clock_source in (None, MONOTONIC_SOURCE), 'unknown generator clock source')
+    mono = clock_source is not None
+    anchor_prefix = 'ARR_MONO_BOUND_ANCHOR ' if mono else 'ARR_ANCHOR '
+    summary_prefix = 'ARR_MONO_SUMMARY ' if mono else 'ARR_SUMMARY '
+    summary_schema = 'monotonic-generator-summary' if mono else 'generator-summary'
     raw_clients, summaries, anchors = [], [], []
     for line in reader.lines('k6.stdout'):
         message = line.strip()
@@ -232,7 +251,8 @@ def verify_generator(reader, clients, load, run_id):
                     isinstance(value.get('level'), str) and value['level'] not in ('error', 'fatal', 'panic'),
                     'generator observation error')
             message = value['msg']
-        markers = {'ARR_ANCHOR ': 'producer-anchor', 'ARR_EVENT ': 'client-event', 'ARR_SUMMARY ': 'generator-summary'}
+        markers = {anchor_prefix: 'producer-monotonic-bound-anchor' if mono else 'producer-anchor',
+                   'ARR_EVENT ': 'client-event', summary_prefix: summary_schema}
         prefix = next((p for p in markers if message.startswith(p)), None)
         if prefix is None:
             require(not message.startswith('ARR_'), 'unknown producer marker')
@@ -241,7 +261,7 @@ def verify_generator(reader, clients, load, run_id):
         value = parse_document(message[len(prefix):])
         validate_document(markers[prefix], value)
         require(value['run_id'] == run_id, 'foreign raw producer record')
-        if prefix == 'ARR_ANCHOR ':
+        if prefix == anchor_prefix:
             require(not anchors and not raw_clients, 'duplicate/late anchor')
             anchors.append(value)
         elif prefix == 'ARR_EVENT ':
@@ -252,14 +272,19 @@ def verify_generator(reader, clients, load, run_id):
                     'producer workload identity mismatch')
             raw_clients.append(value)
         else:
-            require(anchors and value['k6_version'] == '2.3.0', 'summary without pinned producer anchor')
+            require(anchors, 'summary without producer anchor')
+            if mono:
+                require(all(value[k] == anchors[0][k] for k in ('run_id', 'epoch_id', 'clock_source', 'clock_module', 'go_version')),
+                        'monotonic summary source mismatch')
+            else:
+                require(value['k6_version'] == '2.3.0', 'summary without pinned producer')
             summaries.append(value)
     require(raw_clients == clients, 'raw/parsed client mismatch')
     require(len(summaries) <= 1 and len(anchors) <= 1, 'duplicate producer summary/anchor')
     if not summaries:
         require('generator-summary.json' not in reader.hashes, 'saved summary absent in raw')
         return gate('unknown', 'missing_generator_summary'), dict(planned=None, actual=None, dropped=None, gap=None), anchors
-    summary = reader.document('generator-summary.json', 'generator-summary')
+    summary = reader.document('generator-summary.json', summary_schema)
     require(summary == summaries[0] and summary['run_id'] == run_id, 'raw/parsed summary mismatch')
     require(summary['preallocated_vus'] == load['preallocated_vus'] and summary['max_vus'] == load['max_vus'], 'summary VU binding mismatch')
     area, rate = 0., load['start_rate_rps']
@@ -299,13 +324,17 @@ def read_receipt(reader):
     receipt = reader.document('execution-receipt.json')
     require(isinstance(receipt, dict), 'invalid execution receipt')
     kind = receipt.get('kind')
-    require(kind in ('native_functional_execution', 'owned_compose_functional_execution'), 'unsupported execution kind')
-    validate_document('native-execution' if kind == 'native_functional_execution' else 'compose-execution', receipt)
-    if kind == 'native_functional_execution':
+    mono = monotonic_receipt(receipt)
+    validate_document(RECEIPT_SCHEMAS[kind], receipt)
+    if mono:
+        require('producer-reference.json' in receipt['artifact_sha256'], 'unbound SDK reference metadata')
+        reader.document('producer-reference.json', 'producer-monotonic-reference')
+    if kind.startswith('native_'):
+        allowed = MONOTONIC_NATIVE_PAYLOADS if mono else NATIVE_PAYLOADS
         payloads = set(reader.hashes) - {'execution-receipt.json'}
-        require(payloads == set(receipt['artifact_sha256']) and payloads <= NATIVE_PAYLOADS,
+        require(payloads == set(receipt['artifact_sha256']) and payloads <= allowed,
                 'unlisted/unsupported native payload')
-        required = NATIVE_PAYLOADS - ({'client-events.jsonl'} if receipt['client_events'] == 0 else set())
+        required = allowed - ({'client-events.jsonl'} if receipt['client_events'] == 0 else set())
         require(receipt['status'] != 'completed' or required <= payloads, 'incomplete native execution payloads')
     return receipt
 
@@ -336,8 +365,13 @@ def verify_native_configuration(reader, receipt):
 
 
 def verify_clock(reader, receipt, anchors, start):
-    anchor = reader.document('producer-anchor.json', 'producer-anchor')
-    bound = reader.document('producer-binding.json', 'producer-binding')
+    mono = monotonic_receipt(receipt)
+    anchor = reader.document('producer-monotonic-anchor.json' if mono else 'producer-anchor.json',
+                             'producer-monotonic-bound-anchor' if mono else 'producer-anchor')
+    bound = reader.document('producer-monotonic-binding.json' if mono else 'producer-binding.json',
+                            'producer-monotonic-binding' if mono else 'producer-binding')
+    if mono:
+        require('producer-anchor.json' not in reader.hashes and 'producer-binding.json' not in reader.hashes, 'mixed producer clock payloads')
     require(anchors == [anchor] and bound['producer'] == anchor and anchor['run_id'] == receipt['run_id'] and
             bound['warmup_ns'] == start*1000000 and
             receipt['estimated_measurement_origin_utc'] == bound['estimated_measurement_origin_utc'], 'producer binding mismatch')
@@ -373,7 +407,7 @@ def verify_native(reader, receipt, binding, report, check):
     values = check('events', clients)
     if values is not None:
         report['gates']['events'] = gate('unknown', 'native_without_router_raw')
-        result = check('generator', lambda: verify_generator(reader, values, load, run_id))
+        result = check('generator', lambda: verify_generator(reader, values, load, run_id, clock_source=receipt.get('clock_source')))
         if result is not None:
             report['gates']['generator'], report['observations']['arrival_counts'], anchors = result
             check('clock_binding', lambda: verify_clock(reader, receipt, anchors, start))
@@ -418,6 +452,8 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
             report['gates']['integrity'] = gate('fail', 'source_changed_during_verification')
         if source_evidence is not None:
             if report['gates']['integrity']['status']!='pass': report['gates']['source']=gate('fail','base_integrity_invalid')
+            elif report.get('clock_source') == MONOTONIC_SOURCE:
+                report['gates']['source'] = gate('unknown', 'monotonic_executable_source_binding_unsupported')
             elif report.get('receipt_kind') != 'owned_compose_functional_execution':
                 report['gates']['source']=gate('unknown', 'native_source_binding_unsupported' if
                     report.get('receipt_kind')=='native_functional_execution' else 'execution_scope_unverified')
@@ -433,11 +469,15 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
     receipt = check('execution', lambda: read_receipt(reader))
     if receipt is None: return finish()
     report['receipt_kind'] = receipt['kind']
+    mono = monotonic_receipt(receipt)
+    if mono:
+        report['clock_source'] = MONOTONIC_SOURCE
+        report['gates']['source'] = gate('unknown', 'monotonic_executable_source_binding_unsupported')
     report['run_id'] = run_id = receipt['run_id']
     report['receipt_status'] = receipt['status']
     report['gates']['execution'] = gate('pass' if receipt['status'] == 'completed' else 'fail',
                                      *([] if receipt['status'] == 'completed' else ['partial_or_failed_execution']))
-    native = receipt['kind'] == 'native_functional_execution'
+    native = receipt['kind'].startswith('native_')
     binding = check('configuration', lambda: verify_native_configuration(reader, receipt) if native else verify_configuration(reader, receipt))
     if binding is None: return finish()
     if native:
@@ -488,7 +528,9 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
     else:
         for name in ('runtime', 'resources', 'resource_coverage'):
             report['gates'][name] = gate('unknown', 'multi_domain_capture_unavailable')
-    generator_names = {'generator-source-before.json', 'generator-source-after.json', 'generator-core.mjs', 'generator-workload.mjs'}
+    script_names = {'core.mjs', 'workload.mjs'}
+    if mono: script_names |= {'monotonic-core.mjs', 'monotonic-bound-core.mjs', 'monotonic-bound-workload.mjs'}
+    generator_names = {'generator-source-before.json', 'generator-source-after.json'} | {'generator-'+name for name in script_names}
     def owns_generator_inputs():
         if (generator_names | {'input/load/core.mjs','input/load/workload.mjs'}) & hashes.keys(): return True
         if 'compose.json' not in hashes: return False
@@ -506,8 +548,8 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
         def generator_inputs():
             require(generator_names <= hashes.keys() and generator_names <= receipt['artifact_sha256'].keys(), 'incomplete declared generator capture')
             result = audit_generator_inputs(reader.document('generator-source-before.json'),reader.document('generator-source-after.json'),
-                                            {name:reader.bytes(name) for name in ('generator-core.mjs','generator-workload.mjs',
-                                                                               'input/load/core.mjs','input/load/workload.mjs')})
+                                            {path:reader.bytes(path) for name in script_names for path in ('generator-'+name,'input/load/'+name)},
+                                            clock_source=receipt.get('clock_source'))
             report['observations']['generator_inputs'] = result
             return gate('pass')
         check('generator_input', generator_inputs)
@@ -542,7 +584,7 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
     clients = check('events', events)
     if clients is not None:
         report['gates']['events'] = report['observations']['reconciliation']['reconciliation']
-        result = check('generator', lambda: verify_generator(reader, clients, load, run_id))
+        result = check('generator', lambda: verify_generator(reader, clients, load, run_id, clock_source=receipt.get('clock_source')))
         if result is not None:
             report['gates']['generator'], report['observations']['arrival_counts'], anchors = result
             check('clock_binding', lambda: verify_clock(reader, receipt, anchors, start))

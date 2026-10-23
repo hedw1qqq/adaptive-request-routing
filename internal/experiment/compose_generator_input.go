@@ -60,8 +60,11 @@ func scriptIdentity(name string, raw []byte) generatorScriptIdentity {
 	return generatorScriptIdentity{Payload: "generator-" + name, Bytes: len(raw), SHA256: hex.EncodeToString(digest[:])}
 }
 
-func prepareComposeGenerator(a *runArtifacts, root string) (generatorInputSnapshot, error) {
+func prepareComposeGenerator(a *runArtifacts, root string, mono ...bool) (generatorInputSnapshot, error) {
 	snapshot := generatorInputSnapshot{SchemaVersion: 1, ProtocolVersion: 2, Kind: "generator_input_snapshot", Phase: "before", Status: "captured", Files: map[string]generatorScriptIdentity{}}
+	if len(mono) > 1 {
+		return snapshot, ErrRunArtifacts
+	}
 	for _, name := range []string{"generator-core.mjs", "generator-workload.mjs", "generator-source-before.json", "generator-source-after.json"} {
 		a.allowed[name] = true
 	}
@@ -72,7 +75,12 @@ func prepareComposeGenerator(a *runArtifacts, root string) (generatorInputSnapsh
 	if err := os.Chmod(input, 0755); err != nil {
 		return snapshot, errors.Join(ErrRunArtifacts, err)
 	}
-	for _, name := range []string{"core.mjs", "workload.mjs"} {
+	names := []string{"core.mjs", "workload.mjs"}
+	if len(mono) == 1 && mono[0] {
+		names = append(names, "monotonic-core.mjs", "monotonic-bound-core.mjs", "monotonic-bound-workload.mjs")
+	}
+	for _, name := range names {
+		a.allowed["generator-"+name] = true
 		raw, err := readGeneratorScript(filepath.Join(root, "load", name))
 		if err != nil {
 			return snapshot, err

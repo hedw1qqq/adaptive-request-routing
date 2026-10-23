@@ -26,6 +26,7 @@ func composeRunCommand(parent context.Context, args []string, output io.Writer) 
 	sourceRoot := f.String("source-root", ".", "checkout containing load, infra/images.lock.json and Grafana provisioning")
 	contextName := f.String("context", "", "explicit local Docker context")
 	appImage := f.String("app-image", "", "already built inspected sha256 image ID; source proof remains separate")
+	monotonicBinary := f.String("monotonic-k6", "", "explicit host SDK binary read-only bind; default stock mode unchanged")
 	purpose := f.String("purpose", "", "functional only until scientific prerequisite gates")
 	auxCPU := f.String("aux-cpus", "", "explicit CPU set for clock relay/Prometheus/Grafana")
 	auxMemory := f.Int("aux-memory-mb", 512, "auxiliary memory request MiB")
@@ -49,6 +50,14 @@ func composeRunCommand(parent context.Context, args []string, output io.Writer) 
 	}
 	if err := parent.Err(); err != nil {
 		return err
+	}
+	var reference *experiment.MonotonicExecutableReference
+	if *monotonicBinary != "" {
+		value, err := experiment.LoadMonotonicExecutableReference(*monotonicBinary)
+		if err != nil {
+			return err
+		}
+		reference = &value
 	}
 	r, err := experiment.LoadComposeResolutionFile(*resolution)
 	if err != nil {
@@ -79,6 +88,7 @@ func composeRunCommand(parent context.Context, args []string, output io.Writer) 
 	deployment := experiment.ComposeDeploymentOptions{Project: "arr-run-" + hex.EncodeToString(nonce[:]), Directory: dir, SourceRoot: root, AppImage: *appImage, Images: images,
 		ReplicaAdminPorts: ports[:n], RouterPort: ports[n], RouterAdminPort: ports[n+1], ClockPort: ports[n+2], PrometheusPort: ports[n+3], GrafanaPort: ports[n+4],
 		AuxiliaryResources: experiment.ResourceConfig{CPUs: *auxCPU, MemoryMB: *auxMemory, GOMAXPROCS: *auxGOMAX}, AppUID: *appUID, AppGID: *appGID, Lifetime: *timeout}
+	deployment.MonotonicReference = reference
 	if _, err := experiment.BuildComposeDeployment(r.Config, r.LoadPlan.RunID, deployment); err != nil {
 		return err
 	}

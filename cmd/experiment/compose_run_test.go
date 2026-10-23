@@ -31,7 +31,7 @@ func TestComposeRunCLIRejectsInvalidOptionsBeforeArtifacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, extra := range [][]string{{}, {"--purpose", "confirmatory"}, {"--timeout", "0s"}, {"--timeout", "16m"}, {"--cleanup-timeout", "0s"}, {"--artifact-budget-bytes", "1"}, {"extra"}} {
+	for _, extra := range [][]string{{}, {"--purpose", "confirmatory"}, {"--timeout", "0s"}, {"--timeout", "16m"}, {"--cleanup-timeout", "0s"}, {"--artifact-budget-bytes", "1"}, {"--monotonic-k6", "missing-sdk"}, {"extra"}} {
 		out := filepath.Join(t.TempDir(), "new-run")
 		args := []string{"run-compose", "--resolution", resolution, "--source-root", sourceRoot, "--output", out, "--context", "default", "--app-image", "sha256:" + strings.Repeat("1", 64), "--aux-cpus", "0"}
 		if len(extra) != 0 {

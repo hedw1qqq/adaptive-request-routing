@@ -23,6 +23,7 @@ type ComposeDeploymentOptions struct {
 	AuxiliaryResources                                                  ResourceConfig
 	AppUID, AppGID                                                      int
 	Lifetime                                                            time.Duration
+	MonotonicReference                                                  *MonotonicExecutableReference
 }
 type ComposeDeployment struct {
 	JSON, PrometheusJSON                                       []byte
@@ -79,6 +80,9 @@ func validCPUSet(value string) bool {
 // paths/containers; the owner must persist and inspect this exact specification.
 func BuildComposeDeployment(c Config, run string, o ComposeDeploymentOptions) (ComposeDeployment, error) {
 	var d ComposeDeployment
+	if !runReferenceShape(o.MonotonicReference) {
+		return d, ErrComposeDeployment
+	}
 	s, err := c.RouterStartup(run)
 	if err != nil {
 		return d, errors.Join(ErrComposeDeployment, err)
@@ -155,11 +159,22 @@ func BuildComposeDeployment(c Config, run string, o ComposeDeploymentOptions) (C
 	g["command"] = generatorArgs()
 	g["volumes"] = []any{configMount(), bind(filepath.Join(o.Directory, "input", "load"), "/work/load", true)}
 	g["environment"] = map[string]string{"GOMAXPROCS": strconv.Itoa(c.Resources.Generator.GOMAXPROCS), "ARR_LOAD_PLAN": "/data/load-plan.json", "ARR_CLOCK_ENDPOINT": "http://clock-relay:9082/clock/v1/probe", "ARR_CLOCK_TOKEN": "${ARR_CLOCK_TOKEN:?required}"}
+	if o.MonotonicReference != nil {
+		g["entrypoint"] = []string{"/arr-k6"}
+		g["command"] = monotonicGeneratorArgs()
+		g["volumes"] = append(g["volumes"].([]any), bind(o.MonotonicReference.Path, "/arr-k6", true))
+		env := g["environment"].(map[string]string)
+		env["ARR_MONOTONIC_BOUND"] = "1"
+		env["ARR_CLOCK_ENDPOINT"] = "http://clock-relay:9082/clock/v1/monotonic-probe"
+	}
 	services["generator"] = g
 	h := service("clock-relay", o.AppImage, o.AuxiliaryResources, []string{"clock", "control"})
 	h["entrypoint"] = []string{"/clock-relay"}
 	h["ports"] = []string{port(o.ClockPort, 9083)}
 	h["command"] = []string{"--run-id=" + run, "--max-duration=" + o.Lifetime.String()}
+	if o.MonotonicReference != nil {
+		h["command"] = append(h["command"].([]string), "--clock-source="+monotonicProducerSource)
+	}
 	h["environment"] = map[string]string{"GOMAXPROCS": strconv.Itoa(o.AuxiliaryResources.GOMAXPROCS), "ARR_CLOCK_TOKEN": "${ARR_CLOCK_TOKEN:?required}"}
 	services["clock-relay"] = h
 	prom := service("prometheus", o.Images.Prometheus, o.AuxiliaryResources, []string{"data"})

@@ -23,11 +23,20 @@ func TestNativeRunLive(t *testing.T) {
 		t.Run(mode, func(t *testing.T) { nativeRunLive(t, mode) })
 	}
 }
-func nativeRunLive(t *testing.T, mode string) {
+func TestNativeMonotonicCoordinatorLive(t *testing.T) {
+	for _, mode := range []string{"api", "cli", "cli-cancel"} {
+		t.Run(mode, func(t *testing.T) { nativeRunLive(t, mode, true) })
+	}
+}
+func nativeRunLive(t *testing.T, mode string, source ...bool) {
+	mono := len(source) == 1 && source[0]
 	if mode == "cli-cancel" && runtime.GOOS == "windows" {
 		t.Skip("real SIGINT delivery uses Unix executable")
 	}
 	binary := os.Getenv("ARR_K6_BINARY")
+	if mono {
+		binary = os.Getenv("ARR_MONOTONIC_K6_BINARY")
+	}
 	if binary == "" {
 		t.Skip("ARR_K6_BINARY not set")
 	}
@@ -64,15 +73,32 @@ func nativeRunLive(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	if export := os.Getenv("ARR_NATIVE_RUN_FIXTURE_DIR"); export != "" {
+	exportName := "ARR_NATIVE_RUN_FIXTURE_DIR"
+	if mono {
+		exportName = "ARR_MONOTONIC_RUN_FIXTURE_DIR"
+	}
+	if export := os.Getenv(exportName); export != "" {
 		root = export
 		if err := os.MkdirAll(root, 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	limit := 20 * time.Second
+	if mono {
+		limit = 60 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	opts := NativeRunOptions{Directory: filepath.Join(root, "native-"+mode), Binary: binary, Script: filepath.Join("..", "..", "load", "workload.mjs"), Targets: targets, ArtifactBudgetBytes: 1 << 20, AdminTimeout: time.Second}
+	if mono {
+		ref, err := LoadMonotonicExecutableReference(binary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opts.MonotonicReference = &ref
+		opts.Binary = ref.Path
+		opts.Script = filepath.Join("..", "..", "load", "monotonic-bound-workload.mjs")
+	}
 	var receipt ExecutionReceipt
 	if mode == "api" {
 		receipt, err = RunNative(ctx, r, opts)
@@ -90,9 +116,16 @@ func nativeRunLive(t *testing.T, mode string) {
 				t.Fatal(err)
 			}
 		}
-		command := exec.CommandContext(ctx, experimentBinary, "run-native", "--resolution", resolutionPath, "--admin-targets", targetsPath, "--output", opts.Directory, "--k6", binary, "--script", opts.Script, "--purpose", "functional", "--timeout", "15s", "--artifact-budget-bytes", "1048576")
+		binaryFlag := "--k6"
+		timeout := "15s"
+		if mono {
+			binaryFlag = "--monotonic-k6"
+			binary = opts.Binary
+			timeout = "45s"
+		}
+		command := exec.CommandContext(ctx, experimentBinary, "run-native", "--resolution", resolutionPath, "--admin-targets", targetsPath, "--output", opts.Directory, binaryFlag, binary, "--script", opts.Script, "--purpose", "functional", "--timeout", timeout, "--artifact-budget-bytes", "1048576")
 		if mode == "cli-cancel" {
-			nativeCancelCLI(t, command, opts.Directory)
+			nativeCancelCLI(t, command, opts.Directory, mono)
 			return
 		}
 		output, commandErr := command.CombinedOutput()
@@ -118,7 +151,7 @@ func nativeRunLive(t *testing.T, mode string) {
 	t.Logf("actual native run: clients=%d router terminals=%d, payloads=%d, precision/physical seal unavailable", receipt.ClientEvents, terminals.Load(), len(receipt.ArtifactSHA256))
 }
 
-func nativeCancelCLI(t *testing.T, command *exec.Cmd, directory string) {
+func nativeCancelCLI(t *testing.T, command *exec.Cmd, directory string, mono ...bool) {
 	t.Helper()
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
@@ -127,9 +160,18 @@ func nativeCancelCLI(t *testing.T, command *exec.Cmd, directory string) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- command.Wait() }()
-	deadline := time.Now().Add(8 * time.Second)
+	watchTimeout := 8 * time.Second
+	if len(mono) == 1 && mono[0] {
+		watchTimeout = 30 * time.Second
+	}
+	deadline := time.Now().Add(watchTimeout)
 	for {
-		if _, err := os.Stat(filepath.Join(directory, "producer-binding.json")); err == nil {
+		if _, err := os.Stat(filepath.Join(directory, func() string {
+			if len(mono) == 1 && mono[0] {
+				return "producer-monotonic-binding.json"
+			}
+			return "producer-binding.json"
+		}())); err == nil {
 			break
 		}
 		select {
@@ -155,7 +197,7 @@ func nativeCancelCLI(t *testing.T, command *exec.Cmd, directory string) {
 		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
 			t.Fatal("interrupt did not return nonzero", err, output.String())
 		}
-	case <-time.After(8 * time.Second):
+	case <-time.After(watchTimeout):
 		_ = command.Process.Kill()
 		<-done
 		t.Fatal("CLI interrupt failed to join", output.String())

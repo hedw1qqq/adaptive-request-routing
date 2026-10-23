@@ -17,6 +17,19 @@ def fixture():
 
 
 class GeneratorInputObservationTests(unittest.TestCase):
+    def test_explicit_sdk_closure_never_inferred_from_files(self):
+        before, after, payloads = fixture()
+        for name in ('monotonic-core.mjs', 'monotonic-bound-core.mjs', 'monotonic-bound-workload.mjs'):
+            raw = ('synthetic '+name).encode()
+            before['files'][name] = dict(payload='generator-'+name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+            payloads['generator-'+name] = payloads['input/load/'+name] = raw
+        source = 'k6_go_monotonic_spike_v1'
+        self.assertEqual(audit_generator_inputs(before, after, payloads, clock_source=source)['status'], 'pass')
+        for options in ({}, dict(clock_source='unknown')):
+            with self.assertRaises(ValueError): audit_generator_inputs(before, after, payloads, **options)
+        with self.assertRaises(ValueError):
+            audit_generator_inputs(before, after, {k:v for k,v in payloads.items() if k != 'input/load/monotonic-core.mjs'}, clock_source=source)
+
     def test_matching_copies_are_not_source_proof(self):
         before,after,payloads=fixture()
         report=audit_generator_inputs(before,after,payloads)

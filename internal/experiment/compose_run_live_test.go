@@ -15,8 +15,14 @@ import (
 	"time"
 )
 
-func TestRunComposeLive(t *testing.T) {
-	root, image := os.Getenv("ARR_COMPOSE_RUN_FIXTURE_DIR"), os.Getenv("ARR_COMPOSE_APP_IMAGE")
+func TestRunComposeLive(t *testing.T)          { runComposeLive(t, false) }
+func TestRunMonotonicComposeLive(t *testing.T) { runComposeLive(t, true) }
+func runComposeLive(t *testing.T, mono bool) {
+	rootName := "ARR_COMPOSE_RUN_FIXTURE_DIR"
+	if mono {
+		rootName = "ARR_MONOTONIC_COMPOSE_RUN_FIXTURE_DIR"
+	}
+	root, image := os.Getenv(rootName), os.Getenv("ARR_COMPOSE_APP_IMAGE")
 	if root == "" {
 		t.Skip("ARR_COMPOSE_RUN_FIXTURE_DIR not set")
 	}
@@ -34,6 +40,13 @@ func TestRunComposeLive(t *testing.T) {
 	o.AppImage = image
 	o.Lifetime = 5 * time.Minute
 	var err error
+	if mono {
+		ref, e := LoadMonotonicExecutableReference(os.Getenv("ARR_MONOTONIC_K6_BINARY"))
+		if e != nil {
+			t.Fatal(e)
+		}
+		o.MonotonicReference = &ref
+	}
 	o.SourceRoot, err = filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +118,12 @@ func TestRunComposeLive(t *testing.T) {
 				case <-ctx.Done():
 					return
 				case <-tick.C:
-					_, bindingErr := os.Stat(filepath.Join(root, "producer-binding.json"))
+					_, bindingErr := os.Stat(filepath.Join(root, func() string {
+						if mono {
+							return "producer-monotonic-binding.json"
+						}
+						return "producer-binding.json"
+					}()))
 					clients, clientsErr := os.Stat(filepath.Join(root, "client-events.jsonl"))
 					if bindingErr == nil && clientsErr == nil && clients.Size() > 0 {
 						cancel()
@@ -183,6 +201,9 @@ func composeCLILive(t *testing.T, r LoadResolution, o ComposeRunOptions, interru
 	defer cancel()
 	args := []string{"run-compose", "--resolution", input, "--output", o.Deployment.Directory, "--source-root", o.Deployment.SourceRoot, "--context", o.Context,
 		"--app-image", o.Deployment.AppImage, "--purpose", "functional", "--aux-cpus", "0", "--timeout", "5m", "--cleanup-timeout", "3m"}
+	if o.Deployment.MonotonicReference != nil {
+		args = append(args, "--monotonic-k6", o.Deployment.MonotonicReference.Path)
+	}
 	command := exec.CommandContext(ctx, binary, args...)
 	out, stderr := &boundedDockerOutput{limit: maxDockerStdout, cancel: cancel}, &boundedDockerOutput{limit: maxDockerStderr, cancel: cancel}
 	command.Stdout, command.Stderr, command.WaitDelay = out, stderr, time.Second
@@ -200,7 +221,12 @@ func composeCLILive(t *testing.T, r LoadResolution, o ComposeRunOptions, interru
 					watchDone <- ctx.Err()
 					return
 				case <-tick.C:
-					_, bindingErr := os.Stat(filepath.Join(o.Deployment.Directory, "producer-binding.json"))
+					_, bindingErr := os.Stat(filepath.Join(o.Deployment.Directory, func() string {
+						if o.Deployment.MonotonicReference != nil {
+							return "producer-monotonic-binding.json"
+						}
+						return "producer-binding.json"
+					}()))
 					clients, clientsErr := os.Stat(filepath.Join(o.Deployment.Directory, "client-events.jsonl"))
 					if bindingErr == nil && clientsErr == nil && clients.Size() > 0 {
 						watchDone <- command.Process.Signal(os.Interrupt)

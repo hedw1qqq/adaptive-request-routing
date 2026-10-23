@@ -5,8 +5,11 @@ import re
 from scripts.validate_contracts import require
 
 
-def audit_generator_inputs(before,after,payloads):
+def audit_generator_inputs(before,after,payloads,*,clock_source=None):
+    require(clock_source in (None,'k6_go_monotonic_spike_v1'),'unknown generator clock source')
     names={'core.mjs','workload.mjs'}
+    if clock_source is not None:
+        names |= {'monotonic-core.mjs','monotonic-bound-core.mjs','monotonic-bound-workload.mjs'}
     expected={p for name in names for p in ('generator-'+name,'input/load/'+name)}
     require(isinstance(payloads,dict) and set(payloads)==expected,'generator payload set mismatch')
     for value,phase,status in ((before,'before','captured'),(after,'after','unchanged')):
