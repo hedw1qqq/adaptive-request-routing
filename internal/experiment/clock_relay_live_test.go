@@ -19,10 +19,24 @@ import (
 	"github.com/hedw1qqq/adaptive-request-routing/internal/contracts"
 )
 
-func TestClockRelayDockerLive(t *testing.T) {
-	root, binary := os.Getenv("ARR_DOCKER_CLOCK_FIXTURE_DIR"), os.Getenv("ARR_CLOCK_RELAY_BINARY")
+func TestClockRelayDockerLive(t *testing.T)          { clockRelayDockerLive(t, false) }
+func TestMonotonicClockRelayDockerLive(t *testing.T) { clockRelayDockerLive(t, true) }
+func clockRelayDockerLive(t *testing.T, mono bool) {
+	rootName := "ARR_DOCKER_CLOCK_FIXTURE_DIR"
+	if mono {
+		rootName = "ARR_DOCKER_MONOTONIC_CLOCK_FIXTURE_DIR"
+	}
+	root, binary := os.Getenv(rootName), os.Getenv("ARR_CLOCK_RELAY_BINARY")
 	if root == "" || binary == "" {
 		t.Skip("requires fresh output and compiled Linux relay executable")
+	}
+	var reference MonotonicExecutableReference
+	if mono {
+		var err error
+		reference, err = LoadMonotonicExecutableReference(os.Getenv("ARR_MONOTONIC_K6_BINARY"))
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	root, err := filepath.Abs(root)
 	if err != nil {
@@ -194,7 +208,11 @@ func TestClockRelayDockerLive(t *testing.T) {
 				}
 				return id
 			}
-			helperID := create(runtimeImage, "clock-relay", []string{"--entrypoint", "/clock-relay", "--publish", "127.0.0.1::9083", "--mount", "type=bind,source=" + binary + ",target=/clock-relay,readonly", "--env", "ARR_CLOCK_TOKEN=" + token}, []string{"--run-id=" + runID, "--max-duration=90s"})
+			helperArgs := []string{"--run-id=" + runID, "--max-duration=90s"}
+			if mono {
+				helperArgs = append(helperArgs, "--clock-source="+monotonicProducerSource)
+			}
+			helperID := create(runtimeImage, "clock-relay", []string{"--entrypoint", "/clock-relay", "--publish", "127.0.0.1::9083", "--mount", "type=bind,source=" + binary + ",target=/clock-relay,readonly", "--env", "ARR_CLOCK_TOKEN=" + token}, helperArgs)
 			helperGeneration := ""
 			inspectHelper := func(c context.Context) (dockerInspection, error) {
 				if err := owner.verifyDaemon(c); err != nil {
@@ -260,7 +278,12 @@ func TestClockRelayDockerLive(t *testing.T) {
 					body, e := io.ReadAll(io.LimitReader(res.Body, 4097))
 					res.Body.Close()
 					var m map[string]any
-					ready = e == nil && res.StatusCode == 200 && json.Unmarshal(body, &m) == nil && len(m) == 4 && m["run_id"] == runID && m["ready"] == true
+					ready = e == nil && res.StatusCode == 200 && json.Unmarshal(body, &m) == nil && m["run_id"] == runID && m["ready"] == true
+					if mono {
+						ready = ready && len(m) == 5 && m["clock_source"] == monotonicProducerSource
+					} else {
+						ready = ready && len(m) == 4
+					}
 				}
 				if ready {
 					break
@@ -277,7 +300,49 @@ func TestClockRelayDockerLive(t *testing.T) {
 					producerToken = strings.Repeat("e", 64)
 				}
 			}
-			generatorID := create(k6Image, "generator", []string{"--mount", "type=bind,source=" + loadDir + ",target=/work/load,readonly", "--mount", "type=bind,source=" + inputs + ",target=/data,readonly", "--env", "ARR_LOAD_PLAN=/data/load-plan.json", "--env", "ARR_CLOCK_ENDPOINT=http://clock-relay:9082/clock/v1/probe", "--env", "ARR_CLOCK_TOKEN=" + producerToken}, generatorArgs())
+			endpoint := "http://clock-relay:9082/clock/v1/probe"
+			args := generatorArgs()
+			if mono {
+				endpoint = "http://clock-relay:9082/clock/v1/monotonic-probe"
+				args = monotonicGeneratorArgs()
+				if err := reference.Check(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			extra := []string{"--mount", "type=bind,source=" + loadDir + ",target=/work/load,readonly", "--mount", "type=bind,source=" + inputs + ",target=/data,readonly", "--env", "ARR_LOAD_PLAN=/data/load-plan.json", "--env", "ARR_CLOCK_ENDPOINT=" + endpoint, "--env", "ARR_CLOCK_TOKEN=" + producerToken}
+			if mono {
+				extra = append(extra, "--entrypoint", "/arr-k6", "--mount", "type=bind,source="+reference.Path+",target=/arr-k6,readonly", "--env", "ARR_MONOTONIC_BOUND=1")
+			}
+			generatorID := create(k6Image, "generator", extra, args)
+			if mono {
+				mountsRaw, err := owner.command(ctx, "container", "inspect", "--format", "{{json .Mounts}}", generatorID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var mounts []struct {
+					Type        string
+					Source      string
+					Destination string
+					RW          bool
+				}
+				if json.Unmarshal(mountsRaw, &mounts) != nil {
+					t.Fatal("mount observation")
+				}
+				found := false
+				for _, m := range mounts {
+					if m.Destination == "/arr-k6" {
+						if found || m.Type != "bind" || m.RW || m.Source == "" {
+							t.Fatal("SDK mount mismatch")
+						}
+						found = true
+						write("sdk-mount.json", map[string]any{"type": m.Type, "observed_source": m.Source, "destination": m.Destination, "read_only": !m.RW, "source_verified": false})
+					}
+				}
+				if !found {
+					t.Fatal("SDK mount missing")
+				}
+				write("producer-reference.json", reference)
+			}
 			n, err := inspectNetwork(ctx, networkID, true)
 			if err != nil || len(n.Containers) != 1 || n.Containers[helperID] == nil {
 				t.Fatal("private clock network ownership", err)
@@ -292,6 +357,9 @@ func TestClockRelayDockerLive(t *testing.T) {
 			}
 			write("control-network.json", controlEvidence)
 			o := DockerProducerOptions{Context: owner.context, Project: project, RunID: runID, ContainerID: generatorID, ImageID: k6ID, CommandTimeout: 5 * time.Second, MaxStdoutBytes: 4 << 20}
+			if mono {
+				o.ClockSource = monotonicProducerSource
+			}
 			probeOwner := &DockerProducer{owner: owner, opts: o}
 			t.Cleanup(func() {
 				c, stop := context.WithTimeout(context.Background(), 30*time.Second)
@@ -325,7 +393,7 @@ func TestClockRelayDockerLive(t *testing.T) {
 				if r.Kind == "client" {
 					clients++
 				}
-				if r.Kind == "summary" {
+				if r.Kind == "summary" || r.Kind == "monotonic_summary" {
 					summaries++
 				}
 				return json.NewEncoder(records).Encode(struct {
@@ -339,7 +407,13 @@ func TestClockRelayDockerLive(t *testing.T) {
 				}
 				return json.NewEncoder(states).Encode(s)
 			}
-			clock, err := NewProducerClock(runID, time.Now())
+			launch := time.Now()
+			var clock *ProducerClock
+			if mono {
+				clock, err = NewMonotonicProducerClock(runID, launch)
+			} else {
+				clock, err = NewProducerClock(runID, launch)
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -367,25 +441,44 @@ func TestClockRelayDockerLive(t *testing.T) {
 				}
 			}
 			write("network.json", n)
-			var binding ProducerBinding
+			var probeCount int
 			if mode == "complete" {
-				source, err := producer.AwaitAnchor(ctx)
-				if err != nil {
-					stopForward()
-					<-forwardDone
+				if mono {
+					source, err := producer.AwaitMonotonicAnchor(ctx)
+					if err != nil {
+						stopForward()
+						<-forwardDone
+						t.Fatal(err)
+					}
+					if err := <-forwardDone; err != nil {
+						t.Fatal(err)
+					}
+					binding, err := clock.BindMonotonic(source.Source, source.Receipt, 0)
+					if err != nil || len(binding.HostProbes) != 3 || binding.ClockErrorBoundNS != nil || binding.H1Eligible || binding.H2Eligible {
+						t.Fatal(binding, err)
+					}
+					probeCount = len(binding.HostProbes)
+					write("producer-binding.json", binding)
+				} else {
+					source, err := producer.AwaitAnchor(ctx)
+					if err != nil {
+						stopForward()
+						<-forwardDone
+						t.Fatal(err)
+					}
+					if err := <-forwardDone; err != nil {
+						t.Fatal(err)
+					}
+					binding, err := clock.Bind(source.Source, source.Receipt, 0)
+					if err != nil || len(binding.HostProbes) != 3 || binding.ClockErrorBoundNS != nil || binding.H1Eligible || binding.H2Eligible {
+						t.Fatal(binding, err)
+					}
+					probeCount = len(binding.HostProbes)
+					write("producer-binding.json", binding)
+				}
+				if err := producer.Wait(ctx); err != nil {
 					t.Fatal(err)
 				}
-				if err = <-forwardDone; err != nil {
-					t.Fatal(err)
-				}
-				binding, err = clock.Bind(source.Source, source.Receipt, 0)
-				if err != nil || len(binding.HostProbes) != 3 || binding.ClockErrorBoundNS != nil || binding.H1Eligible || binding.H2Eligible {
-					t.Fatal(binding, err)
-				}
-				if err = producer.Wait(ctx); err != nil {
-					t.Fatal(err)
-				}
-				write("producer-binding.json", binding)
 				if clients < 50 || summaries != 1 {
 					t.Fatal(clients, summaries)
 				}
@@ -414,7 +507,22 @@ func TestClockRelayDockerLive(t *testing.T) {
 				t.Fatal("helper shutdown not joined", err)
 			}
 			write("helper-states.json", []dockerInspection{before, started, finished})
-			write("fixture.json", map[string]any{"schema_version": 1, "protocol_version": 2, "kind": "docker_clock_functional_fixture", "mode": mode, "project": project, "run_id": runID, "container_id": generatorID, "helper_id": helperID, "network_id": networkID, "control_network_id": controlID, "image_id": k6ID, "image_reference": k6Image, "client_count": clients, "summary_count": summaries, "reader_joined": true, "forwarder_joined": true, "research_results": false, "h1_eligible": false, "h2_eligible": false, "measurement_completion_verified": false})
+			kind := "docker_clock_functional_fixture"
+			source := "legacy"
+			if mono {
+				kind = "docker_monotonic_clock_functional_fixture"
+				source = monotonicProducerSource
+				if err := reference.Check(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fixture := map[string]any{"schema_version": 1, "protocol_version": 2, "kind": kind, "mode": mode, "project": project, "run_id": runID, "container_id": generatorID, "helper_id": helperID, "network_id": networkID, "control_network_id": controlID, "image_id": k6ID, "image_reference": k6Image, "client_count": clients, "summary_count": summaries, "reader_joined": true, "forwarder_joined": true, "research_results": false, "h1_eligible": false, "h2_eligible": false, "measurement_completion_verified": false}
+			if mono {
+				fixture["clock_source"] = source
+				fixture["source_verified"] = false
+				fixture["accuracy_verified"] = false
+			}
+			write("fixture.json", fixture)
 			// Raw/diagnostic whitelist must never contain either runtime credential.
 			for _, name := range []string{"stdout.log", "stderr.log", "states.jsonl", "records.jsonl", "helper-states.json", "network.json", "control-network.json", "fixture.json"} {
 				b, err := os.ReadFile(filepath.Join(dir, name))
@@ -422,7 +530,7 @@ func TestClockRelayDockerLive(t *testing.T) {
 					t.Fatal("credential exposure or unreadable artifact", name, err)
 				}
 			}
-			t.Log(mode, "actual clients", clients, "summaries", summaries, "probes", len(binding.HostProbes))
+			t.Log(mode, "actual clients", clients, "summaries", summaries, "probes", probeCount)
 		})
 	}
 }

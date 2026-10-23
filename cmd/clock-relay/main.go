@@ -42,12 +42,19 @@ func run(parent context.Context, args []string, token string) error {
 	probe := flags.String("probe-listen", "0.0.0.0:9082", "private container probe listener")
 	control := flags.String("control-listen", "0.0.0.0:9083", "container control listener; publish on host loopback only")
 	maximum := flags.Duration("max-duration", 30*time.Second, "bounded owner lifetime")
-	if flags.Parse(args) != nil || flags.NArg() != 0 || !validListen(*probe) || !validListen(*control) || *probe == *control || *maximum <= 0 || *maximum > 15*time.Minute {
+	source := flags.String("clock-source", "legacy", "explicit legacy or k6_go_monotonic_spike_v1 wire mode")
+	if flags.Parse(args) != nil || flags.NArg() != 0 || !validListen(*probe) || !validListen(*control) || *probe == *control || *maximum <= 0 || *maximum > 15*time.Minute || *source != "legacy" && *source != "k6_go_monotonic_spike_v1" {
 		return experiment.ErrClockRelay
 	}
 	ctx, cancel := context.WithTimeout(parent, *maximum)
 	defer cancel()
-	relay, err := experiment.NewClockRelay(ctx, *run, token)
+	var relay *experiment.ClockRelay
+	var err error
+	if *source == "legacy" {
+		relay, err = experiment.NewClockRelay(ctx, *run, token)
+	} else {
+		relay, err = experiment.NewMonotonicClockRelay(ctx, *run, token)
+	}
 	if err != nil {
 		return err
 	}

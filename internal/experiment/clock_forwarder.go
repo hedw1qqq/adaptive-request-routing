@@ -11,8 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"time"
-
-	"github.com/hedw1qqq/adaptive-request-routing/internal/contracts"
 )
 
 // RunClockForwarder processes the three original producer probes in the host
@@ -92,16 +90,20 @@ func RunClockForwarder(ctx context.Context, origin, run, token string, clock *Pr
 			raw = body
 			break
 		}
-		var p relayProbe
-		if contracts.DecodeStrict(raw, &p) != nil || !p.valid(run) || p.ProbeID != fmt.Sprintf("p%d", i) {
+		p, err := decodeRelayProbe(raw, run, clock.monotonicSource)
+		if err != nil || p.ProbeID != fmt.Sprintf("p%d", i) {
 			return ErrClockRelay
 		}
-		probeRequest, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1/clock/v1/probe", bytes.NewReader(raw))
+		path := "/clock/v1/probe"
+		if clock.monotonicSource {
+			path = "/clock/v1/monotonic-probe"
+		}
+		probeRequest, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1"+path, bytes.NewReader(raw))
 		probeRequest.Header.Set("Content-Type", "application/json")
 		writer := &clockRelayReply{header: make(http.Header)}
 		clock.ServeHTTP(writer, probeRequest)
-		var ack relayACK
-		if writer.status != 200 || writer.err != nil || contracts.DecodeStrict(writer.body.Bytes(), &ack) != nil || !ack.matches(p) {
+		ack, err := decodeRelayACK(writer.body.Bytes(), clock.monotonicSource)
+		if writer.status != 200 || writer.err != nil || err != nil || !ack.matches(p) {
 			return ErrClockRelay
 		}
 		status, body, err := request(http.MethodPost, "/relay/v1/ack", writer.body.Bytes())

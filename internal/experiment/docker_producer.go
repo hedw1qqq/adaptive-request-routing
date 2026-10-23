@@ -24,6 +24,8 @@ type DockerProducerOptions struct {
 	Stdout, Stderr                                io.Writer
 	Record                                        func(ProducerRecord) error
 	RecordState                                   func(DockerGeneratorSnapshot) error
+	// Empty preserves the stock producer. Source/mount provenance is the creator's responsibility.
+	ClockSource string
 }
 
 type dockerGeneratorInspection struct {
@@ -65,6 +67,11 @@ type DockerProducer struct {
 func generatorArgs() []string {
 	return []string{"run", "--config", "/data/k6-config.json", "--quiet", "--no-usage-report", "--new-machine-readable-summary=false", "--log-format=json", "--log-output=stdout", "/work/load/workload.mjs"}
 }
+func monotonicGeneratorArgs() []string {
+	args := generatorArgs()
+	args[len(args)-1] = "/work/load/monotonic-bound-workload.mjs"
+	return args
+}
 
 func StartDockerProducer(ctx context.Context, o DockerProducerOptions) (*DockerProducer, error) {
 	path, err := exec.LookPath("docker")
@@ -85,6 +92,9 @@ func StartDockerProducer(ctx context.Context, o DockerProducerOptions) (*DockerP
 }
 
 func newDockerProducer(parent context.Context, o DockerProducerOptions, invoke dockerInvoke, follow dockerFollow) (*DockerProducer, error) {
+	if o.ClockSource != "" && o.ClockSource != monotonicProducerSource {
+		return nil, ErrProducerStart
+	}
 	_, deadline := parent.Deadline()
 	if !deadline || parent.Err() != nil || !dockerContextName.MatchString(o.Context) || !dockerProjectName.MatchString(o.Project) || !validControlID(o.RunID) || !dockerFullID.MatchString(o.ContainerID) || !dockerImageID.MatchString(o.ImageID) || o.CommandTimeout <= 0 || o.CommandTimeout > 5*time.Second || o.MaxStdoutBytes <= 0 || o.MaxStdoutBytes > 1<<40 || o.Stdout == nil || o.Stderr == nil || o.Record == nil || o.RecordState == nil || invoke == nil || follow == nil {
 		return nil, ErrProducerStart
@@ -137,6 +147,9 @@ func newDockerProducer(parent context.Context, o DockerProducerOptions, invoke d
 	ctx, cancel := context.WithCancel(parent)
 	p.cancel = cancel
 	p.stream = newProducerStream(o.RunID, o.MaxStdoutBytes, o.Stdout, o.Record, cancel)
+	if o.ClockSource == monotonicProducerSource {
+		p.stream = newMonotonicProducerStream(o.RunID, o.MaxStdoutBytes, o.Stdout, o.Record, cancel)
+	}
 	stderr := &producerStderr{raw: o.Stderr, cancel: cancel}
 	go func() {
 		err := follow(ctx, []string{"--context", o.Context, "container", "logs", "--follow", o.ContainerID}, p.stream, stderr)
@@ -184,7 +197,11 @@ func (p *DockerProducer) snapshot(ctx context.Context) (DockerGeneratorSnapshot,
 		return DockerGeneratorSnapshot{}, ErrDockerOutput
 	}
 	c := s.Container
-	if c.ID != p.opts.ContainerID || c.Project != p.opts.Project || c.RunID != p.opts.RunID || c.ImageID != p.opts.ImageID || c.Service != "generator" || c.Role != "generator" || strings.ToLower(c.Oneoff) != "false" || c.RestartPolicy != "no" || s.TTY || s.AutoRemove || s.Path != "k6" || !slices.Equal(s.Args, generatorArgs()) || s.LogDriver != "json-file" || !s.LogOptionsEmpty {
+	expectedPath, expectedArgs := "k6", generatorArgs()
+	if p.opts.ClockSource == monotonicProducerSource {
+		expectedPath, expectedArgs = "/arr-k6", monotonicGeneratorArgs()
+	}
+	if c.ID != p.opts.ContainerID || c.Project != p.opts.Project || c.RunID != p.opts.RunID || c.ImageID != p.opts.ImageID || c.Service != "generator" || c.Role != "generator" || strings.ToLower(c.Oneoff) != "false" || c.RestartPolicy != "no" || s.TTY || s.AutoRemove || s.Path != expectedPath || !slices.Equal(s.Args, expectedArgs) || s.LogDriver != "json-file" || !s.LogOptionsEmpty {
 		return DockerGeneratorSnapshot{}, ErrDockerOwnership
 	}
 	if c.Paused || c.Restarting || c.RestartCount != 0 || !validUTC(c.StartedUTC) || !validUTC(c.FinishedUTC) || c.Running != (c.Status == "running") {
@@ -252,28 +269,16 @@ func (p *DockerProducer) completedError() error {
 	}
 }
 func (p *DockerProducer) AwaitAnchor(ctx context.Context) (ProducerObservation, error) {
-	if err := p.completedError(); err != nil {
-		return ProducerObservation{}, err
+	if p.opts.ClockSource != "" {
+		return ProducerObservation{}, ErrProducerOutput
 	}
-	select {
-	case a := <-p.stream.anchor:
-		if err := p.completedError(); err != nil {
-			return ProducerObservation{}, err
-		}
-		return a, nil
-	case <-ctx.Done():
-		return ProducerObservation{}, ctx.Err()
-	case <-p.done:
-		if p.result != nil {
-			return ProducerObservation{}, p.result
-		}
-		select {
-		case a := <-p.stream.anchor:
-			return a, nil
-		default:
-			return ProducerObservation{}, ErrProducerOutput
-		}
+	return awaitProducerSource(ctx, p.done, p.stream.anchor, p.completedError)
+}
+func (p *DockerProducer) AwaitMonotonicAnchor(ctx context.Context) (MonotonicProducerObservation, error) {
+	if p.opts.ClockSource != monotonicProducerSource || p.stream.monotonicAnchor == nil {
+		return MonotonicProducerObservation{}, ErrProducerOutput
 	}
+	return awaitProducerSource(ctx, p.done, p.stream.monotonicAnchor, p.completedError)
 }
 func (p *DockerProducer) Wait(ctx context.Context) error {
 	select {

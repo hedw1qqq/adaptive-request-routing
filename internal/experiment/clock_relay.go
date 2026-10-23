@@ -13,8 +13,6 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
-
-	"github.com/hedw1qqq/adaptive-request-routing/internal/contracts"
 )
 
 var ErrClockRelay = errors.New("clock relay: invalid or failed exchange")
@@ -25,6 +23,8 @@ type relayProbe struct {
 	RunID           string `json:"run_id"`
 	ProbeID         string `json:"probe_id"`
 	SentUnixMS      int64  `json:"sent_unix_ms"`
+	epoch           string
+	sentNS          int64
 }
 
 func (relayProbe) RequiredKeys() []string {
@@ -41,13 +41,15 @@ type relayACK struct {
 	ProbeID         string `json:"probe_id"`
 	SentUnixMS      int64  `json:"sent_unix_ms"`
 	Acknowledged    bool   `json:"acknowledged"`
+	epoch           string
+	sentNS          int64
 }
 
 func (relayACK) RequiredKeys() []string {
 	return []string{"schema_version", "protocol_version", "run_id", "probe_id", "sent_unix_ms", "acknowledged"}
 }
 func (a relayACK) matches(p relayProbe) bool {
-	return a.Acknowledged && a.SchemaVersion == p.SchemaVersion && a.ProtocolVersion == p.ProtocolVersion && a.RunID == p.RunID && a.ProbeID == p.ProbeID && a.SentUnixMS == p.SentUnixMS
+	return a.Acknowledged && a.SchemaVersion == p.SchemaVersion && a.ProtocolVersion == p.ProtocolVersion && a.RunID == p.RunID && a.ProbeID == p.ProbeID && a.SentUnixMS == p.SentUnixMS && a.epoch == p.epoch && a.sentNS == p.sentNS
 }
 
 type relayOffer struct {
@@ -69,6 +71,9 @@ type ClockRelay struct {
 	offers          chan *relayOffer
 	pulling, closed bool
 	handlers        sync.WaitGroup
+	monotonicSource bool
+	monotonicEpoch  string
+	lastSentNS      int64
 }
 
 func validRelayToken(token string) bool {
@@ -82,6 +87,14 @@ func NewClockRelay(parent context.Context, run, token string) (*ClockRelay, erro
 	}
 	ctx, cancel := context.WithCancel(parent)
 	return &ClockRelay{ctx: ctx, cancel: cancel, run: run, token: token, offers: make(chan *relayOffer, 1)}, nil
+}
+func NewMonotonicClockRelay(parent context.Context, run, token string) (*ClockRelay, error) {
+	r, err := NewClockRelay(parent, run, token)
+	if err != nil {
+		return nil, err
+	}
+	r.monotonicSource = true
+	return r, nil
 }
 func (c *ClockRelay) ProbeHandler() http.Handler   { return http.HandlerFunc(c.probe) }
 func (c *ClockRelay) ControlHandler() http.Handler { return http.HandlerFunc(c.control) }
@@ -129,7 +142,11 @@ func (c *ClockRelay) probe(w http.ResponseWriter, r *http.Request) {
 	if !c.authorized(w, r) {
 		return
 	}
-	if r.URL.Path != "/clock/v1/probe" || r.URL.RawQuery != "" || r.URL.ForceQuery {
+	path := "/clock/v1/probe"
+	if c.monotonicSource {
+		path = "/clock/v1/monotonic-probe"
+	}
+	if r.URL.Path != path || r.URL.RawQuery != "" || r.URL.ForceQuery {
 		http.Error(w, "unknown probe path", 404)
 		return
 	}
@@ -142,8 +159,8 @@ func (c *ClockRelay) probe(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var p relayProbe
-	if contracts.DecodeStrict(raw, &p) != nil || !p.valid(c.run) {
+	p, err := decodeRelayProbe(raw, c.run, c.monotonicSource)
+	if err != nil {
 		http.Error(w, "invalid probe", 400)
 		return
 	}
@@ -155,13 +172,17 @@ func (c *ClockRelay) probe(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "relay closed", 410)
 		return
 	}
-	if c.next >= 3 || p.ProbeID != fmt.Sprintf("p%d", c.next) || c.pending != nil {
+	if c.next >= 3 || p.ProbeID != fmt.Sprintf("p%d", c.next) || c.pending != nil || c.monotonicSource && (c.monotonicEpoch != "" && c.monotonicEpoch != p.epoch || p.sentNS < c.lastSentNS) {
 		c.mu.Unlock()
 		http.Error(w, "probe unavailable", 409)
 		return
 	}
 	offer := &relayOffer{probe: p, raw: raw, ack: make(chan []byte, 1)}
 	c.next++
+	if c.monotonicSource {
+		c.monotonicEpoch = p.epoch
+		c.lastSentNS = p.sentNS
+	}
 	c.pending = offer
 	c.offers <- offer // capacity1, no other offer while pending
 	c.mu.Unlock()
@@ -221,6 +242,16 @@ func (c *ClockRelay) control(w http.ResponseWriter, r *http.Request) {
 		ready := c.next == 0 && c.pending == nil && c.ctx.Err() == nil
 		c.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
+		if c.monotonicSource {
+			_ = json.NewEncoder(w).Encode(struct {
+				SchemaVersion   int    `json:"schema_version"`
+				ProtocolVersion int    `json:"protocol_version"`
+				RunID           string `json:"run_id"`
+				Ready           bool   `json:"ready"`
+				ClockSource     string `json:"clock_source"`
+			}{1, 2, c.run, ready, monotonicProducerSource})
+			return
+		}
 		_ = json.NewEncoder(w).Encode(struct {
 			SchemaVersion   int    `json:"schema_version"`
 			ProtocolVersion int    `json:"protocol_version"`
@@ -288,8 +319,8 @@ func (c *ClockRelay) ack(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var ack relayACK
-	if contracts.DecodeStrict(raw, &ack) != nil {
+	ack, err := decodeRelayACK(raw, c.monotonicSource)
+	if err != nil {
 		http.Error(w, "invalid ACK", 400)
 		return
 	}

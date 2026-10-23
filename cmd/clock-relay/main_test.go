@@ -20,6 +20,13 @@ func TestClockRelayCLIRejectsInvalidBeforeListen(t *testing.T) {
 	}
 }
 
+func TestClockRelayCLIRejectsUnknownSourceWithValidIdentity(t *testing.T) {
+	token := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	if err := run(context.Background(), []string{"--run-id=cli_fixture", "--clock-source=unknown", "--max-duration=1ms"}, token); !errors.Is(err, experiment.ErrClockRelay) {
+		t.Fatal(err)
+	}
+}
+
 func TestClockRelayCLIServesAndJoinsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

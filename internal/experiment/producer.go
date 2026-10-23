@@ -275,30 +275,30 @@ func (p *NativeProducer) AwaitAnchor(ctx context.Context) (ProducerObservation, 
 	if p.clock != nil && p.clock.monotonicSource {
 		return ProducerObservation{}, ErrProducerOutput
 	}
-	return awaitProducerSource(ctx, p, p.stream.anchor)
+	return awaitProducerSource(ctx, p.done, p.stream.anchor, p.completedError)
 }
 func (p *NativeProducer) AwaitMonotonicAnchor(ctx context.Context) (MonotonicProducerObservation, error) {
 	if p.clock == nil || !p.clock.monotonicSource || p.stream.monotonicAnchor == nil {
 		return MonotonicProducerObservation{}, ErrProducerOutput
 	}
-	return awaitProducerSource(ctx, p, p.stream.monotonicAnchor)
+	return awaitProducerSource(ctx, p.done, p.stream.monotonicAnchor, p.completedError)
 }
-func awaitProducerSource[T any](ctx context.Context, p *NativeProducer, source <-chan T) (T, error) {
+func awaitProducerSource[T any](ctx context.Context, done <-chan struct{}, source <-chan T, completedError func() error) (T, error) {
 	var zero T
-	if err := p.completedError(); err != nil {
+	if err := completedError(); err != nil {
 		return zero, err
 	}
 	select {
 	case a := <-source:
-		if err := p.completedError(); err != nil {
+		if err := completedError(); err != nil {
 			return zero, err
 		}
 		return a, nil
 	case <-ctx.Done():
 		return zero, ctx.Err()
-	case <-p.done:
-		if p.result != nil {
-			return zero, p.result
+	case <-done:
+		if err := completedError(); err != nil {
+			return zero, err
 		}
 		select {
 		case a := <-source:

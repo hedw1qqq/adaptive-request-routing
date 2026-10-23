@@ -351,6 +351,10 @@ jobs:
         run: |
           ARR_MONOTONIC_K6_BINARY="$GITHUB_WORKSPACE/experiment-data/k6-clock-ci/k6-clock-spike" ARR_MONOTONIC_NATIVE_FIXTURE_DIR="$RUNNER_TEMP/monotonic-native-fixture" go test -race ./internal/experiment -run '^TestMonotonicNativeProducerLive$' -count=1 -v
           python -m tests.monotonic_native_check --input "$RUNNER_TEMP/monotonic-native-fixture"
+      - name: Actual SDK private Docker ns relay and failed authentication (not calibration)
+        run: |
+          ARR_CLOCK_RELAY_BINARY="$RUNNER_TEMP/clock-relay" ARR_MONOTONIC_K6_BINARY="$GITHUB_WORKSPACE/experiment-data/k6-clock-ci/k6-clock-spike" ARR_DOCKER_MONOTONIC_CLOCK_FIXTURE_DIR="$RUNNER_TEMP/monotonic-docker-clock" go test -race ./internal/experiment -run '^TestMonotonicClockRelayDockerLive$' -count=1 -v
+          python -m tests.monotonic_docker_clock_check --input "$RUNNER_TEMP/monotonic-docker-clock"
       - name: Retain bounded failed-run diagnostics in the private job log
         if: failure()
         run: |

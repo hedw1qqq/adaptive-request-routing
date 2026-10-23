@@ -6,6 +6,17 @@ from scripts.validate_contracts import load_document,validate_document
 from scripts.verify_run import expected_work_class
 
 
+def check_reference(reference,reference_root=None):
+    if reference_root is None:recheck(reference)
+    else:
+        # Explicit operator mapping for Windows audits of WSL-native paths;
+        # compare bytes/descriptor identity, never silently rewrite raw paths.
+        binary=PurePosixPath(reference['path']);meta=PurePosixPath(reference['descriptor_path'])
+        assert binary.name=='k6-clock-spike' and meta.parent==binary.parent and meta.name=='report.json'
+        local=descriptor(reference_root/binary.name)
+        assert {k:v for k,v in reference.items() if k not in ['path','descriptor_path']}=={k:v for k,v in local.items() if k not in ['path','descriptor_path']}
+
+
 def check(root,reference_root=None):
     def doc(p):return load_document(p.read_text('utf8'))
     for mode in ['normal','cancel','wrong_script']:
@@ -14,14 +25,7 @@ def check(root,reference_root=None):
         assert report['child_joined'] and report['listener_closed'] and report['research_results'] is False
         assert report['source_verified'] is False and report['accuracy_verified'] is False
         reference=doc(folder/'reference.json')
-        if reference_root is None:recheck(reference)
-        else:
-            # Explicit operator mapping for Windows audits of WSL-native paths;
-            # compare bytes/descriptor identity, never silently rewrite raw paths.
-            binary=PurePosixPath(reference['path']);meta=PurePosixPath(reference['descriptor_path'])
-            assert binary.name=='k6-clock-spike' and meta.parent==binary.parent and meta.name=='report.json'
-            local=descriptor(reference_root/binary.name)
-            assert {k:v for k,v in reference.items() if k not in ['path','descriptor_path']}=={k:v for k,v in local.items() if k not in ['path','descriptor_path']}
+        check_reference(reference,reference_root)
         clients=[load_document(line) for line in (folder/'client-events.jsonl').read_text().splitlines()]
         http=[load_document(line) for line in (folder/'http-observations.jsonl').read_text().splitlines()]
         assert len(http)==report['http_calls'] and len(clients)==report['client_records']
