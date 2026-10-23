@@ -44,6 +44,10 @@ jobs:
         run: |
           ARR_CONTROL_FIXTURE_DIR="$RUNNER_TEMP/control-fixtures" go test ./internal/experiment -run Controller -count=1
           python -m tests.control_timeline_check --input "$RUNNER_TEMP/control-fixtures"
+      - name: Monotonic host clock conditional binding (not accuracy qualification)
+        run: |
+          ARR_MONOTONIC_CLOCK_FIXTURE_DIR="$RUNNER_TEMP/monotonic-host-clock" go test -race ./internal/experiment -run '^TestMonotonicClock' -count=1
+          python -m tests.monotonic_clock_check --input "$RUNNER_TEMP/monotonic-host-clock"
       - name: Go Recorder and Python conditional router diagnostics
         run: |
           ARR_ROUTER_DIAGNOSTIC_FIXTURE_DIR="$RUNNER_TEMP/router-diagnostic-fixture" go test -race ./internal/observability -run '^TestRouterDiagnosticFixtureExport$' -count=1
@@ -94,7 +98,7 @@ jobs:
           PY
   container-functional:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0

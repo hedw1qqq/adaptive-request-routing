@@ -156,6 +156,39 @@ def validate_document(name, document):
                     'unordered/duplicate producer probes')
             require(observed-p['sent_unix_ms'] <= 9_007_199_254, 'unsafe probe span')
             previous = p['received_unix_ms']
+    elif name == 'producer-monotonic-bound-anchor':
+        d = document
+        require(d['run_id'].strip() and d['scenario_start_ns'] <= d['observed_ns'], 'invalid monotonic source')
+        previous = 0
+        for i, p in enumerate(d['clock_probes']):
+            require(p['probe_id'] == f'p{i}' and previous <= p['sent_source_ns'] <= p['received_source_ns'] <= d['scenario_start_ns'],
+                    'unordered monotonic source probes')
+            previous = p['received_source_ns']
+    elif name == 'producer-monotonic-binding':
+        d = document
+        source = validate_document('producer-monotonic-bound-anchor', d['producer'])
+        lower = 0
+        upper = d['host_receipt_offset_ns'] - (source['observed_ns'] - source['scenario_start_ns'])
+        previous = 0
+        for i, (host, p) in enumerate(zip(d['host_probes'], source['clock_probes'])):
+            require(host['probe_id'] == p['probe_id'] == f'p{i}' and host['sent_source_ns'] == p['sent_source_ns'], 'monotonic probe ownership mismatch')
+            require(previous <= host['received_offset_ns'] <= host['sending_offset_ns'] <= d['host_receipt_offset_ns'], 'monotonic host order mismatch')
+            previous = host['sending_offset_ns']
+            lower = max(lower, host['sending_offset_ns'] + source['scenario_start_ns'] - p['received_source_ns'])
+            upper = min(upper, host['received_offset_ns'] + source['scenario_start_ns'] - p['sent_source_ns'])
+        require(lower <= upper and d['conditional_lower_ns'] == lower and d['conditional_upper_ns'] == upper and
+                d['conditional_interval_width_ns'] == upper-lower, 'monotonic conditional projection mismatch')
+        require(d['host_receipt_offset_ns'] + d['warmup_ns'] <= 2**53-1, 'unsafe monotonic phase offsets')
+        def utc_ns(value):
+            match = re.fullmatch(r'(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z', value)
+            require(match is not None, 'monotonic binding requires RFC3339 UTC Z')
+            delta = datetime.fromisoformat(match[1]) - datetime(1970, 1, 1)
+            return (delta.days*86400 + delta.seconds)*10**9 + int((match[2] or '').ljust(9, '0'))
+        launch = utc_ns(d['host_launch_utc'])
+        utc_ns(d['host_receipt_utc'])  # Descriptive wall UTC; never infer monotonic receipt from it.
+        origin = launch + lower + (upper-lower)//2
+        require(utc_ns(d['estimated_scenario_origin_utc']) == origin and
+                utc_ns(d['estimated_measurement_origin_utc']) == origin+d['warmup_ns'], 'monotonic origin projection mismatch')
     elif name == 'producer-binding':
         d = document
         validate_document('producer-anchor', d['producer'])

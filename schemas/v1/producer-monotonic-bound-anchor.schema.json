@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:producer-monotonic-bound-anchor",
+  "title": "Main bound monotonic source with three ordered setup probes",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "protocol_version": {
+      "const": 2
+    },
+    "kind": {
+      "const": "producer_monotonic_bound_anchor"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "scenario": {
+      "const": "work"
+    },
+    "iteration_index": {
+      "const": 0
+    },
+    "clock_source": {
+      "const": "k6_go_monotonic_spike_v1"
+    },
+    "clock_module": {
+      "const": "k6/x/arrclock_spike"
+    },
+    "go_version": {
+      "const": "go1.27.2"
+    },
+    "epoch_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "scenario_start_ns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "observed_ns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "clock_probes": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "probe_id": {
+            "enum": [
+              "p0",
+              "p1",
+              "p2"
+            ]
+          },
+          "sent_source_ns": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "received_source_ns": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "probe_id",
+          "sent_source_ns",
+          "received_source_ns"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "kind",
+    "run_id",
+    "scenario",
+    "iteration_index",
+    "clock_source",
+    "clock_module",
+    "go_version",
+    "epoch_id",
+    "scenario_start_ns",
+    "observed_ns",
+    "clock_probes"
+  ]
+}

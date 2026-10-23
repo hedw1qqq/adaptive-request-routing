@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:producer-monotonic-binding",
+  "title": "Conditional monotonic offset interval; unknown accuracy",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "ns": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "utc": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "protocol_version": {
+      "const": 2
+    },
+    "kind": {
+      "const": "producer_monotonic_clock_binding"
+    },
+    "producer": {
+      "$ref": "urn:adaptive-request-routing:schema:1:producer-monotonic-bound-anchor"
+    },
+    "host_probes": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "probe_id": {
+            "enum": [
+              "p0",
+              "p1",
+              "p2"
+            ]
+          },
+          "sent_source_ns": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "received_offset_ns": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "sending_offset_ns": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "probe_id",
+          "sent_source_ns",
+          "received_offset_ns",
+          "sending_offset_ns"
+        ]
+      }
+    },
+    "host_launch_utc": {
+      "$ref": "#/$defs/utc"
+    },
+    "host_receipt_utc": {
+      "$ref": "#/$defs/utc"
+    },
+    "host_receipt_offset_ns": {
+      "$ref": "#/$defs/ns"
+    },
+    "estimated_scenario_origin_utc": {
+      "$ref": "#/$defs/utc"
+    },
+    "estimated_measurement_origin_utc": {
+      "$ref": "#/$defs/utc"
+    },
+    "warmup_ns": {
+      "$ref": "#/$defs/ns"
+    },
+    "conditional_lower_ns": {
+      "$ref": "#/$defs/ns"
+    },
+    "conditional_upper_ns": {
+      "$ref": "#/$defs/ns"
+    },
+    "conditional_interval_width_ns": {
+      "$ref": "#/$defs/ns"
+    },
+    "clock_error_bound_ns": {
+      "const": null
+    },
+    "h1_eligible": {
+      "const": false
+    },
+    "h2_eligible": {
+      "const": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "kind",
+    "producer",
+    "host_probes",
+    "host_launch_utc",
+    "host_receipt_utc",
+    "host_receipt_offset_ns",
+    "estimated_scenario_origin_utc",
+    "estimated_measurement_origin_utc",
+    "warmup_ns",
+    "conditional_lower_ns",
+    "conditional_upper_ns",
+    "conditional_interval_width_ns",
+    "clock_error_bound_ns",
+    "h1_eligible",
+    "h2_eligible"
+  ]
+}

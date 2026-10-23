@@ -72,18 +72,21 @@ func DecodeProducerAnchor(raw []byte) (ProducerAnchor, error) {
 
 type clockExchange struct {
 	sentMS            int64
+	sentNS            int64
 	received, sending time.Time
 }
 
 // ProducerClock owns only a bounded probe ledger. The runner owns the private
 // listener, its network access/timeouts, generator lifecycle and stdout reader.
 type ProducerClock struct {
-	mu     sync.Mutex
-	runID  string
-	launch time.Time
-	probes map[string]clockExchange
-	bound  bool
-	now    func() time.Time
+	mu              sync.Mutex
+	runID           string
+	launch          time.Time
+	probes          map[string]clockExchange
+	bound           bool
+	now             func() time.Time
+	monotonicSource bool
+	epoch           string
 }
 
 func monotonic(t time.Time) bool { return !t.IsZero() && t != t.Round(0) }
@@ -96,6 +99,10 @@ func NewProducerClock(runID string, launch time.Time) (*ProducerClock, error) {
 }
 
 func (c *ProducerClock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if c.monotonicSource {
+		c.serveMonotonic(w, r)
+		return
+	}
 	received := c.now()
 	if r.URL.Path != "/clock/v1/probe" || r.URL.RawQuery != "" || r.URL.ForceQuery {
 		http.Error(w, "unknown clock path", 404)
@@ -200,7 +207,7 @@ type HostClockProbe struct {
 // Bind rejects guessed clocks and only projects owned, one-time setup probes.
 // It does not prove that a clock was step-free or bounded-drift during the run.
 func (c *ProducerClock) Bind(a ProducerAnchor, receipt time.Time, warmup time.Duration) (ProducerBinding, error) {
-	if a.Validate() != nil || a.RunID != c.runID || len(a.ClockProbes) != 3 || !monotonic(receipt) || receipt.Before(c.launch) || receipt.After(c.now()) || warmup < 0 || int64(warmup) > 9007199254740991 || receipt.Sub(c.launch) > time.Duration(9007199254740991)-warmup {
+	if c.monotonicSource || a.Validate() != nil || a.RunID != c.runID || len(a.ClockProbes) != 3 || !monotonic(receipt) || receipt.Before(c.launch) || receipt.After(c.now()) || warmup < 0 || int64(warmup) > 9007199254740991 || receipt.Sub(c.launch) > time.Duration(9007199254740991)-warmup {
 		return ProducerBinding{}, ErrProducerClock
 	}
 	c.mu.Lock()
