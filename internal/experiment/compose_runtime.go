@@ -9,6 +9,7 @@ import (
 )
 
 type runtimeCollectionMetadata struct {
+	apiInspectionMetadata
 	SchemaVersion    int                  `json:"schema_version"`
 	ProtocolVersion  int                  `json:"protocol_version"`
 	Kind             string               `json:"kind"`
@@ -46,10 +47,25 @@ func startComposeRuntime(ctx context.Context, owner *ComposeOwner, c Config, a *
 		}
 	}
 	meta := runtimeCollectionMetadata{SchemaVersion: 1, ProtocolVersion: 2, Kind: "owned_app_runtime_collection", RunID: owner.opts.RunID, Project: owner.opts.Deployment.Project, OriginUTC: origin.UTC().Format(time.RFC3339Nano), IntervalNS: int64(interval), ProbeTimeoutNS: int64(5 * time.Second), HTTPTimeoutNS: int64(timeout), Targets: targets, OffsetDefinition: "runner_monotonic_receive_since_receipt_start"}
-	if e = a.writeJSON("runtime-collection.json", meta, true); e != nil {
+	apiTargets := make([]engineStatsTarget, len(targets))
+	for i, t := range targets {
+		role := "replica"
+		if t.Component == "router" {
+			role = "router"
+		}
+		apiTargets[i] = engineStatsTarget{Component: t.Component, ContainerID: t.Binding.ContainerID, ImageID: t.ImageID, Role: role}
+	}
+	api, e := newEngineStatsClient(ctx, owner.daemon, apiTargets)
+	if e != nil {
 		return nil, nil, e
 	}
-	fetch, closeHTTP := newRuntimeProbeFetcher(owner, timeout)
+	meta.apiInspectionMetadata = api.inspectionMetadata()
+	if e = a.writeJSON("runtime-collection.json", meta, true); e != nil {
+		api.Close()
+		return nil, nil, e
+	}
+	fetch, closeRuntimeHTTP := newRuntimeProbeFetcherInspect(owner, timeout, api.inspect)
+	closeHTTP := func() { closeRuntimeHTTP(); api.Close() }
 	s, e := startRuntimeSampler(ctx, runtimeSamplerOptions{RunID: owner.opts.RunID, Project: owner.opts.Deployment.Project, Origin: origin, Interval: interval, RequestTimeout: 5 * time.Second, Targets: targets, Fetch: fetch,
 		RecordProbe: func(p runtimeProbe) error { return a.writeJSON("runtime-probes.jsonl", p, false) }, RecordSample: func(p ResourceSample) error { return a.writeJSON("resource-samples.jsonl", p, false) }, RecordSummary: func(p runtimeCollectionSummary) error { return a.writeJSON("runtime-summary.json", p, true) }, FatalCancel: fatal})
 	if e != nil {

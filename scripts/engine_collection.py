@@ -1,6 +1,6 @@
 """Audit supplementary Engine streams without promoting global resource gates."""
 from scripts.engine_stats_observation import audit_engine_stats
-from scripts.runtime_collection import closed, utc_ns
+from scripts.runtime_collection import closed, utc_ns, collection_keys, inspection_metadata
 from scripts.validate_contracts import require
 
 FILES = {'engine-collection.json', 'engine-probes.jsonl', 'engine-resource-samples.jsonl', 'engine-summary.json'}
@@ -13,7 +13,8 @@ def versions(row):
 
 
 def audit_engine_collection(meta, probes, samples, summary, receipt, created, settings, generator_states):
-    closed(meta, 'schema_version protocol_version kind run_id project origin_utc interval_ns request_timeout_ns targets cpu_scope memory_scope offset_definition research_results runtime_verified resource_verified')
+    collection_keys(meta, 'schema_version protocol_version kind run_id project origin_utc interval_ns request_timeout_ns targets cpu_scope memory_scope offset_definition research_results runtime_verified resource_verified')
+    inspection = inspection_metadata(meta)
     versions(meta)
     run, project = receipt['run_id'], receipt['project']
     require(meta['schema_version'] == 1 and meta['protocol_version'] == 2 and meta['kind'] == 'owned_engine_collection' and
@@ -76,6 +77,9 @@ def audit_engine_collection(meta, probes, samples, summary, receipt, created, se
         if phase == 'final': final.append(component)
         row = probe['observation']
         report = audit_engine_stats(row)
+        if inspection is not None:
+            require(row['api'] == inspection['inspection_api'] and row['endpoint_sha256'] == inspection['inspection_endpoint_sha256'],
+                    'engine inspection transport/sample binding mismatch')
         require(row['duration_ns'] <= end-start, 'engine read duration exceeds outer monotonic support')
         require(row['run_id'] == run and row['project'] == project and row['target'] == targets[component] and
                 row['context'] == created['context'] and row['daemon_id'] == created['daemon_id'], 'engine observation binding')

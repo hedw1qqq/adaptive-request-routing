@@ -55,6 +55,14 @@ def collection_fixture():
 
 
 class EngineCollectionTests(unittest.TestCase):
+    def test_api_inspection_metadata_is_complete_and_bound_to_samples(self):
+        values=collection_fixture();meta,probes=values[:2]
+        row=probes[0]['observation']
+        meta.update(inspection_transport='pinned_local_engine_api_v1',inspection_api=row['api'],inspection_endpoint_sha256=row['endpoint_sha256'])
+        audit_engine_collection(*values)
+        meta['inspection_endpoint_sha256']='f'*64
+        with self.assertRaises(ValueError):audit_engine_collection(*values)
+
     def test_paired_cgroup_collection_keeps_global_flags_false(self):
         report = audit_engine_collection(*collection_fixture())
         self.assertEqual(report['status'], 'unknown')

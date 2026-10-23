@@ -10,10 +10,27 @@ from scripts.runtime_observation import audit_runtime_observation
 from scripts.validate_contracts import require, validate_document
 
 FILES = {'runtime-collection.json', 'runtime-probes.jsonl', 'resource-samples.jsonl', 'runtime-summary.json'}
+INSPECTION_KEYS = {'inspection_transport', 'inspection_api', 'inspection_endpoint_sha256'}
 
 
 def closed(value, keys):
     require(isinstance(value, dict) and value.keys() == set(keys.split()), 'runtime collection keys mismatch')
+
+
+def inspection_metadata(value):
+    require(isinstance(value, dict), 'collection metadata object required')
+    keys = INSPECTION_KEYS & value.keys()
+    if not keys: return None
+    require(keys == INSPECTION_KEYS and value['inspection_transport'] == 'pinned_local_engine_api_v1' and
+            isinstance(value['inspection_api'], str) and re.fullmatch(r'1\.(?:4[4-9]|5[01])', value['inspection_api']) and
+            isinstance(value['inspection_endpoint_sha256'], str) and re.fullmatch('[0-9a-f]{64}', value['inspection_endpoint_sha256']),
+            'invalid/partial inspection transport metadata')
+    return {key:value[key] for key in INSPECTION_KEYS}
+
+
+def collection_keys(value, keys):
+    inspection_metadata(value)
+    closed({k:v for k,v in value.items() if k not in INSPECTION_KEYS}, keys)
 
 
 def utc_ns(value):
@@ -32,7 +49,7 @@ def metadata(value, kind, run_id):
 
 
 def audit_runtime_collection(meta, probes, samples, summary, receipt):
-    closed(meta, 'schema_version protocol_version kind run_id project origin_utc interval_ns probe_timeout_ns http_timeout_ns targets offset_definition research_results runtime_verified resource_verified')
+    collection_keys(meta, 'schema_version protocol_version kind run_id project origin_utc interval_ns probe_timeout_ns http_timeout_ns targets offset_definition research_results runtime_verified resource_verified')
     run_id = receipt['run_id']
     metadata(meta, 'owned_app_runtime_collection', run_id)
     require(meta['runtime_verified'] is False and meta['resource_verified'] is False and
