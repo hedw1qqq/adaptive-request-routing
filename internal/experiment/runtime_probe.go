@@ -75,6 +75,15 @@ func decodeRuntimeReply(body []byte, runID string, target runtimeProbeTarget) (*
 }
 
 func newRuntimeProbeFetcher(owner *ComposeOwner, timeout time.Duration) (func(context.Context, runtimeProbeTarget) (runtimeProbe, error), func()) {
+	return newRuntimeProbeFetcherInspect(owner, timeout, func(ctx context.Context, target *ownedDockerTarget) (dockerInspection, error) {
+		if err := owner.daemon.verifyDaemon(ctx); err != nil {
+			return dockerInspection{}, err
+		}
+		return owner.daemon.inspect(ctx, target)
+	})
+}
+
+func newRuntimeProbeFetcherInspect(owner *ComposeOwner, timeout time.Duration, snapshot func(context.Context, *ownedDockerTarget) (dockerInspection, error)) (func(context.Context, runtimeProbeTarget) (runtimeProbe, error), func()) {
 	daemon, runID := owner.daemon, owner.opts.RunID
 	// Copy initial generations before collection begins. Only the replica
 	// controller's atomic generation/busy markers may subsequently change.
@@ -108,11 +117,8 @@ func newRuntimeProbeFetcher(owner *ComposeOwner, timeout time.Duration) (func(co
 		if e != nil {
 			return dockerInspection{}, e
 		}
-		if e := daemon.verifyDaemon(ctx); e != nil {
-			return dockerInspection{}, e
-		}
 		owned := &ownedDockerTarget{binding: target.Binding, imageID: target.ImageID}
-		s, e := daemon.inspect(ctx, owned)
+		s, e := snapshot(ctx, owned)
 		if e != nil {
 			return s, e
 		}

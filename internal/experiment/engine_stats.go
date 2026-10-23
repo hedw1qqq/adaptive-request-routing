@@ -270,7 +270,7 @@ func (c *engineStatsClient) get(ctx context.Context, resource string) ([]byte, i
 	allowed := resource == "/version" || c.api != "" && resource == "/v"+c.api+"/info"
 	if c.api != "" {
 		for _, t := range c.targets {
-			if resource == "/v"+c.api+"/containers/"+t.ContainerID+"/stats?stream=false&one-shot=true" {
+			if resource == "/v"+c.api+"/containers/"+t.ContainerID+"/stats?stream=false&one-shot=true" || resource == "/v"+c.api+"/containers/"+t.ContainerID+"/json" {
 				allowed = true
 				break
 			}
@@ -316,7 +316,7 @@ func (c *engineStatsClient) verifyAPI(ctx context.Context) error {
 }
 
 func (c *engineStatsClient) snapshot(ctx context.Context, t engineStatsTarget, generation string) (dockerInspection, error) {
-	s, e := c.daemon.inspect(ctx, &ownedDockerTarget{binding: DockerBinding{ContainerID: t.ContainerID}})
+	s, e := c.inspect(ctx, &ownedDockerTarget{binding: DockerBinding{ContainerID: t.ContainerID}})
 	if e != nil {
 		return s, e
 	}
@@ -354,9 +354,6 @@ func (c *engineStatsClient) Read(ctx context.Context, component, generation stri
 	}
 	query, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if e := c.daemon.verifyDaemon(query); e != nil {
-		return r, e
-	}
 	before, e := c.snapshot(query, t, generation)
 	if before.ID != "" {
 		r.Before = &before
@@ -404,9 +401,6 @@ func (c *engineStatsClient) Read(ctx context.Context, component, generation stri
 		return r, ErrDockerState
 	}
 	if e := c.verifyAPI(query); e != nil {
-		return r, e
-	}
-	if e := c.daemon.verifyDaemon(query); e != nil {
 		return r, e
 	}
 	r.Values = values

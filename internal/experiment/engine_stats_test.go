@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func engineStatsHTTPFixture(t *testing.T, mode string) (*engineStatsClient, *fakeDocker, string, *atomic.Int32) {
+func engineStatsHTTPFixture(t *testing.T, mode string, inspectionHook ...func()) (*engineStatsClient, *fakeDocker, string, *atomic.Int32) {
 	t.Helper()
 	opts, fake := dockerFixture()
 	daemon, e := newOwnedDocker(context.Background(), opts, fake.invoke)
@@ -23,6 +23,7 @@ func engineStatsHTTPFixture(t *testing.T, mode string) (*engineStatsClient, *fak
 	state := fake.states[id]
 	target := engineStatsTarget{Component: state.Service, ContainerID: id, ImageID: state.ImageID, Role: state.Role}
 	var calls atomic.Int32
+	var infoCalls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -34,10 +35,33 @@ func engineStatsHTTPFixture(t *testing.T, mode string) (*engineStatsClient, *fak
 			_ = json.NewEncoder(w).Encode(map[string]any{"ApiVersion": api, "MinAPIVersion": "1.24", "Os": "linux", "Arch": "amd64"})
 		case "/v1.51/info":
 			identity := "daemon-test"
-			if mode == "apiidentity" {
+			if mode == "apiidentity" || mode == "apiidentitylater" && infoCalls.Add(1) > 1 {
 				identity = "foreign"
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"ID": identity})
+		case "/v1.51/containers/" + id + "/json":
+			if len(inspectionHook) == 1 {
+				inspectionHook[0]()
+			}
+			if mode == "inspect_timeout" {
+				<-r.Context().Done()
+				return
+			}
+			fake.mu.Lock()
+			s := fake.states[id]
+			fake.mu.Unlock()
+			body := apiInspectionFixture(s)
+			switch mode {
+			case "inspect_foreign":
+				body["Id"] = strings.Repeat("b", 64)
+			case "inspect_image":
+				body["Image"] = "sha256:" + strings.Repeat("b", 64)
+			case "inspect_role":
+				body["Config"].(map[string]any)["Labels"].(map[string]any)["io.arr.role"] = "foreign"
+			case "inspect_restart":
+				body["RestartCount"] = 1
+			}
+			_ = json.NewEncoder(w).Encode(body)
 		case "/v1.51/containers/" + id + "/stats":
 			calls.Add(1)
 			if r.Method != "GET" || r.URL.RawQuery != "stream=false&one-shot=true" {

@@ -144,7 +144,13 @@ func TestEngineSamplerSlowBatchSkipsInsteadOfBursting(t *testing.T) {
 }
 
 func TestEngineGeneratorTransitionDoesNotQueryOrGuessGeneration(t *testing.T) {
-	client, fake, generation, calls := engineStatsHTTPFixture(t, "normal")
+	var publication atomic.Pointer[engineGeneratorState]
+	var transition atomic.Pointer[engineGeneratorState]
+	client, fake, generation, calls := engineStatsHTTPFixture(t, "normal", func() {
+		if next := transition.Load(); next != nil {
+			publication.Store(next)
+		}
+	})
 	target := client.targets["replica-1"]
 	delete(client.targets, "replica-1")
 	target.Component, target.Role = "generator", "generator"
@@ -154,7 +160,6 @@ func TestEngineGeneratorTransitionDoesNotQueryOrGuessGeneration(t *testing.T) {
 	state.Service, state.Role = "generator", "generator"
 	fake.states[target.ContainerID] = state
 	fake.mu.Unlock()
-	var publication atomic.Pointer[engineGeneratorState]
 	publication.Store(&engineGeneratorState{busy: true})
 	fetch := engineCollectionFetcher(client, map[string]string{}, &publication)
 	row, err := fetch(context.Background(), target)
@@ -170,11 +175,7 @@ func TestEngineGeneratorTransitionDoesNotQueryOrGuessGeneration(t *testing.T) {
 	if _, err = fetch(context.Background(), target); !errors.Is(err, ErrDockerState) {
 		t.Fatal("unregistered running generation adopted", err)
 	}
-	invoke := client.daemon.invoke
-	client.daemon.invoke = func(ctx context.Context, args []string) ([]byte, error) {
-		publication.Store(&engineGeneratorState{generation: generation})
-		return invoke(ctx, args)
-	}
+	transition.Store(&engineGeneratorState{generation: generation})
 	row, err = fetch(context.Background(), target)
 	if err != nil || row.Values != nil || row.Failure == nil || *row.Failure != "generation_transition" || row.Before == nil || !row.Before.Running || calls.Load() != 1 {
 		t.Fatal("stale created read canceled own legitimate start", err)

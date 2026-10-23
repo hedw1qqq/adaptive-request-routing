@@ -13,6 +13,7 @@ type engineGeneratorState struct {
 }
 
 type engineCollectionMetadata struct {
+	apiInspectionMetadata
 	SchemaVersion    int                 `json:"schema_version"`
 	ProtocolVersion  int                 `json:"protocol_version"`
 	Kind             string              `json:"kind"`
@@ -81,6 +82,7 @@ func startComposeEngineRuntime(ctx context.Context, owner *ComposeOwner, c Confi
 	state := &atomic.Pointer[engineGeneratorState]{}
 	state.Store(&engineGeneratorState{})
 	meta := engineCollectionMetadata{SchemaVersion: 1, ProtocolVersion: 2, Kind: "owned_engine_collection", RunID: owner.opts.RunID, Project: owner.opts.Deployment.Project, OriginUTC: origin.UTC().Format(time.RFC3339Nano), IntervalNS: int64(interval), RequestTimeoutNS: int64(5 * time.Second), Targets: targets, CPUScope: "container_cgroup", MemoryScope: "container_cgroup_including_cache", OffsetDefinition: "runner_monotonic_finished_since_receipt_start"}
+	meta.apiInspectionMetadata = client.inspectionMetadata()
 	if e = a.writeJSON("engine-collection.json", meta, true); e != nil {
 		client.Close()
 		return nil, nil, nil, e

@@ -2,7 +2,7 @@
 import hashlib
 import json
 
-from scripts.runtime_collection import audit_runtime_collection, utc_ns, closed, FILES as APP_FILES
+from scripts.runtime_collection import audit_runtime_collection, utc_ns, closed, inspection_metadata, FILES as APP_FILES
 from scripts.engine_collection import audit_engine_collection, FILES as ENGINE_FILES, COMPONENTS
 from scripts.environment_observation import audit_environment_pair, FILES as ENV_FILES
 from scripts.runtime_observation import cpu_set
@@ -58,6 +58,7 @@ def audit_bundle(data, receipt):
     by_name = {s['service']:s for s in settings}
     app_meta, app_probes, app_samples, app_summary = data['app']
     engine_meta, engine_probes, engine_samples, engine_summary = data['engine']
+    require(inspection_metadata(app_meta) == inspection_metadata(engine_meta), 'app/engine inspection transport mismatch')
     env_before, env_after = data['environment']
     app_audit = audit_runtime_collection(app_meta,app_probes,app_samples,app_summary,receipt)
     engine_audit = audit_engine_collection(engine_meta,engine_probes,engine_samples,engine_summary,receipt,created,settings,data['generator_states'])
