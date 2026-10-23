@@ -119,6 +119,20 @@ class SDKDependencyTests(unittest.TestCase):
                 self.skipTest('symlink creation unavailable')
             self.assertEqual(dep.audit(link)['status'], 'FAIL')
 
+    def test_nonobject_or_boolean_schema_descriptor_returns_fail(self):
+        for value in ([], 42, None, True, 'descriptor'):
+            with self.subTest(value=value), tempfile.TemporaryDirectory() as temporary:
+                _, _, destination = self.setup_dependency(Path(temporary))
+                (destination / 'report.json').write_text(json.dumps(value))
+                self.assertEqual(dep.audit(destination)['status'], 'FAIL')
+        with tempfile.TemporaryDirectory() as temporary:
+            _, _, destination = self.setup_dependency(Path(temporary))
+            path = destination / 'report.json'
+            value = json.loads(path.read_text())
+            value['schema_version'] = True
+            path.write_text(json.dumps(value))
+            self.assertEqual(dep.audit(destination)['status'], 'FAIL')
+
 
 if __name__ == '__main__':
     unittest.main()

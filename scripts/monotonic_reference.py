@@ -21,7 +21,8 @@ def descriptor(path):
     path=Path(path).absolute();meta=path.parent/'report.json'
     with source_file(meta) as stream:raw=stream.read(65537)
     require(len(raw)<=65536,'SDK descriptor exceeds bound');value=load_document(raw.decode('utf-8'))
-    require(value.get('kind')=='k6_monotonic_module_feasibility' and value.get('schema_version')==1 and
+    require(isinstance(value,dict) and value.get('kind')=='k6_monotonic_module_feasibility' and
+        type(value.get('schema_version')) is int and value['schema_version']==1 and
         value.get('status')=='feasibility_observed' and value.get('cleanup_verified') is True and
         value.get('base_k6_commit')==PIN and value.get('stock_release_archive') is False and
         value.get('go_version')=='go version go1.27.2 linux/amd64','unsupported SDK build descriptor')
