@@ -63,3 +63,35 @@ func TestComposeReadinessForeignRelayOrCancellationRejected(t *testing.T) {
 		t.Fatal("canceled/uncredentialed readiness accepted")
 	}
 }
+
+func TestComposeMonotonicReadinessExplicitMode(t *testing.T) {
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ready\n")) }))
+	defer app.Close()
+	for _, name := range []string{"valid", "legacy", "foreign_source", "extra"} {
+		body := map[string]any{"schema_version": 1, "protocol_version": 2, "run_id": "ready_run", "ready": true, "clock_source": monotonicProducerSource}
+		switch name {
+		case "legacy":
+			delete(body, "clock_source")
+		case "foreign_source":
+			body["clock_source"] = "other"
+		case "extra":
+			body["extra"] = true
+		}
+		relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(body)
+		}))
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		err := waitComposeReadiness(ctx, nil, app.URL, relay.URL, "ready_run", relayTestToken, true)
+		if (err == nil) != (name == "valid") {
+			t.Fatal(name, err)
+		}
+		if name == "valid" {
+			if err := waitComposeReadiness(ctx, nil, app.URL, relay.URL, "ready_run", relayTestToken); err == nil {
+				t.Fatal("legacy accepted mono readiness")
+			}
+		}
+		cancel()
+		relay.Close()
+	}
+}

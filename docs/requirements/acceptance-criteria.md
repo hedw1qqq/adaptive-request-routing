@@ -18,6 +18,8 @@
 | AC15 Library | Внешний consumer импортирует routing без internal; lifecycle безопасен | Foreign/duplicate/invalid/Close/race tests и clean consumer reproduction | F15 |
 | AC14 Thesis | Выводы следуют из данных, ограничения включены | Traceability claim→figure→artifact | NF10 |
 
+AC08 explicit SDK coordinator: [ADR0055](../adr/0055-monotonic-runner-integration.md), [actual evidence](../development/t16-monotonic-runner-verification.md). Новые receipt kind/clock_source и ns payloads обязаны отвергаться legacy reader/schema; reference проверяется до IO и после joined cleanup, captures всех5imports неизменны. Actual API/CLI/SIGINT и daemon cleanup требуются вместе с independent raw/hash/clock/config audit. Fault attempts без physical не получать PASS полноты; source/accuracy/scientific eligibility и general reader/batch integration принимаются отдельно.
+
 Для AC02/AC08 сервисы должны исполнять exact saved normalized config по ADR0020: explicit policy/health/workload/observation/seeds/limits и actual GOMAXPROCS, без scientific CLI overrides; startup diagnostic/hash сравниваются с ожидаемой projection. Fail-before-artifacts negatives и compiled service/raw audit обязательны. Diagnostic не подтверждает cpu/memory enforcement или scientific seal — эти доказательства проверяются отдельно creator/collector.
 
 Следующие уточнения AC12 сохраняют требования каждого слоя и историю его проверки. Актуальная реализация — [PROJECT_STATUS](../../PROJECT_STATUS.md); остаток приёмки указан в последнем абзаце figures. Старые перечисления дальнейших слоёв не означают, что уже проверенный слой нужно реализовать повторно.

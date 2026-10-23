@@ -355,6 +355,29 @@ jobs:
         run: |
           ARR_CLOCK_RELAY_BINARY="$RUNNER_TEMP/clock-relay" ARR_MONOTONIC_K6_BINARY="$GITHUB_WORKSPACE/experiment-data/k6-clock-ci/k6-clock-spike" ARR_DOCKER_MONOTONIC_CLOCK_FIXTURE_DIR="$RUNNER_TEMP/monotonic-docker-clock" go test -race ./internal/experiment -run '^TestMonotonicClockRelayDockerLive$' -count=1 -v
           python -m tests.monotonic_docker_clock_check --input "$RUNNER_TEMP/monotonic-docker-clock"
+      - name: Actual SDK native coordinator API, CLI and SIGINT (functional only)
+        run: |
+          export ARR_MONOTONIC_K6_BINARY="$GITHUB_WORKSPACE/experiment-data/k6-clock-ci/k6-clock-spike"
+          export ARR_MONOTONIC_RUN_FIXTURE_DIR="$RUNNER_TEMP/monotonic-native-run"
+          ARR_EXPERIMENT_BINARY="$RUNNER_TEMP/compose-experiment" go test -race ./internal/experiment -run '^TestNativeMonotonicCoordinatorLive$' -count=1 -v
+          for mode in api cli cli-cancel; do
+            flags=()
+            if [ "$mode" = cli-cancel ]; then flags+=(--interrupted); fi
+            python -m tests.monotonic_run_check --input "$ARR_MONOTONIC_RUN_FIXTURE_DIR/native-$mode" "${flags[@]}"
+          done
+      - name: Actual SDK owned Compose CLI and SIGINT (functional only)
+        run: |
+          export ARR_COMPOSE_APP_IMAGE="$(docker image inspect --format '{{.Id}}' adaptive-request-routing-functional:fixture)"
+          export ARR_COMPOSE_EXPERIMENT_BINARY="$RUNNER_TEMP/compose-experiment"
+          export ARR_MONOTONIC_K6_BINARY="$GITHUB_WORKSPACE/experiment-data/k6-clock-ci/k6-clock-spike"
+          for mode in cli cli-interrupt; do
+            export ARR_COMPOSE_RUN_MODE="$mode"
+            export ARR_MONOTONIC_COMPOSE_RUN_FIXTURE_DIR="$RUNNER_TEMP/monotonic-compose-$mode"
+            go test -race ./internal/experiment -run '^TestRunMonotonicComposeLive$' -count=1 -v
+            flags=()
+            if [ "$mode" = cli-interrupt ]; then flags+=(--interrupted); fi
+            python -m tests.monotonic_run_check --input "$ARR_MONOTONIC_COMPOSE_RUN_FIXTURE_DIR" --compose --verify-daemon "${flags[@]}"
+          done
       - name: Retain bounded failed-run diagnostics in the private job log
         if: failure()
         run: |

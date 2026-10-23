@@ -19,6 +19,17 @@ type composeRelayReady struct {
 	RunID           string `json:"run_id"`
 	Ready           bool   `json:"ready"`
 }
+type composeMonotonicRelayReady struct {
+	SchemaVersion   int    `json:"schema_version"`
+	ProtocolVersion int    `json:"protocol_version"`
+	RunID           string `json:"run_id"`
+	Ready           bool   `json:"ready"`
+	ClockSource     string `json:"clock_source"`
+}
+
+func (composeMonotonicRelayReady) RequiredKeys() []string {
+	return []string{"schema_version", "protocol_version", "run_id", "ready", "clock_source"}
+}
 
 func (composeRelayReady) RequiredKeys() []string {
 	return []string{"schema_version", "protocol_version", "run_id", "ready"}
@@ -26,7 +37,11 @@ func (composeRelayReady) RequiredKeys() []string {
 
 // Readiness polls do not execute work or replay control commands. Ownership,
 // boot checks and initialization ACKs remain separate coordinator prerequisites.
-func waitComposeReadiness(ctx context.Context, targets []AdminTarget, router, relay, run, token string) error {
+func waitComposeReadiness(ctx context.Context, targets []AdminTarget, router, relay, run, token string, mono ...bool) error {
+	if len(mono) > 1 {
+		return ErrComposeOwnership
+	}
+	monotonicSource := len(mono) == 1 && mono[0]
 	if _, bounded := ctx.Deadline(); !bounded || ctx.Err() != nil || !validControlID(run) || !validRelayToken(token) {
 		return ErrComposeOwnership
 	}
@@ -75,6 +90,13 @@ func waitComposeReadiness(ctx context.Context, targets []AdminTarget, router, re
 					}
 					media, _, mediaErr := mime.ParseMediaType(response.Header.Get("Content-Type"))
 					var ready composeRelayReady
+					if monotonicSource {
+						var ready composeMonotonicRelayReady
+						if mediaErr != nil || media != "application/json" || !utf8.Valid(raw) || contracts.DecodeStrict(raw, &ready) != nil || ready.SchemaVersion != 1 || ready.ProtocolVersion != 2 || ready.RunID != run || !ready.Ready || ready.ClockSource != monotonicProducerSource {
+							return ErrComposeOwnership
+						}
+						return nil
+					}
 					if mediaErr != nil || media != "application/json" || !utf8.Valid(raw) || contracts.DecodeStrict(raw, &ready) != nil || ready.SchemaVersion != 1 || ready.ProtocolVersion != 2 || ready.RunID != run || !ready.Ready {
 						return ErrComposeOwnership
 					}

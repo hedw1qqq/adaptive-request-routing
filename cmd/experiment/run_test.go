@@ -43,7 +43,7 @@ func TestNativeRunCLIValidatesPurposeAndPreservesFailureReceipt(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(outputDir, "execution-receipt.json")); err != nil {
 		t.Fatal(err)
 	}
-	for _, extra := range [][]string{{"--purpose", "main"}, {"--timeout", "0s"}, {"--timeout", "20m"}, {"--artifact-budget-bytes", "1"}, {"extra"}} {
+	for _, extra := range [][]string{{"--purpose", "main"}, {"--timeout", "0s"}, {"--timeout", "20m"}, {"--artifact-budget-bytes", "1"}, {"--monotonic-k6", "missing-sdk"}, {"extra"}} {
 		newOutput := filepath.Join(t.TempDir(), "invalid-run")
 		candidate := append(append([]string{}, args...), "--output", newOutput)
 		if err := run(append(candidate, extra...), &bytes.Buffer{}); err == nil {

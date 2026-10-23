@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:compose-monotonic-execution",
+  "title": "Explicit SDK monotonic functional receipt; not scientific eligibility",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "protocol_version": {
+      "const": 2
+    },
+    "kind": {
+      "const": "owned_compose_monotonic_functional_execution"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "invalid",
+        "aborted"
+      ]
+    },
+    "start_utc": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "end_utc": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "client_events": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "estimated_measurement_origin_utc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 64
+    },
+    "measurement_duration_ms": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "observed_completion_relation": {
+      "enum": [
+        null,
+        "before_conditional_lower",
+        "inside_conditional_interval",
+        "after_conditional_upper"
+      ]
+    },
+    "measurement_completion_verified": {
+      "const": false
+    },
+    "failure_reason": {
+      "enum": [
+        null,
+        "execution_failed",
+        "parent_canceled",
+        "artifact_io",
+        "receipt_io"
+      ]
+    },
+    "artifact_sha256": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      }
+    },
+    "artifact_io_success": {
+      "type": "boolean"
+    },
+    "research_results": {
+      "const": false
+    },
+    "h1_eligible": {
+      "const": false
+    },
+    "h2_eligible": {
+      "const": false
+    },
+    "physical_complete": {
+      "const": false
+    },
+    "resource_verified": {
+      "const": false
+    },
+    "project": {
+      "type": "string",
+      "pattern": "^arr-run-[0-9a-f]{12}$"
+    },
+    "cleanup_verified": {
+      "type": "boolean"
+    },
+    "settings_requests_verified": {
+      "type": "boolean"
+    },
+    "readiness_verified": {
+      "type": "boolean"
+    },
+    "source_verified": {
+      "const": false
+    },
+    "clock_source": {
+      "const": "k6_go_monotonic_spike_v1"
+    }
+  },
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "kind",
+    "run_id",
+    "status",
+    "start_utc",
+    "end_utc",
+    "client_events",
+    "estimated_measurement_origin_utc",
+    "measurement_duration_ms",
+    "observed_completion_relation",
+    "measurement_completion_verified",
+    "failure_reason",
+    "artifact_sha256",
+    "artifact_io_success",
+    "research_results",
+    "h1_eligible",
+    "h2_eligible",
+    "physical_complete",
+    "resource_verified",
+    "project",
+    "cleanup_verified",
+    "settings_requests_verified",
+    "readiness_verified",
+    "source_verified",
+    "clock_source"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "completed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "artifact_io_success": {
+            "const": true
+          },
+          "failure_reason": {
+            "const": null
+          },
+          "estimated_measurement_origin_utc": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observed_completion_relation": {
+            "type": "string"
+          },
+          "cleanup_verified": {
+            "const": true
+          },
+          "settings_requests_verified": {
+            "const": true
+          },
+          "readiness_verified": {
+            "const": true
+          }
+        }
+      }
+    }
+  ]
+}

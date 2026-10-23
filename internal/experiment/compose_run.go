@@ -66,6 +66,10 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	if err != nil {
 		return receipt, err
 	}
+	o.Deployment.MonotonicReference, err = copyRunReference(o.Deployment.MonotonicReference)
+	if err != nil {
+		return receipt, err
+	}
 	d, err := BuildComposeDeployment(r.Config, r.LoadPlan.RunID, o.Deployment)
 	if err != nil {
 		return receipt, err
@@ -90,6 +94,10 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	}
 	runStarted := time.Now()
 	receipt = ComposeExecutionReceipt{ExecutionReceipt: ExecutionReceipt{SchemaVersion: 1, ProtocolVersion: 2, Kind: "owned_compose_functional_execution", RunID: r.LoadPlan.RunID, Status: "invalid", StartUTC: runStarted.UTC().Format(time.RFC3339Nano), MeasurementDurationMS: r.MeasurementEndOffsetMS - r.MeasurementStartOffsetMS}, Project: o.Deployment.Project}
+	if o.Deployment.MonotonicReference != nil {
+		receipt.Kind = "owned_compose_monotonic_functional_execution"
+		receipt.ClockSource = monotonicProducerSource
+	}
 	defer func() {
 		hashes, closeErr := a.closePayloads()
 		result = errors.Join(result, closeErr, parent.Err())
@@ -113,6 +121,12 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 			receipt.ArtifactIOSuccess = false
 		}
 	}()
+	if err := enableRunReference(a, o.Deployment.MonotonicReference); err != nil {
+		return receipt, err
+	}
+	if o.Deployment.MonotonicReference != nil {
+		defer func() { result = errors.Join(result, o.Deployment.MonotonicReference.Check()) }()
+	}
 	for _, item := range []struct {
 		name  string
 		value any
@@ -124,7 +138,7 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	if err := prepareComposeInput(a, r, d.PrometheusJSON); err != nil {
 		return receipt, err
 	}
-	inputs, err := prepareComposeGenerator(a, o.Deployment.SourceRoot)
+	inputs, err := prepareComposeGenerator(a, o.Deployment.SourceRoot, o.Deployment.MonotonicReference != nil)
 	if err != nil {
 		return receipt, err
 	}
@@ -176,7 +190,7 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 			return receipt, fmt.Errorf("compose start %s: %w", service, err)
 		}
 	}
-	if err := waitComposeReadiness(parent, d.Targets, d.RouterAdminOrigin, d.ClockOrigin, r.LoadPlan.RunID, token); err != nil {
+	if err := waitComposeReadiness(parent, d.Targets, d.RouterAdminOrigin, d.ClockOrigin, r.LoadPlan.RunID, token, o.Deployment.MonotonicReference != nil); err != nil {
 		return receipt, fmt.Errorf("compose readiness: %w", err)
 	}
 	receipt.ReadinessVerified = true
@@ -203,6 +217,9 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		return receipt, err
 	}
 	defer controller.Close()
+	controller.options.RecordMonotonicBinding = func(row MonotonicProducerBinding) error {
+		return a.writeJSON("producer-monotonic-binding.json", row, true)
+	}
 	if err := nativeBootChecks(parent, controller, a); err != nil {
 		return receipt, err
 	}
@@ -233,7 +250,12 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	}
 	defer func() { result = errors.Join(result, engineSampler.Close()); closeEngine() }()
 	launch := time.Now()
-	clock, err := NewProducerClock(r.LoadPlan.RunID, launch)
+	var clock *ProducerClock
+	if o.Deployment.MonotonicReference != nil {
+		clock, err = NewMonotonicProducerClock(r.LoadPlan.RunID, launch)
+	} else {
+		clock, err = NewProducerClock(r.LoadPlan.RunID, launch)
+	}
 	if err != nil {
 		return receipt, err
 	}
@@ -255,7 +277,11 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		return receipt, err
 	}
 	generatorState.Store(&engineGeneratorState{busy: true})
-	producer, err := StartDockerProducer(ctx, DockerProducerOptions{Context: o.Context, Project: o.Deployment.Project, RunID: r.LoadPlan.RunID, ContainerID: generatorID, ImageID: owner.expected["generator"], CommandTimeout: o.DockerTimeout, MaxStdoutBytes: o.ArtifactBudgetBytes, Stdout: stdout, Stderr: stderr, RecordState: func(row DockerGeneratorSnapshot) error { return a.writeJSON("generator-states.jsonl", row, true) }, Record: func(row ProducerRecord) error {
+	clockSource := ""
+	if o.Deployment.MonotonicReference != nil {
+		clockSource = monotonicProducerSource
+	}
+	producer, err := StartDockerProducer(ctx, DockerProducerOptions{Context: o.Context, Project: o.Deployment.Project, RunID: r.LoadPlan.RunID, ContainerID: generatorID, ImageID: owner.expected["generator"], CommandTimeout: o.DockerTimeout, MaxStdoutBytes: o.ArtifactBudgetBytes, Stdout: stdout, Stderr: stderr, ClockSource: clockSource, RecordState: func(row DockerGeneratorSnapshot) error { return a.writeJSON("generator-states.jsonl", row, true) }, Record: func(row ProducerRecord) error {
 		name := "client-events.jsonl"
 		durable := false
 		switch row.Kind {
@@ -264,6 +290,19 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 			durable = true
 		case "summary":
 			name = "generator-summary.json"
+		case "monotonic_anchor":
+			name = "producer-monotonic-anchor.json"
+			durable = true
+		case "monotonic_summary":
+			name = "generator-summary.json"
+		case "client":
+		default:
+			return ErrProducerOutput
+		}
+		if durable {
+			if err := stdout.sync(); err != nil {
+				return errors.Join(ErrRunArtifacts, err)
+			}
 		}
 		f, err := a.file(name)
 		if err != nil {
@@ -289,7 +328,7 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	defer producer.Close()
 	generatorState.Store(&engineGeneratorState{generation: producer.generation})
 	owner.generations["generator"] = producer.generation
-	source, err := producer.AwaitAnchor(ctx)
+	executePhase, err := awaitRunPhase(ctx, producer, controller, clock, o.Deployment.MonotonicReference != nil, time.Duration(r.MeasurementStartOffsetMS)*time.Millisecond)
 	if err != nil {
 		cancel()
 		_ = producer.Close()
@@ -300,20 +339,15 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		_ = producer.Close()
 		return receipt, err
 	}
-	type phaseResult struct {
-		binding ProducerBinding
-		err     error
-	}
-	phases := make(chan phaseResult, 1)
+	phases := make(chan runPhaseResult, 1)
 	phaseCtx, phaseCancel := context.WithCancel(ctx)
 	defer phaseCancel()
 	go func() {
-		b, _, err := controller.RunProducerEvents(phaseCtx, clock, source.Source, source.Receipt, time.Duration(r.MeasurementStartOffsetMS)*time.Millisecond)
-		phases <- phaseResult{b, err}
+		phases <- executePhase(phaseCtx)
 	}()
 	done := make(chan error, 1)
 	go func() { done <- producer.Wait(context.Background()) }()
-	var phase phaseResult
+	var phase runPhaseResult
 	var producerErr error
 	select {
 	case phase = <-phases:
@@ -326,10 +360,10 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 		phase = <-phases
 	}
 	closeErr := producer.Close()
-	if !phase.binding.Anchor.Origin.IsZero() {
-		origin := phase.binding.Anchor.Origin.UTC().Format(time.RFC3339Nano)
+	if !phase.anchor.Origin.IsZero() {
+		origin := phase.anchor.Origin.UTC().Format(time.RFC3339Nano)
 		receipt.EstimatedMeasurementOriginUTC = &origin
-		relation := nativeCompletionRelation(phase.binding.Anchor.Origin, time.Duration(phase.binding.ConditionalIntervalWidthNS), time.Duration(receipt.MeasurementDurationMS)*time.Millisecond, time.Now())
+		relation := nativeCompletionRelation(phase.anchor.Origin, time.Duration(phase.width), time.Duration(receipt.MeasurementDurationMS)*time.Millisecond, time.Now())
 		receipt.ObservedCompletionRelation = &relation
 	}
 	return receipt, errors.Join(phase.err, producerErr, closeErr)
