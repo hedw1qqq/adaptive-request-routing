@@ -46,6 +46,8 @@ Clock actor по-прежнему не установлен; этот trial не
 
 ## Scoped design следующего clock milestone
 
+23.10 feasibility checklist1–3 проверен: versioned [SDK tool](../../tools/k6-clock-spike/README.md), native/Docker4VU fixtures и natural-wall diagnostic подтвердили доступность shared monotonic epoch/scenario origin; [evidence](../development/t16-calibration.md). Это не принятие нового main clock contract. Следующий bounded integration — direct calibration opt-in с explicit monotonic ns source/anchor, shared request logic и legacy compatibility; до его кода принять отдельный scoped ADR. Затем общий Go/Python binding/runner/source provenance. Не выдавать successful SDK build за готовый пилот.
+
 Это **план технической проверки**, а не принятое изменение protocol2/clock contract и не реализованная extension. Prior ADR0005/0013 действуют до явного решения. Full-call по-прежнему охватывает весь HTTP call, включая blocked/connect/send/wait/receive; native HTTP и H2 не подменяются full-call. Public routing/HTTP v1, policies, workload identities, single upstream attempt и logical arrivals не менять.
 
 | Вариант | Объём / ограничение | Решение для следующего шага |

@@ -313,6 +313,24 @@ jobs:
         run: |
           python -m tests.cohort_check --input "$RUNNER_TEMP/compose-run-normal" --output "$RUNNER_TEMP/cohort-normal.json"
           python -m tests.cohort_check --input "$RUNNER_TEMP/compose-run-cli" --output "$RUNNER_TEMP/cohort-cli.json"
+      - name: Isolated pinned k6 monotonic module fixture (not precision evidence)
+        run: |
+          git clone --quiet --no-checkout --filter=blob:none https://github.com/grafana/k6.git "$RUNNER_TEMP/k6-clock-sdk"
+          git -C "$RUNNER_TEMP/k6-clock-sdk" fetch --depth 1 origin e0887846143ab176d4b5483c9d52cf3b3e009f1a
+          git -C "$RUNNER_TEMP/k6-clock-sdk" checkout --detach e0887846143ab176d4b5483c9d52cf3b3e009f1a
+          if ! python3 scripts/build_k6_clock_spike.py --sdk "$RUNNER_TEMP/k6-clock-sdk" --output "$GITHUB_WORKSPACE/experiment-data/k6-clock-ci" --go go; then
+            python3 - <<'PY'
+          from pathlib import Path
+          root = Path('experiment-data/k6-clock-ci')
+          for name in ('report.json', 'unit-test.stderr', 'build.stderr', 'native.stdout', 'native.stderr', 'docker.stdout', 'docker.stderr'):
+              p = root / name
+              if p.is_file():
+                  print(name)
+                  with p.open('rb') as stream:
+                      print(stream.read(16384).decode('utf-8', errors='replace'))
+          PY
+            exit 1
+          fi
       - name: Retain bounded failed-run diagnostics in the private job log
         if: failure()
         run: |
