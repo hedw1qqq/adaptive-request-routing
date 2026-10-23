@@ -8,7 +8,7 @@ from pathlib import Path
 from scripts.artifact_retention import inventory
 from scripts.monotonic_direct import CLOCK_SOURCE, parse_stream
 from scripts.validate_contracts import load_document, require, validate_document
-from scripts.verify_run import RunReader, expected_work_class, reconcile_events, verify_configuration
+from scripts.verify_run import RunReader, expected_work_class, reconcile_events, verify_configuration, verify_timeline
 from tests.monotonic_native_check import check_reference
 
 SCRIPTS = frozenset(('core.mjs', 'workload.mjs', 'monotonic-core.mjs',
@@ -38,7 +38,7 @@ def check(root, *, compose=False, interrupted=False, faults=False,
         require(Path(name).name == name and '/' not in name and '\\' not in name, 'unsafe payload')
         require(hashlib.sha256((root / name).read_bytes()).hexdigest() == digest, 'payload hash mismatch: '+name)
     config, plan = reader.document('resolved-config.json', 'config'), reader.document('load-plan.json', 'load-plan')
-    verify_configuration(reader, proof, check_input_copies=False)
+    _, _, start, end = verify_configuration(reader, proof, check_input_copies=False)
     if compose:
         for name, expected in [('resolved-config.json', config), ('load-plan.json', plan)]:
             require(load_document((root / 'input' / name).read_text('utf-8')) == expected, 'input/config copy mismatch')
@@ -61,6 +61,12 @@ def check(root, *, compose=False, interrupted=False, faults=False,
                 row['work_class'] == expected_work_class(plan['workload_seed'], row['work_index'], plan['long_fraction']), 'work identity mismatch')
     timeline = reader.rows('timeline.jsonl', 'timeline')
     require(all(row['run_id'] == proof['run_id'] for row in timeline), 'foreign timeline')
+    control = verify_timeline(reader, config, proof['run_id'], start, end)
+    require(control['status'] == ('fail' if interrupted else 'pass'), 'control/config mismatch')
+    boots = reader.rows('boot-observations.jsonl', 'replica-lifecycle')
+    ids = {e['id'] for e in config['replicas']['endpoints']}
+    require(len(boots) == len(ids) and {b['replica_id'] for b in boots} == ids and
+            all(b['run_id'] == proof['run_id'] and b['phase'] == 'boot' for b in boots), 'boot identity/coverage mismatch')
     arrival = None
     if interrupted:
         require(proof['failure_reason'] == 'parent_canceled', 'missing cancellation reason')

@@ -48,6 +48,14 @@ CLI fixtures дополнительно требуют ARR_COMPOSE_RUN_MODE=cli 
 
 Локальный каталог manifests/t16-monotonic-coordinator-20261023.json:585files/94908226bytes, SHA-256 d8419b3f56a6197fbd3aec60b03b750ace44d8b9485dc8d1f387b3c73712e2cf. Все listed bytes/hashes повторно сверены; рядом .sha256. Initial running-suite snapshot сохранён отдельно от completed logs/report. Каталог включает обе invalid default attempts, SDK reference dependency и исходную compiled CLI; это storage integrity, не source/scientific attestation.
 
+## Последующая локализация collector failure
+
+Из invalid default v2 извлечён единственный invalid_runtime_response: сохранённый HTTP200 body прошёл **production Go decodeRuntimeReply** на exact saved resources. Before-container inspection присутствует, after отсутствует. Следовательно, общий failure label не доказывает некорректный HTTP payload: отказ локализован на post-response inspection. Данные/исходный diagnostic test/log/manifest/SHA сохранены в functional/runtime-post-inspect-diagnostic-20261023; исходный raw не переписан. Причина задержки конкретного Docker command окончательно не доказана.
+
+Отдельная ограниченная control-plane проба functional/controlplane-inspect-probe-20261023: fresh owned container **не запускался**, network=none,8paired samples, порядок CLI/API перемешан seed123. Одинаковые daemon/container/image/created identities проверены каждым способом. CLI info+inspect:median553744323.5ns,range493136181–581097077; API fresh local sockets /info+/containers/{id}/json:median17035924ns,range14346880–21975829. Original source/raw/report/manifest/SHA сохранены, owned container removal independently read back. Это свидетельство накладных расходов на данном хосте, не доказательство causal timeout, устойчивого headroom или калибровки алгоритмов. Production transport/timeouts/ownership checks не менялись.
+
+При review усилен fixture audit: exact planned timeline сверяется существующим verify_timeline, initial boots — по IDs/count/run/phase. На actual normal/cancel/fault raw эти проверки прошли. Default Compose failures и generator drops остаются открытыми ограничениями; их нельзя скрыть успешными unit tests или последующим CI.
+
 ## Граница приёмки
 
 Schemas/negative preflight/deployment/readiness/import tests и actual native/Compose SDK paths прошли; Go full tests/vet/build, Linux full+consumer race и365Python tests (2Windows skips) PASS, logs в checks manifest. Два local default Compose controls invalid и сохраняют этот статус отдельно от успешных SDK fixtures. CI188f9c8 / [39990199002](https://github.com/hedw1qqq/adaptive-request-routing/actions/runs/39990199002) all3SUCCESS относится к предыдущему relay milestone; новый CI проверяется отдельно. CI добавляет SDK coordinator API/CLI/SIGINT и independent audit, default fixtures остаются.
