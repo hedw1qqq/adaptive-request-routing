@@ -25,6 +25,10 @@ type ProducerObservation struct {
 	Source  ProducerAnchor
 	Receipt time.Time
 }
+type MonotonicProducerObservation struct {
+	Source  MonotonicProducerAnchor
+	Receipt time.Time
+}
 
 type producerStream struct {
 	runID                   string
@@ -38,10 +42,19 @@ type producerStream struct {
 	clients                 int64
 	err                     error
 	receipt                 time.Time
+	monotonicSource         bool
+	monotonicAnchor         chan MonotonicProducerObservation
+	monotonicEpoch          string
 }
 
 func newProducerStream(id string, limit int64, raw io.Writer, record func(ProducerRecord) error, cancel func()) *producerStream {
 	return &producerStream{runID: id, limit: limit, raw: raw, record: record, cancel: cancel, anchor: make(chan ProducerObservation, 1)}
+}
+func newMonotonicProducerStream(id string, limit int64, raw io.Writer, record func(ProducerRecord) error, cancel func()) *producerStream {
+	s := newProducerStream(id, limit, raw, record, cancel)
+	s.monotonicSource = true
+	s.monotonicAnchor = make(chan MonotonicProducerObservation, 1)
+	return s
 }
 func (s *producerStream) fail(err error) error {
 	if s.err == nil {
@@ -112,14 +125,27 @@ func (s *producerStream) line(line []byte, receipt time.Time) error {
 			return ErrProducerOutput
 		}
 		message = msg
+		if s.monotonicSource && strings.HasPrefix(message, "ARR_") && m["source"] != "console" {
+			return ErrProducerOutput
+		}
 	}
 	kind, schema, prefix := "", "", ""
 	switch {
+	case s.monotonicSource && strings.HasPrefix(message, "ARR_MONO_BOUND_ANCHOR "):
+		kind, schema, prefix = "monotonic_anchor", "producer-monotonic-bound-anchor", "ARR_MONO_BOUND_ANCHOR "
+	case s.monotonicSource && strings.HasPrefix(message, "ARR_MONO_SUMMARY "):
+		kind, schema, prefix = "monotonic_summary", "monotonic-generator-summary", "ARR_MONO_SUMMARY "
 	case strings.HasPrefix(message, "ARR_ANCHOR "):
+		if s.monotonicSource {
+			return ErrProducerOutput
+		}
 		kind, schema, prefix = "anchor", "producer-anchor", "ARR_ANCHOR "
 	case strings.HasPrefix(message, "ARR_EVENT "):
 		kind, schema, prefix = "client", "client-event", "ARR_EVENT "
 	case strings.HasPrefix(message, "ARR_SUMMARY "):
+		if s.monotonicSource {
+			return ErrProducerOutput
+		}
 		kind, schema, prefix = "summary", "generator-summary", "ARR_SUMMARY "
 	default:
 		if strings.HasPrefix(message, "ARR_") {
@@ -137,7 +163,16 @@ func (s *producerStream) line(line []byte, receipt time.Time) error {
 		return ErrProducerOutput
 	}
 	var anchor ProducerAnchor
+	var monoAnchor MonotonicProducerAnchor
 	switch kind {
+	case "monotonic_anchor":
+		if s.seenAnchor {
+			return ErrProducerOutput
+		}
+		monoAnchor, err = DecodeMonotonicProducerAnchor(payload)
+		if err != nil {
+			return err
+		}
 	case "anchor":
 		if s.seenAnchor {
 			return ErrProducerOutput
@@ -150,8 +185,11 @@ func (s *producerStream) line(line []byte, receipt time.Time) error {
 		if !s.seenAnchor {
 			return ErrProducerOutput
 		}
-	case "summary":
-		if !s.seenAnchor || m["k6_version"] != "2.3.0" {
+	case "summary", "monotonic_summary":
+		if !s.seenAnchor || (!s.monotonicSource && m["k6_version"] != "2.3.0") {
+			return ErrProducerOutput
+		}
+		if s.monotonicSource && (m["epoch_id"] != s.monotonicEpoch || m["clock_source"] != monotonicProducerSource || m["clock_module"] != "k6/x/arrclock_spike" || m["go_version"] != "go1.27.2") {
 			return ErrProducerOutput
 		}
 		for _, key := range []string{"actual", "terminal", "iterations"} {
@@ -166,12 +204,16 @@ func (s *producerStream) line(line []byte, receipt time.Time) error {
 		return err
 	}
 	switch kind {
+	case "monotonic_anchor":
+		s.seenAnchor = true
+		s.monotonicEpoch = monoAnchor.EpochID
+		s.monotonicAnchor <- MonotonicProducerObservation{monoAnchor, receipt}
 	case "anchor":
 		s.seenAnchor = true
 		s.anchor <- ProducerObservation{anchor, receipt}
 	case "client":
 		s.clients++
-	case "summary":
+	case "summary", "monotonic_summary":
 		s.seenSummary = true
 	}
 	return nil

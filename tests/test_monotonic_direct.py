@@ -71,6 +71,17 @@ class MonotonicDirectTests(unittest.TestCase):
             mono.recheck(ref);binary.write_bytes(binary.read_bytes()+b'mutation')
             with self.assertRaises(ValueError):mono.recheck(ref)
 
+    def test_bound_stream_is_explicit_and_does_not_relax_direct_reader(self):
+        clients,_,summary,anchor,_=data()
+        anchor['kind']='producer_monotonic_bound_anchor'
+        anchor['clock_probes']=[dict(probe_id=f'p{i}',sent_source_ns=10+i*10,received_source_ns=15+i*10) for i in range(3)]
+        raw=stream(clients,summary,anchor).replace(b'ARR_MONO_ANCHOR ',b'ARR_MONO_BOUND_ANCHOR ')
+        self.assertEqual(mono.parse_stream(raw,bound=True),(clients,summary,anchor))
+        with self.assertRaises(ValueError):mono.parse_stream(raw)
+        with self.assertRaises(ValueError):mono.parse_stream(raw,bound='true')
+        anchor['clock_probes'][2]['sent_source_ns']=1
+        with self.assertRaises(ValueError):mono.parse_stream(stream(clients,summary,anchor).replace(b'ARR_MONO_ANCHOR ',b'ARR_MONO_BOUND_ANCHOR '),bound=True)
+
     def test_wrong_descriptor_unsupported_stock_and_missing_fixture(self):
         for name in ('sha','stock','base','fixture','go','version'):
             with self.subTest(name=name),tempfile.TemporaryDirectory() as temp:

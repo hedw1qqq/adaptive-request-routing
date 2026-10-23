@@ -46,7 +46,8 @@ type ControlOptions struct {
 	Processes ProcessControl
 	// RecordBinding persists an independent copy before measurement dispatch.
 	// Nil leaves artifact persistence to the caller; neither case seals a run.
-	RecordBinding func(ProducerBinding) error
+	RecordBinding          func(ProducerBinding) error
+	RecordMonotonicBinding func(MonotonicProducerBinding) error
 }
 type Controller struct {
 	mu                                        sync.Mutex

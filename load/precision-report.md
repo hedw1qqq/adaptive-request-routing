@@ -19,10 +19,10 @@ Request.go создаёт GetBody; [Go1.26.8 transport.go](https://github.com/go
 | Интервал | Источник / представление | Accuracy status |
 |---|---|---|
 | Full call, default stock producer | Date.now integer ms → integer ns | 1ms quantization; ±1ms sensitivity, wall-clock limitations |
-| Full call, opt-in direct calibration | Go monotonic Time.Sub → safe integer ns, source `k6_go_monotonic_spike_v1` | Clock source явно идентифицирован; absolute accuracy/resolution bound неизвестен; ±1ms sensitivity сохраняется |
+| Full call, opt-in SDK direct/native | Go monotonic Time.Sub → safe integer ns, source `k6_go_monotonic_spike_v1` | Clock source явно идентифицирован; absolute accuracy/resolution bound неизвестен; ±1ms sensitivity сохраняется |
 | Native HTTP | Go Unix timestamps → float ms → round ns | source storage ns; фактическая resolution и absolute error bound неизвестны |
 | Offset, default | Date.now − scenario.startTime | process-local wall offset; runner должен сохранить clock origin/alignment |
-| Offset, opt-in direct calibration | nowNS − monotonic ScenarioState.StartTime в одном process epoch | Не Unix time; direct source anchor есть, общий host binding ещё не реализован |
+| Offset, opt-in SDK direct/native | nowNS − monotonic ScenarioState.StartTime в одном process epoch | Не Unix time; direct passive anchor и explicit native bound source различаются, default main/Compose ещё legacy |
 
 `native_error_bound_ns=null`, `native_resolution_ns=null`, `h2_eligible=false`. T16 должен измерить platform/chain и обосновать bound по ADR0002 и matched pilot p99; minimum-positive delta либо float digits сами по себе insufficient. Непройденный gate означает H2 measurement-limited, не failure научной честности.
 
@@ -45,3 +45,5 @@ Fixture .1234567ms→123457ns и все unit vectors вычисленные. Bac
 ## Opt-in direct HTTP source23.10
 
 [ADR0051](../docs/adr/0051-monotonic-direct-calibration.md) сохраняет full-call bracket вокруг одного HTTP call, меняя только источник времени в явно выбранном direct path. Shared process epoch и actual monotonic scenario origin проверены SDK/native/Docker; новые `ARR_MONO_ANCHOR`/`ARR_MONO_SUMMARY` и custom binary descriptor не выдаются за stock k62.3.0. Actual smoke1000 и fast90000requests дали closed records/0drops; [исходные данные](../docs/development/t16-calibration.md). Это functional observation, не абсолютная калибровка. Main host binding ещё legacy, mono path private endpoint/token запрещены. Native HTTP timing не изменён, `native_error_bound_ns=null`, H2=false; min pair/precision storage/положительные интервалы не дают bound. ±1ms sensitivity сохраняется, данные разных источников не объединять для научного вывода.
+
+По [ADR0053](../docs/adr/0053-native-monotonic-producer.md) explicit native bound source уже проверен actual SDK→owned host→controller→independent Python; [evidence](../docs/development/t16-native-monotonic-verification.md). Host error bound остаётся null, width условный, native HTTP timing wall-based и H2=false. Default main/Compose/relay/verifier ещё legacy; native API нельзя выдавать за завершённую интеграцию или precision qualification.

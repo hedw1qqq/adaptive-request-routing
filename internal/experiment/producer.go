@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -23,6 +24,7 @@ type ProducerOptions struct {
 	Stdout, Stderr                           io.Writer
 	MaxStdoutBytes                           int64
 	Record                                   func(ProducerRecord) error
+	MonotonicReference                       *MonotonicExecutableReference
 }
 
 // NativeProducer owns one child and one private listener. It must not wrap a
@@ -69,6 +71,16 @@ func StartNativeProducer(ctx context.Context, o ProducerOptions) (*NativeProduce
 	if err != nil {
 		return nil, err
 	}
+	if o.MonotonicReference != nil {
+		reference := *o.MonotonicReference
+		o.MonotonicReference = &reference
+		if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || binary != reference.Path {
+			return nil, ErrProducerStart
+		}
+		if err := reference.Check(); err != nil {
+			return nil, errors.Join(ErrProducerStart, err)
+		}
+	}
 	script, err := regularProducerPath(o.Script)
 	if err != nil {
 		return nil, err
@@ -114,7 +126,11 @@ func StartNativeProducer(ctx context.Context, o ProducerOptions) (*NativeProduce
 	version.Env, version.Stdout, version.Stderr, version.WaitDelay = env, stdout, stderr, time.Second
 	err = version.Run()
 	versionCancel()
-	if err != nil || stdout.overflow || stderr.overflow || !strings.HasPrefix(stdout.buffer.String(), "k6 v2.3.0 ") {
+	versionOK := strings.HasPrefix(stdout.buffer.String(), "k6 v2.3.0 ")
+	if o.MonotonicReference != nil {
+		versionOK = stdout.buffer.String() == o.MonotonicReference.ReportedVersion
+	}
+	if err != nil || stdout.overflow || stderr.overflow || !versionOK {
 		return nil, ErrProducerStart
 	}
 	args := []string{"run", "--config", configPath, "--quiet", "--no-usage-report", "--new-machine-readable-summary=false", "--log-format=json", "--log-output=stdout", script}
@@ -137,8 +153,25 @@ func startProducer(parent context.Context, o ProducerOptions, binary string, arg
 	if !validProducerOptions(parent, o) {
 		return nil, ErrProducerStart
 	}
+	if o.MonotonicReference != nil {
+		reference := *o.MonotonicReference
+		o.MonotonicReference = &reference
+		if binary != reference.Path {
+			return nil, ErrProducerStart
+		}
+		if err := reference.Check(); err != nil {
+			return nil, errors.Join(ErrProducerStart, err)
+		}
+	}
 	ctx, cancel := context.WithCancel(parent)
-	clock, err := NewProducerClock(o.RunID, time.Now())
+	launch := time.Now()
+	var clock *ProducerClock
+	var err error
+	if o.MonotonicReference != nil {
+		clock, err = NewMonotonicProducerClock(o.RunID, launch)
+	} else {
+		clock, err = NewProducerClock(o.RunID, launch)
+	}
 	if err != nil {
 		cancel()
 		return nil, err
@@ -153,9 +186,17 @@ func startProducer(parent context.Context, o ProducerOptions, binary string, arg
 	go func() { served <- server.Serve(listener) }()
 	p := &NativeProducer{clock: clock, cancel: cancel, done: make(chan struct{})}
 	p.stream = newProducerStream(o.RunID, o.MaxStdoutBytes, o.Stdout, o.Record, cancel)
+	if o.MonotonicReference != nil {
+		p.stream = newMonotonicProducerStream(o.RunID, o.MaxStdoutBytes, o.Stdout, o.Record, cancel)
+	}
 	stderr := &producerStderr{raw: o.Stderr, cancel: cancel}
 	command := exec.CommandContext(ctx, binary, args...)
-	command.Env = append(append([]string(nil), env...), "ARR_CLOCK_ENDPOINT=http://"+listener.Addr().String()+"/clock/v1/probe")
+	endpoint := "http://" + listener.Addr().String() + "/clock/v1/probe"
+	if o.MonotonicReference != nil {
+		endpoint = "http://" + listener.Addr().String() + "/clock/v1/monotonic-probe"
+		env = append(append([]string(nil), env...), "ARR_MONOTONIC_BOUND=1")
+	}
+	command.Env = append(append([]string(nil), env...), "ARR_CLOCK_ENDPOINT="+endpoint)
 	command.Stdout, command.Stderr, command.WaitDelay = p.stream, stderr, time.Second
 	p.command = command
 	if err := command.Start(); err != nil {
@@ -185,6 +226,9 @@ func startProducer(parent context.Context, o ProducerOptions, binary string, arg
 		serveErr := <-served
 		if !errors.Is(serveErr, http.ErrServerClosed) {
 			p.result = errors.Join(p.result, serveErr)
+		}
+		if o.MonotonicReference != nil {
+			p.result = errors.Join(p.result, o.MonotonicReference.Check())
 		}
 		close(p.done)
 	}()
@@ -228,28 +272,40 @@ func (p *NativeProducer) completedError() error {
 	}
 }
 func (p *NativeProducer) AwaitAnchor(ctx context.Context) (ProducerObservation, error) {
+	if p.clock != nil && p.clock.monotonicSource {
+		return ProducerObservation{}, ErrProducerOutput
+	}
+	return awaitProducerSource(ctx, p, p.stream.anchor)
+}
+func (p *NativeProducer) AwaitMonotonicAnchor(ctx context.Context) (MonotonicProducerObservation, error) {
+	if p.clock == nil || !p.clock.monotonicSource || p.stream.monotonicAnchor == nil {
+		return MonotonicProducerObservation{}, ErrProducerOutput
+	}
+	return awaitProducerSource(ctx, p, p.stream.monotonicAnchor)
+}
+func awaitProducerSource[T any](ctx context.Context, p *NativeProducer, source <-chan T) (T, error) {
+	var zero T
 	if err := p.completedError(); err != nil {
-		return ProducerObservation{}, err
+		return zero, err
 	}
 	select {
-	case a := <-p.stream.anchor:
+	case a := <-source:
 		if err := p.completedError(); err != nil {
-			return ProducerObservation{}, err
+			return zero, err
 		}
 		return a, nil
 	case <-ctx.Done():
-		return ProducerObservation{}, ctx.Err()
+		return zero, ctx.Err()
 	case <-p.done:
 		if p.result != nil {
-			return ProducerObservation{}, p.result
+			return zero, p.result
 		}
-		// A valid producer may terminate before its owner observes the marker.
 		select {
-		case a := <-p.stream.anchor:
+		case a := <-source:
 			return a, nil
 		default:
 		}
-		return ProducerObservation{}, ErrProducerOutput
+		return zero, ErrProducerOutput
 	}
 }
 func (p *NativeProducer) Wait(ctx context.Context) error {

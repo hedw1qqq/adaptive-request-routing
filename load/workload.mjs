@@ -9,11 +9,10 @@ export const plan = validatePlan(parseStrictJSON(open(__ENV.ARR_LOAD_PLAN)));
 export const options = buildOptions(plan);
 const started = new Counter('arr_started');
 const terminal = new Counter('arr_terminal');
-const clockEndpoint = __ENV.ARR_CLOCK_ENDPOINT ? validateClockEndpoint(__ENV.ARR_CLOCK_ENDPOINT) : null;
-const clockHeaders = clockProbeHeaders(__ENV.ARR_CLOCK_TOKEN);
-if (__ENV.ARR_CLOCK_TOKEN !== undefined && !clockEndpoint) throw new Error('private clock credential requires endpoint');
-
 export function setup() {
+  const clockEndpoint = __ENV.ARR_CLOCK_ENDPOINT ? validateClockEndpoint(__ENV.ARR_CLOCK_ENDPOINT) : null;
+  const clockHeaders = clockProbeHeaders(__ENV.ARR_CLOCK_TOKEN);
+  if (__ENV.ARR_CLOCK_TOKEN !== undefined && !clockEndpoint) throw new Error('private clock credential requires endpoint');
   const probes = [];
   if (clockEndpoint) {
     for (let i = 0; i < 3; i++) {

@@ -2,6 +2,7 @@
 import { parseStrictJSON, validatePlan, buildOptions, plannedIterations, mix64,
   workIdentity, nativeTiming, clientEvent, monotonicClientEvent, clientObservationFailure, summarize, producerAnchor, validateClockEndpoint, clockProbeAck, clockProbeHeaders } from './core.mjs';
 import { CLOCK_SOURCE, monotonicIdentity, monotonicAnchor, monotonicSummary, monotonicFailure } from './monotonic-core.mjs';
+import { monotonicProbeRequest, monotonicProbeAck, boundMonotonicAnchor, validateMonotonicClockEndpoint } from './monotonic-bound-core.mjs';
 
 export const options = { vus: 1, iterations: 1 };
 
@@ -181,6 +182,22 @@ export function runSelfTests() {
   equal([monoCounts.planned, monoCounts.actual, monoCounts.terminal, monoCounts.dropped_iterations], [10, 9, 9, 1]);
   equal(monoCounts.kind, 'monotonic_generator_summary');
   equal(Object.prototype.hasOwnProperty.call(monoCounts, 'k6_version'), false);
+  equal(validateMonotonicClockEndpoint('http://127.0.0.1:1234/clock/v1/monotonic-probe'), 'http://127.0.0.1:1234/clock/v1/monotonic-probe');
+  for (const url of ['https://host/clock/v1/monotonic-probe', 'http://u@host/clock/v1/monotonic-probe', 'http://host/clock/v1/probe', 'http://host/clock/v1/monotonic-probe?q=1']) rejects(() => validateMonotonicClockEndpoint(url));
+  const monoProbes = [];
+  for (let i = 0; i < 3; i++) {
+    const request = monotonicProbeRequest(p.run_id, i, 10 + i * 10, meta);
+    const reply = { status: 200, body: JSON.stringify({ ...request, acknowledged: true }) };
+    monoProbes.push(monotonicProbeAck(request, reply, 15 + i * 10));
+    for (const change of [{ epoch_id: 'b'.repeat(32) }, { sent_source_ns: 0 }, { acknowledged: false }, { extra: 0 }]) rejects(() => monotonicProbeAck(request, { ...reply, body: JSON.stringify({ ...request, acknowledged: true, ...change }) }, 15 + i * 10));
+    rejects(() => monotonicProbeAck(request, { ...reply, status: 503 }, 15 + i * 10));
+    rejects(() => monotonicProbeAck(request, reply, 9 + i * 10));
+  }
+  const bound = boundMonotonicAnchor(p, 'work', 0, 100, 101, meta, monoProbes);
+  equal([bound.kind, bound.clock_probes.length, bound.clock_probes[2].received_source_ns], ['producer_monotonic_bound_anchor', 3, 35]);
+  for (const probes of [[], monoProbes.slice(1), [...monoProbes].reverse(), [monoProbes[0], { ...monoProbes[1], received_source_ns: 101 }, monoProbes[2]]]) rejects(() => boundMonotonicAnchor(p, 'work', 0, 100, 101, meta, probes));
+  for (const value of [-1, 3, null]) rejects(() => monotonicProbeRequest(p.run_id, value, 10, meta));
+  rejects(() => monotonicProbeRequest(p.run_id, 0, Number.MAX_SAFE_INTEGER + 1, meta));
   return checks;
 }
 

@@ -347,6 +347,10 @@ jobs:
               monotonic_k6_binary=str(Path('experiment-data/k6-clock-ci/k6-clock-spike').absolute())))
           check(Path('experiment-data/calibration') / report['run_id'])
           PY
+      - name: Actual SDK native source, conditional timeline and cancellation (not calibration)
+        run: |
+          ARR_MONOTONIC_K6_BINARY="$GITHUB_WORKSPACE/experiment-data/k6-clock-ci/k6-clock-spike" ARR_MONOTONIC_NATIVE_FIXTURE_DIR="$RUNNER_TEMP/monotonic-native-fixture" go test -race ./internal/experiment -run '^TestMonotonicNativeProducerLive$' -count=1 -v
+          python -m tests.monotonic_native_check --input "$RUNNER_TEMP/monotonic-native-fixture"
       - name: Retain bounded failed-run diagnostics in the private job log
         if: failure()
         run: |

@@ -51,7 +51,10 @@ def generator_override(reference):
             '--log-format=json','--log-output=stdout','/work/load/monotonic-workload.mjs'])
 
 
-def parse_stream(raw):
+def parse_stream(raw,*,bound=False):
+    cf.require(type(bound) is bool,'invalid monotonic stream mode')
+    anchor_prefix='ARR_MONO_BOUND_ANCHOR ' if bound else 'ARR_MONO_ANCHOR '
+    anchor_schema='producer-monotonic-bound-anchor' if bound else 'producer-monotonic-anchor'
     anchor=summary=None;clients=[]
     for line in raw.decode('utf-8').splitlines():
         if line.startswith('{'):
@@ -61,9 +64,9 @@ def parse_stream(raw):
             message=record.get('msg','')
             if message.startswith('ARR_'):cf.require(record.get('source')=='console','non-console producer record')
         else:message=line
-        if message.startswith('ARR_MONO_ANCHOR '):
+        if message.startswith(anchor_prefix):
             cf.require(anchor is None and summary is None and not clients,'duplicate/late monotonic anchor')
-            anchor=load_document(message[len('ARR_MONO_ANCHOR '):]);validate_document('producer-monotonic-anchor',anchor)
+            anchor=load_document(message[len(anchor_prefix):]);validate_document(anchor_schema,anchor)
             cf.require(anchor['observed_ns']>=anchor['scenario_start_ns'],'backwards monotonic anchor')
         elif message.startswith('ARR_EVENT '):
             cf.require(anchor is not None and summary is None,'client outside monotonic source stream')
