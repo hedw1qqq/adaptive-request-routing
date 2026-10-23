@@ -6,6 +6,8 @@
 
 Checkpoint24.10: PR32 слит в main d7510d0; SDK clean rebuild и shared dependency по [ADR0058](docs/adr/0058-committed-sdk-source-proof.md) проверены отдельно. [Exact evidence и команды](docs/development/t16-sdk-build-proof-verification.md). Следующее действие — использовать `sdk_build_proof`/`sdk_dependency` в общей app/runner/generator source chain и batch registration; не создавать ещё один builder или producer. Scoped SDK PASS не закрывает общий source/precision/resource gate, C_ref или T16. Затем перейти к нормативной калибровке и ограниченному matched pilot; основной серии пока нет разрешённого бюджета.
 
+Продолжение спроектировано в [ADR0059](docs/adr/0059-compose-sdk-source-binding.md); там точные SDK options/execution guards и пути уже собранных committed app image/export/runner. Сначала завершить exact-head CI/review PR33, затем реализовать общий source binder и actual run; подготовку входов не повторять. Current branch codex/t16-sdk-source-binding содержит план, не готовую интеграцию.
+
 ВКР: «Разработка и экспериментальное исследование методов адаптивной маршрутизации запросов в реплицированном сервисе при изменяющейся нагрузке». Практический результат — переиспользуемая Go-библиотека routing и HTTP-router, демонстрирующий её в воспроизводимом стенде. Научный вопрос — когда pending age полезен сверх того же latency estimator и когда вреден при параллельной обработке и неоднородной стоимости.
 
 DAE — экспериментальная комбинация известных механизмов, не обещание нового универсально лучшего алгоритма. Hellemans–Van Houdt — близкий обязательный предшественник. При отрицательном результате сравнить размер эффекта, неопределённость, стоимость и наблюдаемый механизм; не переименовывать проигрыш в новизну.
