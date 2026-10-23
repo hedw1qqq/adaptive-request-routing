@@ -8,12 +8,13 @@ import shutil
 import sys
 
 from scripts.artifact_retention import inventory,index_bytes,source_file
-from scripts.build_provenance import bounded_document,bounded_command,git_command,tree_entries,source_inventory,require
+from scripts.build_provenance import bounded_document,bounded_command,require
 from scripts.image_binary_provenance import parse_image_export,verify_buildinfo,file_digest,document,MAX_ARCHIVE
 from scripts.runner_provenance import verify_payloads,verify_runner_buildinfo,MAX_RUNNER
 from scripts.verify_run import RunReader, read_receipt
 from scripts.generator_input_observation import audit_generator_inputs
 from scripts.validate_contracts import validate_document
+from scripts.committed_source import verify_committed_source
 
 
 def single_inspection(value):
@@ -30,26 +31,6 @@ def verify_runner_observations(proof,before,after,run_id):
                 type(value['bytes']) is int and value['bytes']==proof['binary_bytes'] and value['sha256']==proof['binary_sha256'] and
                 value['go_version']=='go'+proof['requested_go_version'] and value['goos']==proof['goos'] and value['goarch']==proof['goarch'],
                 'run runner identity mismatch')
-
-
-def verify_committed_source(repo,root,build):
-    require(build['source_dirty'] is False and build['source_kind']=='git_commit_snapshot' and
-            isinstance(build['commit'],str) and re.fullmatch('[0-9a-f]{40}',build['commit']), 'uncommitted source proof')
-    commit=build['commit']
-    require(git_command(repo,'rev-parse','--verify',commit+'^{commit}').decode('ascii').strip()==commit,'source commit unresolved')
-    entries=tree_entries(git_command(repo,'ls-tree','-rlz',commit),2000,64<<20)
-    require([{k:e[k] for k in ('path','mode','blob','bytes')} for e in build['source_files']]==entries,'source Git tree mismatch')
-    require(source_inventory(root/'source',build['source_files'])==build['source_inventory_sha256'],'source inventory mismatch')
-    for entry in entries:
-        digest=hashlib.sha1(b'blob '+str(entry['bytes']).encode()+b'\x00',usedforsecurity=False)
-        with source_file(root/'source'/entry['path']) as source:
-            while chunk:=source.read(65536): digest.update(chunk)
-        require(digest.hexdigest()==entry['blob'],'source bytes differ from Git object')
-    snapshot=bounded_document(root/'snapshot-provenance.json',8<<20)
-    require(snapshot['status']=='prepared' and snapshot['image_id'] is None and all(snapshot[key]==build[key] for key in
-            ('schema_version','protocol_version','kind','research_results','commit','source_kind','source_dirty','source_files',
-             'source_inventory_sha256','source_tar_sha256')),'snapshot/build source mismatch')
-    require(build['artifact_sha256']['source.tar']==build['source_tar_sha256'],'source archive binding mismatch')
 
 
 def verify_owned_app_chain(build,binary,receipt,config,spec,ownership,settings):
