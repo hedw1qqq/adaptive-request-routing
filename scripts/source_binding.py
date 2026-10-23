@@ -11,7 +11,7 @@ from scripts.artifact_retention import inventory,index_bytes,source_file
 from scripts.build_provenance import bounded_document,bounded_command,git_command,tree_entries,source_inventory,require
 from scripts.image_binary_provenance import parse_image_export,verify_buildinfo,file_digest,document,MAX_ARCHIVE
 from scripts.runner_provenance import verify_payloads,verify_runner_buildinfo,MAX_RUNNER
-from scripts.verify_run import RunReader
+from scripts.verify_run import RunReader, read_receipt
 from scripts.generator_input_observation import audit_generator_inputs
 from scripts.validate_contracts import validate_document
 
@@ -119,6 +119,20 @@ def bind_source(repo,build_root,binary_root,runner_root,run_root,*,go='go'):
     report=dict(schema_version=1,protocol_version=2,kind='owned_run_source_binding',scope='app_generator_runner',status='unknown',
                 source_verified=False,runtime_verified=False,resource_verified=False,precision_verified=False,
                 research_results=False,h1_eligible=False,h2_eligible=False,reasons=[])
+    if (run_root/'execution-receipt.json').is_file():
+        try:
+            receipt=bounded_document(run_root/'execution-receipt.json',1<<20)
+            if receipt.get('kind') in ('native_monotonic_functional_execution','owned_compose_monotonic_functional_execution'):
+                before=inventory(run_root)
+                reader=RunReader(run_root,{e['path']:e['sha256'] for e in before['files']},200000)
+                receipt=read_receipt(reader)
+                require(inventory(run_root)==before,'monotonic run changed during source check')
+                report.update(run_id=receipt['run_id'],reasons=['monotonic_executable_source_binding_unsupported'],
+                              run_inventory_sha256=hashlib.sha256(index_bytes(before)).hexdigest())
+                return report
+        except (OSError,ValueError,KeyError,TypeError,UnicodeError,RecursionError):
+            report.update(status='fail',reasons=['source_dependency_or_identity_invalid'])
+            return report
     required=((build_root,'build-provenance.json'),(binary_root,'binary-provenance.json'),(runner_root,'runner-build-provenance.json'),
               (run_root,'execution-receipt.json'),(run_root,'runner-executable-before.json'),(run_root,'runner-executable-after.json'))
     if any((root/name).exists() for root,name in ((build_root,'build-failure.json'),(binary_root,'binary-failure.json'),(runner_root,'runner-build-failure.json'))):

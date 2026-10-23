@@ -41,7 +41,8 @@ def sampling_support(rows, start, end, interval):
 
 
 def audit_bundle(data, receipt):
-    validate_document('compose-execution', receipt)
+    validate_document('compose-monotonic-execution' if receipt.get('kind') == 'owned_compose_monotonic_functional_execution'
+                      else 'compose-execution', receipt)
     c, spec, settings = data['config'], data['compose'], data['settings']
     validate_document('config', c)
     run, project = receipt['run_id'], receipt['project']
@@ -137,7 +138,8 @@ def audit_bundle(data, receipt):
     warmup_ms, end_ms = resolution['measurement_start_offset_ms'], resolution['measurement_end_offset_ms']
     require(type(warmup_ms) is int and type(end_ms) is int and 0 <= warmup_ms < end_ms and resolution['config']==c and
             receipt['measurement_duration_ms']==end_ms-warmup_ms==sum(s['duration_s'] for s in c['arrivals']['stages'])*1000, 'runtime resolution/measurement mismatch')
-    validate_document('producer-binding',bound)
+    mono = receipt.get('clock_source') == 'k6_go_monotonic_spike_v1'
+    validate_document('producer-monotonic-binding' if mono else 'producer-binding',bound)
     require(bound['producer']['run_id']==run and bound['estimated_measurement_origin_utc']==receipt['estimated_measurement_origin_utc'] and
             bound['warmup_ns']==warmup_ms*10**6 and type(receipt['measurement_duration_ms']) is int and receipt['measurement_duration_ms']>0, 'runtime measurement binding')
     origin = data['clock_origin']
@@ -175,9 +177,13 @@ def load_bundle(reader, receipt):
     require(FILES <= reader.hashes.keys() and FILES <= receipt['artifact_sha256'].keys(), 'incomplete multi-domain runtime capture')
     has_origin = 'producer-clock-origin.json' in reader.hashes
     require(has_origin == ('producer-clock-origin.json' in receipt['artifact_sha256']), 'unbound producer monotonic origin')
+    mono = receipt.get('clock_source') == 'k6_go_monotonic_spike_v1'
+    require(receipt.get('kind') == ('owned_compose_monotonic_functional_execution' if mono else 'owned_compose_functional_execution') and
+            (mono or 'clock_source' not in receipt), 'runtime receipt clock source mismatch')
     data = dict(config=reader.document('resolved-config.json','config'),resolution=reader.document('resolution.json'),compose=reader.document('compose.json'),settings=reader.document('settings.json'),
                 ownership=reader.rows('ownership.jsonl'),startup=reader.rows('startup-observations.jsonl'),generator_states=reader.rows('generator-states.jsonl'),
-                binding=reader.document('producer-binding.json','producer-binding'),timeline=reader.rows('timeline.jsonl','timeline'),
+                binding=reader.document('producer-monotonic-binding.json' if mono else 'producer-binding.json',
+                                        'producer-monotonic-binding' if mono else 'producer-binding'),timeline=reader.rows('timeline.jsonl','timeline'),
                 config_sha256=hashlib.sha256(reader.bytes('resolved-config.json').rstrip(b'\n')).hexdigest(),
                 clock_origin=reader.document('producer-clock-origin.json') if 'producer-clock-origin.json' in reader.hashes else None)
     data['app'] = (reader.document('runtime-collection.json'),reader.rows('runtime-probes.jsonl'),reader.rows('resource-samples.jsonl'),reader.document('runtime-summary.json'))

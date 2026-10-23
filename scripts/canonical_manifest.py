@@ -11,7 +11,7 @@ import tempfile
 from scripts.artifact_retention import (inventory,index_bytes,source_file,copy_exact,publish_directory,
     sync_directory,safe_path,stream_hash,load_document,limits,MAX_FILES,MAX_BYTES)
 from scripts.validate_contracts import require,validate_document
-from scripts.verify_run import verify_run,RunReader,MAX_EVENTS,gate
+from scripts.verify_run import verify_run,RunReader,MAX_EVENTS,gate,read_receipt,monotonic_receipt,MONOTONIC_SOURCE
 
 METADATA = {'verification.json','projection.json','seal-state.json'}
 REQUIRED_GATES = ('integrity','execution','configuration','events','generator','timeline','physical','clock_binding',
@@ -28,7 +28,8 @@ def encoded(value):
 
 def projection(reader,report,index,*,job_resolution=None):
     c=reader.document('resolved-config.json','config')
-    receipt=reader.document('execution-receipt.json','compose-execution')
+    receipt=read_receipt(reader)
+    mono=monotonic_receipt(receipt)
     resolution=reader.document('resolution.json')
     observations=report['observations']
     def optional(name): return reader.document(name) if name in reader.hashes else None
@@ -55,7 +56,12 @@ def projection(reader,report,index,*,job_resolution=None):
         versions['compose']=engine['compose_version']
     if env is not None and env['runner'] is not None: versions['runner_go']=env['runner']['go_version']
     summary=optional('generator-summary.json')
-    if summary is not None: versions['k6']=summary['k6_version']
+    if summary is not None:
+        if mono:
+            reference=reader.document('producer-reference.json','producer-monotonic-reference')
+            versions.update(generator_clock_module=summary['clock_module'],generator_go=summary['go_version'],
+                            k6_sdk_base_commit=reference['base_k6_commit'])
+        else: versions['k6']=summary['k6_version']
     model=None if engine is None else engine['cpu_model']
     if 'runtime-probes.jsonl' in reader.hashes:
         models={p['observation']['cpu_model'] for p in reader.rows('runtime-probes.jsonl') if p['observation'] is not None and p['observation']['cpu_model'] is not None}
@@ -76,6 +82,9 @@ def projection(reader,report,index,*,job_resolution=None):
     precision=observations.get('precision')
     clocks={key:dict(source=name,resolution_ns=None,error_bound_ns=None,evidence=None) for key,name in
             [('full_call_clock','client full_call_duration_ns'),('native_clock','k6 native_http_duration_ns')]}
+    if mono:
+        clocks['full_call_clock']['source']=MONOTONIC_SOURCE
+        clocks['native_clock']['source']='custom k6 native HTTP wall duration; precision unverified'
     if precision is not None:
         for key in clocks: clocks[key]=precision[key].copy()
     start,end=resolution['measurement_start_offset_ms']*10**6,resolution['measurement_end_offset_ms']*10**6

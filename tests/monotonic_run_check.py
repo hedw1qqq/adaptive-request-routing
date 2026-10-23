@@ -8,7 +8,7 @@ from pathlib import Path
 from scripts.artifact_retention import inventory
 from scripts.monotonic_direct import CLOCK_SOURCE, parse_stream
 from scripts.validate_contracts import load_document, require, validate_document
-from scripts.verify_run import RunReader, expected_work_class, reconcile_events, verify_configuration, verify_timeline
+from scripts.verify_run import RunReader, expected_work_class, reconcile_events, verify_configuration, verify_timeline, verify_run
 from tests.monotonic_native_check import check_reference
 
 SCRIPTS = frozenset(('core.mjs', 'workload.mjs', 'monotonic-core.mjs',
@@ -16,9 +16,7 @@ SCRIPTS = frozenset(('core.mjs', 'workload.mjs', 'monotonic-core.mjs',
 
 
 def snapshot(root):
-    # Fixture-only byte identity check. The general retention receipt reader
-    # deliberately does not yet accept this new source mode.
-    return inventory(root, max_files=256, max_bytes=128 << 20, verify_receipts=False)
+    return inventory(root, max_files=256, max_bytes=128 << 20)
 
 
 def check(root, *, compose=False, interrupted=False, faults=False,
@@ -138,6 +136,14 @@ def check(root, *, compose=False, interrupted=False, faults=False,
             selector = 'label=com.docker.compose.project='+proof['project']
             require(not command(['ps', '-aq', '--no-trunc', '--filter', selector]) and
                     not command(['network', 'ls', '-q', '--no-trunc', '--filter', selector]), 'owned resources remain')
+    report = verify_run(root)
+    for name in ('integrity', 'configuration', 'clock_binding'):
+        require(report['gates'][name]['status'] == 'pass', 'general verifier rejected '+name)
+    require(report['gates']['execution']['status'] == ('fail' if interrupted else 'pass'), 'general execution mismatch')
+    if arrival:
+        require(report['gates']['generator']['status'] == arrival['quality'], 'general arrival quality mismatch')
+    require(report['gates']['source']['status'] == report['gates']['precision']['status'] == 'unknown' and
+            not report['h1_eligible'] and not report['h2_eligible'], 'general verifier promoted scientific gates')
     require(snapshot(root) == before, 'audit modified raw')
     print(root.name+': '+str(len(clients))+' SDK client records, '+str(len(proof['artifact_sha256']))+
           ' payload hashes; '+proof['status']+'; functional evidence only')

@@ -378,6 +378,28 @@ jobs:
             if [ "$mode" = cli-interrupt ]; then flags+=(--interrupted); fi
             python -m tests.monotonic_run_check --input "$ARR_MONOTONIC_COMPOSE_RUN_FIXTURE_DIR" --compose --verify-daemon "${flags[@]}"
           done
+      - name: Actual SDK raw retention and explicit unsealed envelope
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.artifact_retention import archive, restore, inventory, verify_archive
+          from scripts.canonical_manifest import seal_run, verify_envelope
+          from scripts.verify_run import verify_run
+          root = Path(os.environ['RUNNER_TEMP'])
+          source = root / 'monotonic-native-run/native-api'
+          before = inventory(source)
+          archive(source, root / 'monotonic-native.zip')
+          verify_archive(root / 'monotonic-native.zip')
+          restore(root / 'monotonic-native.zip', root / 'monotonic-native-restored')
+          assert inventory(root / 'monotonic-native-restored') == before == inventory(source)
+          report = verify_run(root / 'monotonic-native-restored')
+          assert report['gates']['clock_binding']['status'] == 'pass'
+          assert report['gates']['source']['status'] == 'unknown'
+          state = seal_run(root / 'monotonic-compose-cli', root / 'monotonic-unsealed')
+          assert state['status'] == 'unsealed' and not state['sealed']
+          verify_envelope(root / 'monotonic-unsealed')
+          PY
       - name: Retain bounded failed-run diagnostics in the private job log
         if: failure()
         run: |

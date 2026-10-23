@@ -5,7 +5,7 @@ import math
 import re
 from datetime import datetime, timedelta
 from functools import lru_cache
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from urllib.parse import urlsplit
 
 import yaml
@@ -101,7 +101,14 @@ def validate_document(name, document):
     errors = sorted(Draft202012Validator(schema, registry=schema_registry()).iter_errors(document), key=lambda e: str(e.path))
     if errors:
         raise ValueError('; '.join(f'{list(e.path)}: {e.message}' for e in errors[:8]))
-    if name == 'config':
+    if name == 'producer-monotonic-reference':
+        value = document['path']
+        path = PurePosixPath(value) if value.startswith('/') else PureWindowsPath(value)
+        require(path.is_absolute() and str(path) == value and
+                '..' not in path.parts and not value.startswith('//') and
+                not any(c in value+document['descriptor_path'] for c in '\x00\r\n$') and
+                document['descriptor_path'] == str(path.parent / 'report.json'), 'noncanonical SDK reference paths')
+    elif name == 'config':
         d = document
         validate_policy(d['algorithm'], d['variant'], d['policy'])
         endpoints = d['replicas']['endpoints']
