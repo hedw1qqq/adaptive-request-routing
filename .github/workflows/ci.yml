@@ -331,6 +331,18 @@ jobs:
           PY
             exit 1
           fi
+      - name: Direct monotonic HTTP source and physical accounting (not calibration)
+        run: |
+          python3 - <<'PY'
+          from argparse import Namespace
+          from pathlib import Path
+          from scripts.calibration_direct import run
+          from tests.monotonic_direct_check import check
+          report = run(Namespace(replica='replica-1', rate=100, seconds=10, warmup=0, vus=32, seed=1001,
+              replica_cpus='0', generator_cpus='1', target_mode='fast', observe_generator=False, generator_cpu_quota=1,
+              monotonic_k6_binary=str(Path('experiment-data/k6-clock-ci/k6-clock-spike').absolute())))
+          check(Path('experiment-data/calibration') / report['run_id'])
+          PY
       - name: Retain bounded failed-run diagnostics in the private job log
         if: failure()
         run: |

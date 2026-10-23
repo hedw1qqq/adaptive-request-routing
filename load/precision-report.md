@@ -18,9 +18,11 @@ Request.go создаёт GetBody; [Go1.26.8 transport.go](https://github.com/go
 
 | Интервал | Источник / представление | Accuracy status |
 |---|---|---|
-| Full call | Date.now integer ms → integer ns | 1ms quantization; ±1ms sensitivity, wall-clock limitations |
+| Full call, default stock producer | Date.now integer ms → integer ns | 1ms quantization; ±1ms sensitivity, wall-clock limitations |
+| Full call, opt-in direct calibration | Go monotonic Time.Sub → safe integer ns, source `k6_go_monotonic_spike_v1` | Clock source явно идентифицирован; absolute accuracy/resolution bound неизвестен; ±1ms sensitivity сохраняется |
 | Native HTTP | Go Unix timestamps → float ms → round ns | source storage ns; фактическая resolution и absolute error bound неизвестны |
-| Offset | Date.now − scenario.startTime | process-local wall offset; runner должен сохранить clock origin/alignment |
+| Offset, default | Date.now − scenario.startTime | process-local wall offset; runner должен сохранить clock origin/alignment |
+| Offset, opt-in direct calibration | nowNS − monotonic ScenarioState.StartTime в одном process epoch | Не Unix time; direct source anchor есть, общий host binding ещё не реализован |
 
 `native_error_bound_ns=null`, `native_resolution_ns=null`, `h2_eligible=false`. T16 должен измерить platform/chain и обосновать bound по ADR0002 и matched pilot p99; minimum-positive delta либо float digits сами по себе insufficient. Непройденный gate означает H2 measurement-limited, не failure научной честности.
 
@@ -39,3 +41,7 @@ Fixture .1234567ms→123457ns и все unit vectors вычисленные. Bac
 Нельзя считать `exec.instance.currentTestRunDuration` готовой monotonic заменой: pinned [execution module](https://github.com/grafana/k6/blob/e0887846143ab176d4b5483c9d52cf3b3e009f1a/internal/js/modules/k6/execution/execution.go) переводит GetCurrentTestRunDuration в float ms, а pinned [execution state](https://github.com/grafana/k6/blob/e0887846143ab176d4b5483c9d52cf3b3e009f1a/lib/execution.go) вычитает UnixNano/start/end timestamps. Exact lib/execution.go SHA `ae8c43303b3044d0c29a9eb8e1bf2bd09d1041695babcf2ebe67ee0192d7ef04`. Другой формат/больше десятичных знаков не устраняет clock source limitation. Raw/source/binary/plan/checksums и next diagnostic decision — T16 evidence/plan.
 
 Автор разрешил одну короткую service intervention; она выполнена после read-only observations: Ubuntu timesyncd временно остановлена41.86s и восстановлена active/running/enabled с readback. Та же8s Go-проба при stopped service наблюдала47577507pairs/15negative wall intervals/0negative monotonic; clustered common wall−monotonic change≈−2.4593ms. Остановки службы недостаточно; actor/absolute bound не установлены. Это отдельный exploratory trial, не precision PASS. Системные настройки/автозапуск не менялись; дальнейших service interventions автоматически не выполнять. Полная traceability — T16 evidence.
+
+## Opt-in direct HTTP source23.10
+
+[ADR0051](../docs/adr/0051-monotonic-direct-calibration.md) сохраняет full-call bracket вокруг одного HTTP call, меняя только источник времени в явно выбранном direct path. Shared process epoch и actual monotonic scenario origin проверены SDK/native/Docker; новые `ARR_MONO_ANCHOR`/`ARR_MONO_SUMMARY` и custom binary descriptor не выдаются за stock k62.3.0. Actual smoke1000 и fast90000requests дали closed records/0drops; [исходные данные](../docs/development/t16-calibration.md). Это functional observation, не абсолютная калибровка. Main host binding ещё legacy, mono path private endpoint/token запрещены. Native HTTP timing не изменён, `native_error_bound_ns=null`, H2=false; min pair/precision storage/положительные интервалы не дают bound. ±1ms sensitivity сохраняется, данные разных источников не объединять для научного вывода.

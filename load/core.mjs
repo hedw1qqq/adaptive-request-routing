@@ -180,6 +180,15 @@ export function clientEvent(p, request, response, beforeMS, afterMS, originMS) {
   const send = (beforeMS - originMS) * 1000000;
   const end = (afterMS - originMS) * 1000000;
   requireValue(integer(send) && integer(end), 'unsafe client offsets');
+  return eventFromOffsets(p, request, response, send, end);
+}
+
+export function monotonicClientEvent(p, request, response, beforeNS, afterNS, originNS) {
+  requireValue(integer(beforeNS) && integer(afterNS) && integer(originNS) && afterNS >= beforeNS && beforeNS >= originNS, 'invalid/backward monotonic client clock');
+  return eventFromOffsets(p, request, response, beforeNS - originNS, afterNS - originNS);
+}
+
+function eventFromOffsets(p, request, response, send, end) {
   const r = response || {};
   const status = integer(r.status, 100, 599) ? r.status : null;
   let outcome = 'invalid_response', error = 'invalid_response', replica = null;

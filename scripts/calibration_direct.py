@@ -42,9 +42,10 @@ def validate_inputs(replica,rate,seconds,warmup,vus,seed,replica_cpus,generator_
     cf.require(not a&b,'replica/generator guest CPU sets overlap')
 
 
-def direct_summary(clients,records,summary,*,run_id,replica,warmup,seconds,include_spans=False):
+def direct_summary(clients,records,summary,*,run_id,replica,warmup,seconds,include_spans=False,clock_source='date_now_wall'):
     cf.require(type(include_spans) is bool,'invalid span option')
-    validate_document('generator-summary',summary)
+    cf.require(clock_source in ('date_now_wall','k6_go_monotonic_spike_v1'),'unsupported direct clock source')
+    validate_document('generator-summary' if clock_source=='date_now_wall' else 'monotonic-generator-summary',summary)
     cf.require(summary['run_id']==run_id,'foreign generator summary')
     cf.require(summary['actual']==summary['terminal']==summary['iterations']==len(clients),'unclosed client accounting')
     physical=audit_replica_stream(records,run_id,replica)
@@ -162,6 +163,10 @@ def write_manifest(directory):
 def run(args):
     mode=getattr(args,'target_mode','replica');observe=getattr(args,'observe_generator',False)
     generator_quota=getattr(args,'generator_cpu_quota',2)
+    producer=None
+    if getattr(args,'monotonic_k6_binary',None):
+        from scripts import monotonic_direct
+        producer=monotonic_direct.descriptor(args.monotonic_k6_binary)
     info=json.loads(cf.command(['docker','info','--format','{{json .}}']).stdout)
     validate_inputs(args.replica,args.rate,args.seconds,args.warmup,args.vus,args.seed,args.replica_cpus,args.generator_cpus,info['NCPU'],
         target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota)
@@ -175,6 +180,7 @@ def run(args):
         purpose='limited_generator_probe' if mode=='fast' else 'limited_calibration_probe',target_mode=mode,
         generator_headroom_verified=False,run_id=run_id,status='failed',failure_reason='not_completed',cleanup_verified=False,
         research_results=False,source_verified=False,resource_isolation_verified=False,precision_verified=False,independent_backup=False)
+    if producer:report.update(clock_source=producer['clock_source'],producer_reference=producer)
     cf.write_json(directory/'inputs.json',vars(args)|dict(target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota))
     cf.write_json(directory/'environment.json',{key:info.get(key) for key in ('ID','ServerVersion','OSType','Architecture','KernelVersion','NCPU','MemTotal','CgroupDriver','CgroupVersion')})
     cf.write_json(directory/'owner.json',dict(project=project,run_id=run_id,kind=report['kind'],research_results=False,environment=cf.captured_environment(env),images=lock,
@@ -187,6 +193,9 @@ def run(args):
     override={'services':{replica:dict(cpuset=args.replica_cpus,cpus=1,mem_limit='512m',environment={'GOMAXPROCS':'1'},
         command=replica_command(replica,run_id,args.seed,mode)),
         'generator':dict(cpuset=args.generator_cpus,cpus=generator_quota,mem_limit='2g')}}
+    if producer:
+        override['services']['generator'].update(monotonic_direct.generator_override(producer))
+        cf.write_json(directory/'producer-reference.json',producer)
     cf.write_json(directory/'override.json',override)
     base=cf.compose_args(project)+['-f',str(directory/'override.json')]
     error=None;owned=False;clients=summary=None
@@ -202,7 +211,11 @@ def run(args):
         cf.write_json(directory/'settings-before.json',[projection(c) for c in cf.inspect_project(project)])
         raw=capture_generator(base+['run','--no-deps','--name',project+'-generator','generator'],env,directory,project+'-generator',
             args.warmup+args.seconds+45,observe=observe)
-        clients,summary=cf.parse_generator_output(raw)
+        if producer:
+            clients,summary,anchor=monotonic_direct.parse_stream(raw)
+            cf.require(anchor['run_id']==run_id,'foreign monotonic anchor')
+            cf.write_json(directory/'producer-monotonic-origin.json',anchor)
+        else:clients,summary=cf.parse_generator_output(raw)
         with (directory/'client-events.jsonl').open('x',encoding='utf-8') as stream:
             for row in clients:stream.write(json.dumps(row,separators=(',',':'),allow_nan=False)+'\n')
         cf.write_json(directory/'generator-summary.json',summary)
@@ -210,6 +223,11 @@ def run(args):
         cf.write_json(directory/'settings-after.json',[projection(c) for c in cf.inspect_project(project)])
     except BaseException as caught:error=caught
     finally:
+        if producer:
+            try:monotonic_direct.recheck(producer)
+            except BaseException as caught:
+                report['producer_reference_error']=str(caught)
+                if error is None:error=caught
         try:
             containers=[c for c in cf.inspect_project(project) if c['Config']['Labels'].get('com.docker.compose.service')==replica] if owned else []
             if owned and error is None:cf.require(len(containers)==1,'missing replica at collection')
@@ -220,8 +238,9 @@ def run(args):
                 raw=capture(['docker','logs',containers[0]['Id']],env,directory,'replica',30)
                 records=[json.loads(line) for line in raw.decode('utf-8').splitlines() if line.strip()]
                 if clients is not None and error is None:
-                    report.update(direct_summary(clients,records,summary,run_id=run_id,replica=replica,warmup=args.warmup,
-                        seconds=args.seconds,include_spans=mode=='fast'))
+                    options=dict(run_id=run_id,replica=replica,warmup=args.warmup,seconds=args.seconds,include_spans=mode=='fast')
+                    if producer:options['clock_source']=producer['clock_source']
+                    report.update(direct_summary(clients,records,summary,**options))
                     report.update(status='observed',failure_reason=None)
         except BaseException as caught:
             report['collection_error']=str(caught)
@@ -232,6 +251,11 @@ def run(args):
         except BaseException as caught:
             report['cleanup_error']=str(caught)
             if error is None:error=caught
+        if producer:
+            try:monotonic_direct.recheck(producer)
+            except BaseException as caught:
+                report['producer_reference_error']=str(caught)
+                if error is None:error=caught
         if error is not None:report.update(status='failed',failure_reason=type(error).__name__+': '+str(error))
         cf.write_json(directory/'report.json',report);write_manifest(directory)
     print(json.dumps(dict(output=str(directory),status=report['status'],quality_verified=report.get('quality_verified'),research_results=False)))
@@ -248,6 +272,7 @@ def main():
     parser.add_argument('--target-mode',choices=('replica','fast'),default='replica')
     parser.add_argument('--observe-generator',action='store_true')
     parser.add_argument('--generator-cpu-quota',type=int,default=2)
+    parser.add_argument('--monotonic-k6-binary',help='opt-in custom Linux executable with completed SDK report.json/SHA')
     run(parser.parse_args())
 
 

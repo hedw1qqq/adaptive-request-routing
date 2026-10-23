@@ -1,6 +1,7 @@
 // Runs unchanged under Node (optional) and the pinned k6 runtime (required).
 import { parseStrictJSON, validatePlan, buildOptions, plannedIterations, mix64,
-  workIdentity, nativeTiming, clientEvent, clientObservationFailure, summarize, producerAnchor, validateClockEndpoint, clockProbeAck, clockProbeHeaders } from './core.mjs';
+  workIdentity, nativeTiming, clientEvent, monotonicClientEvent, clientObservationFailure, summarize, producerAnchor, validateClockEndpoint, clockProbeAck, clockProbeHeaders } from './core.mjs';
+import { CLOCK_SOURCE, monotonicIdentity, monotonicAnchor, monotonicSummary, monotonicFailure } from './monotonic-core.mjs';
 
 export const options = { vus: 1, iterations: 1 };
 
@@ -151,6 +152,35 @@ export function runSelfTests() {
     iterations: { values: { count: 9 } }, dropped_iterations: { values: { count: 1 } } } });
   equal([summary.planned, summary.actual, summary.terminal, summary.dropped_iterations], [10, 9, 9, 1]);
   rejects(() => summarize(p, { metrics: {} }));
+  const meta = { kind: 'arrclock_feasibility_custom', epoch_id: 'a'.repeat(32), go_version: 'go1.27.2',
+    epoch_has_monotonic: true, scenario_has_monotonic: true, scenario_present: true,
+    accuracy_verified: false, research_results: false };
+  equal(monotonicIdentity(meta).clock_source, CLOCK_SOURCE);
+  const marker = monotonicAnchor(p, 'work', 0, 100, 200, meta);
+  equal([marker.scenario_start_ns, marker.observed_ns, marker.epoch_id], [100, 200, meta.epoch_id]);
+  equal(Object.prototype.hasOwnProperty.call(marker, 'scenario_start_unix_ms'), false);
+  for (const changed of [{ epoch_id: 'bad' }, { go_version: 'go1.26.8' }, { epoch_has_monotonic: false },
+    { accuracy_verified: true }, { research_results: true }, { kind: 'other' }]) rejects(() => monotonicIdentity({ ...meta, ...changed }));
+  for (const [origin, observed] of [[200, 100], [-1, 100], [0, Number.MAX_SAFE_INTEGER + 1]]) rejects(() => monotonicAnchor(p, 'work', 0, origin, observed, meta));
+  rejects(() => monotonicAnchor(p, 'work', 0, 100, 200, { ...meta, scenario_has_monotonic: false }));
+  rejects(() => monotonicAnchor(p, 'other', 0, 100, 200, meta));
+  rejects(() => monotonicAnchor(p, 'work', 1, 100, 200, meta));
+  const fine = monotonicClientEvent(p, identity, res, 1000000, 1001234, 999000);
+  equal([fine.send_offset_ns, fine.terminal_offset_ns, fine.duration_ns, fine.full_call_duration_ns], [1000, 2234, 1234, 1234]);
+  for (const response of [res, queue, { status: 418, body: queue.body }, { status: 0, error_code: 1050 }]) {
+    equal(monotonicClientEvent(p, identity, response, 1000000000, 1002000000, 900000000),
+      clientEvent(p, identity, response, 1000, 1002, 900));
+  }
+  for (const values of [[100, 99, 0], [0, 100, 1], [0, Number.MAX_SAFE_INTEGER + 1, 0], [false, 100, 0]]) rejects(() => monotonicClientEvent(p, identity, res, ...values));
+  equal(monotonicClientEvent(p, identity, res, 100, 100, 0).duration_ns, 0);
+  const failure = monotonicFailure(identity, 201, 200, 100, 'backwards');
+  equal([failure.before_source_ns, failure.after_source_ns, failure.scenario_start_source_ns], [201, 200, 100]);
+  equal(Object.prototype.hasOwnProperty.call(failure, 'before_unix_ms'), false);
+  const monoCounts = monotonicSummary(p, { metrics: { arr_started: { values: { count: 9 } }, arr_terminal: { values: { count: 9 } },
+    iterations: { values: { count: 9 } }, dropped_iterations: { values: { count: 1 } } } }, meta);
+  equal([monoCounts.planned, monoCounts.actual, monoCounts.terminal, monoCounts.dropped_iterations], [10, 9, 9, 1]);
+  equal(monoCounts.kind, 'monotonic_generator_summary');
+  equal(Object.prototype.hasOwnProperty.call(monoCounts, 'k6_version'), false);
   return checks;
 }
 
