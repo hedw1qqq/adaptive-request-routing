@@ -2,6 +2,8 @@
 
 22.10.2026, scoped plan по senior-architect. Автор выбрал Windows/WSL/Docker Desktop и local-only storage. Нормативные methodology/metrics/protocol2 и алгоритмы не меняются.
 
+Checkpoint24.10: SDK host/runner/source/batch integration выполнены (PR35 merged04aa9ae). [Direct monotonic replica1 probe365/375×3](../development/t16-monotonic-replica-calibration.md) завершён; all66 600client records закрыты/D0, raw/physical/cleanup и export verified, final C_ref=null. Далее остальные replica IDs и четыре одновременных равных потока в согласованном final resource profile, generator headroom/warmup и matched pilot. Старые этапы clock diagnosis ниже — история, их не выполнять заново без нового основания. Systemd-timesyncd restored active/enabled, новые service interventions не разрешены автоматически.
+
 ## Ближайшее изменение
 
 `scripts.calibration_direct` запускает **одну** выбранную replica без router, существующий pinned k6/workload.mjs и bounded FIFO/workload. Reuse compose_functional для pinned images, fresh project ownership, команды/порты/readiness/cleanup и parser; replica_observation/cohorts для offline проверки/расчёта. Новый coordinator общего назначения, Go service или raw schema не нужен. Отдельный Compose override задаёт explicit worker/queue/demand/seeds, guest CPU sets, quotas/memory и generator VUs; base functional Compose не редактируется.

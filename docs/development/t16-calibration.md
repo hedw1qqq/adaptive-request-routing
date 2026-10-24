@@ -2,6 +2,8 @@
 
 Автор22.10.2026 выбрал текущий Windows/WSL/Docker Desktop и локальный experiment-data вне Git. [Scoped plan](../architecture/calibration-plan.md). `scripts.calibration_direct` измеряет одну replica без router; не запускает main, не выбирает окончательную C_ref и не подтверждает native accuracy.
 
+Актуально24.10: source/runner/batch integration принята в PR35; [six-run monotonic replica1 probe](t16-monotonic-replica-calibration.md) завершён с independent audits и export. Ниже — исторические commands/наблюдения, включая wall-clock grid и clock diagnosis; их не объединять с новым source. Следующая задача — остальные/aggregate replica flows, headroom и warmup; C_ref=null.
+
 ## Команда
 
 Из корня, после установки pinned analysis dependencies и сборки существующего functional image:
