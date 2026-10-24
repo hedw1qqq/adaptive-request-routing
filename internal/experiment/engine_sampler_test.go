@@ -212,3 +212,36 @@ func TestEngineGeneratorNaturalCompletionIsUnavailableButAuxiliaryStopFails(t *t
 		})
 	}
 }
+
+func TestEngineGeneratorZeroReadRequiresVerifiedStop(t *testing.T) {
+	for _, mode := range []string{"stopped_zero_read", "zero_read_running", "zero_read_restarted", "zero_read_foreign", "zero_read_bad_counter"} {
+		for _, component := range []string{"generator", "replica-1"} {
+			t.Run(mode+"/"+component, func(t *testing.T) {
+				client, fake, generation, calls := engineStatsHTTPFixture(t, mode)
+				target := client.targets["replica-1"]
+				delete(client.targets, "replica-1")
+				target.Component, target.Role = component, component
+				client.targets[component] = target
+				fake.mu.Lock()
+				state := fake.states[target.ContainerID]
+				state.Service, state.Role = component, component
+				fake.states[target.ContainerID] = state
+				fake.mu.Unlock()
+				var publication atomic.Pointer[engineGeneratorState]
+				publication.Store(&engineGeneratorState{generation: generation})
+				fetch := engineCollectionFetcher(client, map[string]string{component: generation}, &publication)
+				row, err := fetch(context.Background(), target)
+				if mode == "stopped_zero_read" && component == "generator" {
+					if err != nil || row.Failure == nil || *row.Failure != "generation_stopped" || row.Before == nil || row.After == nil {
+						t.Fatal("verified completion became fatal", err, row.Failure)
+					}
+				} else if err == nil {
+					t.Fatal("unverified/malformed or auxiliary stop accepted", mode, component)
+				}
+				if row.Values != nil || len(row.Body) == 0 || calls.Load() != 1 {
+					t.Fatal("invented values, discarded raw, or retry", row.Values, calls.Load())
+				}
+			})
+		}
+	}
+}

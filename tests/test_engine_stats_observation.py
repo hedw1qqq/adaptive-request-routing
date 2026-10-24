@@ -23,6 +23,21 @@ def fixture():
 
 
 class EngineStatsObservationTests(unittest.TestCase):
+    def test_zero_read_after_verified_generator_stop_remains_unknown(self):
+        row = fixture()
+        row['target'].update(component='generator', role='generator')
+        for snapshot in (row['container_before'], row['container_after']):
+            snapshot.update(service='generator', role='generator')
+        row['container_after'].update(status='exited', running=False, finished_utc='2026-10-15T00:00:02Z')
+        body = json.dumps(dict(id='a'*64, read='0001-01-01T00:00:00Z',
+                               cpu_stats=dict(cpu_usage=dict(total_usage=0)), memory_stats={})).encode()
+        row.update(values=None, failure='generation_stopped', response_bytes_base64=base64.b64encode(body).decode())
+        result = audit_engine_stats(row)
+        self.assertEqual(result['status'], 'unknown')
+        self.assertFalse(result['resource_verified'])
+        self.assertIsNone(row['values'])
+        self.assertEqual(base64.b64decode(row['response_bytes_base64']), body)
+
     def test_generator_start_and_stop_transitions_retain_unknown(self):
         row = fixture()
         row['target'].update(component='generator', role='generator')

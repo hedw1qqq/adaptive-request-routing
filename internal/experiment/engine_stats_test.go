@@ -83,6 +83,24 @@ func engineStatsHTTPFixture(t *testing.T, mode string, inspectionHook ...func())
 				s.Status, s.Running, s.FinishedUTC = "exited", false, "2026-10-15T00:00:02Z"
 				fake.states[id] = s
 				fake.mu.Unlock()
+			case "stopped_zero_read", "zero_read_running", "zero_read_restarted", "zero_read_foreign", "zero_read_bad_counter":
+				m["read"] = "0001-01-01T00:00:00Z"
+				if mode != "zero_read_running" {
+					fake.mu.Lock()
+					s := fake.states[id]
+					s.Status, s.Running, s.FinishedUTC = "exited", false, "2026-10-15T00:00:02Z"
+					if mode == "zero_read_restarted" {
+						s.StartedUTC = "2026-10-15T00:00:01Z"
+					}
+					if mode == "zero_read_foreign" {
+						s.ImageID = "sha256:" + strings.Repeat("b", 64)
+					}
+					fake.states[id] = s
+					fake.mu.Unlock()
+				}
+				if mode == "zero_read_bad_counter" {
+					m["cpu_stats"] = map[string]any{"cpu_usage": map[string]any{"total_usage": -1}}
+				}
 			case "oversize":
 				_, _ = w.Write([]byte(strings.Repeat("x", 65537)))
 				return

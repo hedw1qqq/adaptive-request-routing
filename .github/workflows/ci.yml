@@ -417,7 +417,7 @@ jobs:
                           print(stream.read(16384).decode('utf-8', errors='replace'))
               directories.extend((batch / 'runs').glob('*'))
           for directory in sorted(directories):
-              names = ['execution-receipt.json', 'ownership.jsonl', 'startup-observations.jsonl', 'settings.json', 'router.stderr', 'prometheus.stderr', 'grafana.stderr', 'k6.stderr']
+              names = ['execution-receipt.json', 'ownership.jsonl', 'startup-observations.jsonl', 'settings.json', 'runtime-summary.json', 'engine-summary.json', 'router.stderr', 'prometheus.stderr', 'grafana.stderr', 'k6.stderr']
               names += [path.name for path in sorted(directory.glob('replica-*.stderr'))]
               for name in names:
                   path = directory / name
@@ -425,4 +425,14 @@ jobs:
                       print(str(path))
                       with path.open('rb') as stream:
                           print(stream.read(16384).decode('utf-8', errors='replace'))
+              # These projected records contain bounded stats/runtime payloads,
+              # never arbitrary Docker Config.Env or raw inspect responses.
+              from collections import deque
+              for name in ('runtime-probes.jsonl', 'engine-probes.jsonl'):
+                  path = directory / name
+                  if path.is_file():
+                      print(str(path))
+                      with path.open('rb') as stream:
+                          for line in deque(stream, maxlen=2):
+                              print(line[:131072].decode('utf-8', errors='replace'))
           PY

@@ -21,6 +21,8 @@ import (
 
 const engineStatsBodyLimit = 64 << 10
 
+var errEngineStatsNoObservation = errors.New("docker: stats read timestamp unavailable")
+
 type engineStatsValues struct {
 	ResponseID       *string           `json:"response_id"`
 	ObservedUTC      string            `json:"observed_utc"`
@@ -79,7 +81,7 @@ func decodeEngineStats(raw []byte, id string) (*engineStatsValues, error) {
 	}
 	read, ok := m["read"].(string)
 	stamp, stampErr := time.Parse(time.RFC3339Nano, read)
-	if !ok || !validUTC(read) || stampErr != nil || stamp.IsZero() || !dockerFullID.MatchString(id) {
+	if !ok || !validUTC(read) || stampErr != nil || !dockerFullID.MatchString(id) {
 		return nil, ErrDockerOutput
 	}
 	d := &engineStatsValues{ObservedUTC: read, Reasons: map[string]string{}}
@@ -124,6 +126,11 @@ func decodeEngineStats(raw []byte, id string) (*engineStatsValues, error) {
 		} else {
 			*field.out = n
 		}
+	}
+	// A stopped container may return a well-typed stats object with zero read
+	// time. Keep it unavailable; Read must still verify the lifecycle transition.
+	if stamp.IsZero() {
+		return nil, errors.Join(ErrDockerOutput, errEngineStatsNoObservation)
 	}
 	return d, nil
 }
@@ -381,14 +388,17 @@ func (c *engineStatsClient) Read(ctx context.Context, component, generation stri
 	if e != nil {
 		return r, e
 	}
-	values, e := decodeEngineStats(body, t.ContainerID)
-	if e != nil {
-		return r, e
+	values, parseErr := decodeEngineStats(body, t.ContainerID)
+	noObservation := errors.Is(parseErr, errEngineStatsNoObservation)
+	if parseErr != nil && !noObservation {
+		return r, parseErr
 	}
-	observed, _ := time.Parse(time.RFC3339Nano, values.ObservedUTC)
-	started, _ := time.Parse(time.RFC3339Nano, before.StartedUTC)
-	if observed.Before(started) {
-		return r, ErrDockerState
+	if !noObservation {
+		observed, _ := time.Parse(time.RFC3339Nano, values.ObservedUTC)
+		started, _ := time.Parse(time.RFC3339Nano, before.StartedUTC)
+		if observed.Before(started) {
+			return r, ErrDockerState
+		}
 	}
 	after, e := c.snapshot(query, t, generation)
 	if after.ID != "" {
@@ -399,6 +409,9 @@ func (c *engineStatsClient) Read(ctx context.Context, component, generation stri
 	}
 	if !after.Running || after.StartedUTC != before.StartedUTC {
 		return r, ErrDockerState
+	}
+	if parseErr != nil {
+		return r, parseErr
 	}
 	if e := c.verifyAPI(query); e != nil {
 		return r, e
