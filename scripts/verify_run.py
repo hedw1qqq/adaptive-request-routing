@@ -11,6 +11,7 @@ from scripts.artifact_retention import source_file, load_document, inventory, sa
 from scripts.replica_observation import audit_replica_stream
 from scripts.validate_contracts import require, validate_document
 from scripts.generator_input_observation import audit_generator_inputs
+from scripts.source_options import validate_evidence, add_sdk_arguments, attach_sdk
 
 MAX_EVENTS = 200000
 MAX_LINE_BYTES = 1 << 20
@@ -423,9 +424,7 @@ def verify_native(reader, receipt, binding, report, check):
 
 def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 30, source_evidence=None):
     require(type(max_events) is int and 1 <= max_events <= 10000000, 'invalid aggregate event bound')
-    require(source_evidence is None or (isinstance(source_evidence,dict) and
-            {'repo','build_root','binary_root','runner_root'} <= source_evidence.keys() <= {'repo','build_root','binary_root','runner_root','go'}),
-            'invalid source evidence options')
+    validate_evidence(source_evidence)
     root = Path(root).absolute()
     names = ('integrity', 'execution', 'configuration', 'events', 'generator', 'timeline', 'physical',
              'clock_binding', 'generator_input', 'app_runtime_collection', 'engine_collection', 'environment', 'source', 'runtime', 'resources', 'resource_coverage', 'precision', 'measurement_completion')
@@ -452,11 +451,11 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
             report['gates']['integrity'] = gate('fail', 'source_changed_during_verification')
         if source_evidence is not None:
             if report['gates']['integrity']['status']!='pass': report['gates']['source']=gate('fail','base_integrity_invalid')
-            elif report.get('clock_source') == MONOTONIC_SOURCE:
-                report['gates']['source'] = gate('unknown', 'monotonic_executable_source_binding_unsupported')
-            elif report.get('receipt_kind') != 'owned_compose_functional_execution':
+            elif report.get('clock_source') == MONOTONIC_SOURCE and 'sdk_evidence' not in source_evidence:
+                report['gates']['source']=gate('unknown','monotonic_executable_source_binding_unsupported')
+            elif report.get('receipt_kind') not in ('owned_compose_functional_execution','owned_compose_monotonic_functional_execution'):
                 report['gates']['source']=gate('unknown', 'native_source_binding_unsupported' if
-                    report.get('receipt_kind')=='native_functional_execution' else 'execution_scope_unverified')
+                    report.get('receipt_kind') in ('native_functional_execution','native_monotonic_functional_execution') else 'execution_scope_unverified')
             else:
                 from scripts.source_binding import bind_source
                 bound=bind_source(run_root=root,**source_evidence)
@@ -601,10 +600,12 @@ def main():
     for name in ('build','binary','runner'): parser.add_argument('--source-'+name+'-root',type=Path)
     parser.add_argument('--source-repo',type=Path,default=Path.cwd())
     parser.add_argument('--source-go',default='go')
+    add_sdk_arguments(parser)
     args = parser.parse_args()
     roots=[args.source_build_root,args.source_binary_root,args.source_runner_root]
     if any(r is not None for r in roots) and not all(r is not None for r in roots): parser.error('all three source roots are required together')
     evidence=None if roots[0] is None else dict(repo=args.source_repo,build_root=roots[0],binary_root=roots[1],runner_root=roots[2],go=args.source_go)
+    evidence=attach_sdk(args,parser,evidence)
     result = verify_run(args.input, max_events=args.max_events, max_files=args.max_files, max_bytes=args.max_bytes, source_evidence=evidence)
     print(json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False))
     # Unknown scientific prerequisites never become a valid-run exit code.

@@ -311,8 +311,8 @@ def verify_batch(root,*,recorded_root=None,canonical_plan=None,source_evidence=N
     integer(max_events,1,10000000);root=Path(root).absolute()
     from scripts.compiler_provenance import validate_compiler_options
     validate_compiler_options(compiler_evidence)
-    require(source_evidence is None or isinstance(source_evidence,dict) and
-        {'repo','build_root','binary_root','runner_root'}<=source_evidence.keys()<={'repo','build_root','binary_root','runner_root','go'},'invalid source evidence options')
+    from scripts.source_options import validate_evidence
+    validate_evidence(source_evidence)
     report=dict(schema_version=1,protocol_version=2,kind='batch_attempt_verification',batch_id=None,
         research_results=False,h1_eligible=False,h2_eligible=False,scientific_eligibility_verified=False,
         gates={name:gate('unknown','not_verified') for name in ('integrity','schedule','ledger','run_binding','run_quality','canonical_plan_binding','prepared_inputs','registration_inputs','registration_reference_integrity','compiler_reproduction','compiler_run_source_alignment','plan_provenance','exclusion_evidence')},
@@ -575,16 +575,20 @@ def main():
     parser.add_argument('--max-bytes',type=int,default=1<<30)
     for name in ('build','binary','runner'): parser.add_argument('--source-'+name+'-root',type=Path)
     parser.add_argument('--source-repo',type=Path,default=Path.cwd());parser.add_argument('--source-go',default='go')
+    from scripts.source_options import add_sdk_arguments,attach_sdk
+    add_sdk_arguments(parser)
     args=parser.parse_args()
     compiler=compiler_options(args,parser)
     roots=[args.source_build_root,args.source_binary_root,args.source_runner_root]
     if any(p is not None for p in roots) and not all(p is not None for p in roots): parser.error('all three source roots are required together')
+    source=None if roots[0] is None else dict(repo=args.source_repo,build_root=roots[0],binary_root=roots[1],runner_root=roots[2],go=args.source_go)
+    source=attach_sdk(args,parser,source)
     if args.command=='verify-index':
         require(args.output is None and args.recorded_root is None and args.canonical_plan is None and args.registration_evidence_root is None and roots[0] is None and compiler is None,'storage verification cannot attest audit inputs')
         print(json.dumps(verify_index(args.input),sort_keys=True));return 0
     options=dict(recorded_root=args.recorded_root,canonical_plan=args.canonical_plan,registration_evidence_root=args.registration_evidence_root,
                  compiler_evidence=compiler,max_events=args.max_events,max_files=args.max_files,max_bytes=args.max_bytes)
-    if roots[0] is not None: options['source_evidence']=dict(repo=args.source_repo,build_root=roots[0],binary_root=roots[1],runner_root=roots[2],go=args.source_go)
+    if source is not None: options['source_evidence']=source
     result=verify_batch(args.input,**options) if args.output is None else audit_and_publish_batch(args.input,args.output,**options)
     print(json.dumps(result,sort_keys=True,ensure_ascii=False,allow_nan=False))
     return 1 if any(g['status']=='fail' for g in result['gates'].values()) else 0

@@ -260,6 +260,8 @@ def verify(repo, rebuild_root, sdk_root, dependency_root, *, go='go'):
                 source_inventory_sha256=source['source_inventory_sha256'],
                 sdk_tree_files=len(before), sdk_tree_bytes=sum(r['bytes'] for r in before),
                 compiler_sha256=record['compiler_sha256'],
+                committed_inputs={name: dict(bytes=entries[name]['bytes'], sha256=entries[name]['sha256'])
+                                  for name in (*INPUTS.values(), 'infra/images.lock.json')},
                 binary_sha256=reference['sha256'], descriptor_sha256=reference['descriptor_sha256'],
                 input_sha256=hashes, **dependency.FLAGS)
 

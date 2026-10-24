@@ -1,6 +1,6 @@
 # ADR0059 — подключение SDK proof к source chain Compose run
 
-Принято24.10.2026 как scoped plan senior-architect после ADR0058. Реализация ещё не выполнена. Цель — проверять всю app/runner/generator цепочку для `owned_compose_monotonic_functional_execution`, используя готовые build/SDK/dependency readers. Не менять routing API, workload, clocks, phase durations или resource/precision policy.
+Принято24.10.2026 как scoped plan senior-architect после ADR0058. Single-run реализация и actual source PASS подтверждены в [verification](../development/t16-sdk-source-binding-verification.md); SDK batch registration ещё предстоит. Цель — проверять всю app/runner/generator цепочку для `owned_compose_monotonic_functional_execution`, используя готовые build/SDK/dependency readers. Routing API, workload, clocks, phase durations и resource/precision policy не менялись.
 
 ## Наблюдаемая граница
 

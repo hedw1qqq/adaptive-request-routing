@@ -68,3 +68,11 @@ E09 referenced files повторно хешируются через explicit -
 В Git хранятся docs, configs, схемы, маленькие проверочные fixtures, summary manifests, preregistration и финальный отчёт. Большие `results/raw/`, бинарные файлы и локальный TSDB игнорируются. Перед исследованием T15 выбирает отдельное резервируемое хранилище; приватный доступ и checksum index обязательны. Не полагаться только на временный CI artifact retention.
 
 Другой исполнитель клонирует закреплённый commit, восстанавливает образы по digests, проверяет конфигурацию и machine profile, выполняет plan, затем runs и analysis, сверяет counts/hashes и эффект с CI. Если hardware отличается, сначала собственная calibration; такие runs образуют отдельную population. Приватный репозиторий доступен руководителю только после выдачи ему прав владельцем.
+
+## Local SDK source verification — 24.10.2026
+
+[ADR0059 evidence](../development/t16-sdk-source-binding-verification.md) связывает single Compose SDK run с committed app/runner и shared binary+original descriptor. Оператор передаёт app proof roots и SDK rebuild/source/dependency roots явно; source commit должен быть доступен в Git. Raw references не разрешают чтение arbitrary host paths. WSL verifier использует Python3.12.1 с requirements/schema.lock; Linux snapshot host modes не переинтерпретируются Windows-проверкой.
+
+На текущем /mnt/c Linux renameat2(RENAME_NOREPLACE) вернул EINVAL. Canonical envelope создаётся на native Linux FS, проверяется, затем переносится с exact hashes через Windows no-replace publication в локальный experiment-data. Не заменять это обычным overwrite-capable Linux rename. Actual envelope остался UNSEALED: resource/precision/runtime UNKNOWN сохранены.
+
+Решение автора: functional/calibration/limited pilot данные пока хранятся только локально с manifests/SHA-256, вне Git. Independent backup T15 не выполнен и не блокирует независимые инженерные задачи. До main series отдельно оценить объём/backup и согласовать бюджет; remote backup infrastructure сейчас не создаётся.
