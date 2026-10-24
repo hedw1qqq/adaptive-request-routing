@@ -76,6 +76,33 @@ class BatchAuditTests(unittest.TestCase):
     def test_complete_metadata(self):
         self.probe()
 
+    def test_sdk_metadata_requires_explicit_mode_and_identical_reference(self):
+        from tests.test_monotonic_readers import fixture as sdk_fixture
+        for mode in ('sdk', 'implicit-mode', 'foreign-child'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                parent = Path(directory)
+                root, seed = parent / 'batch', parent / 'sdk'
+                fixture(root)
+                sdk_fixture(seed)
+                reference = json.loads((seed / 'producer-reference.json').read_text())
+                (root / 'producer-reference.json').write_text(json.dumps(reference))
+                for child in (root / 'runs').iterdir():
+                    (child / 'producer-reference.json').write_text(json.dumps(reference))
+                if mode == 'foreign-child':
+                    foreign = dict(reference, sha256='f' * 64)
+                    (next((root / 'runs').iterdir()) / 'producer-reference.json').write_text(json.dumps(foreign))
+                receipt = json.loads((root / 'execution-receipt.json').read_text())
+                receipt.update(kind='functional_monotonic_batch_execution', clock_source='k6_go_monotonic_spike_v1', failure_reason=None)
+                receipt['artifact_sha256']['producer-reference.json'] = digest(root / 'producer-reference.json')
+                (root / 'execution-receipt.json').write_text(json.dumps(receipt))
+                with patch('tests.batch_check.check_monotonic_run') as sdk_check:
+                    if mode == 'sdk':
+                        check(root, monotonic=True)
+                        self.assertEqual(sdk_check.call_count, 2)
+                    else:
+                        with self.assertRaises(AssertionError):
+                            check(root, monotonic=mode != 'implicit-mode')
+
     def test_missing_summary_rejected(self):
         self.probe(lambda schedule, ledger: ledger.pop(), should_fail=True)
 
