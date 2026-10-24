@@ -1,12 +1,12 @@
 # ADR0060 — explicit SDK source в functional Compose batch
 
-Принято24.10.2026 как scoped senior-architect plan после ADR0059. Core implementation выполнена; actual batch acceptance ещё ожидается. Цель — использовать уже работающий Compose SDK coordinator в серийном batch, зафиксировав одну shared executable dependency и запретив смешение clock modes. Routing, workload, математические методы, schedule/job identity, exclusions и scientific gates не менять.
+Принято24.10.2026 как scoped senior-architect plan после ADR0059. Core и actual functional/source проверки выполнены; [evidence и ограничения](../development/t16-sdk-batch-verification.md). Цель — использовать уже работающий Compose SDK coordinator в серийном batch, зафиксировав одну shared executable dependency и запретив смешение clock modes. Routing, workload, математические методы, schedule/job identity, exclusions и scientific gates не менять.
 
 ## Фактическая граница
 
 До изменения `ComposeBatchOptions` не имел MonotonicReference, CLI — --monotonic-k6, readers принимали только stock batch. Теперь source явно проходит через CLI/parent/Compose adapter, SDK parent/child валидируются отдельными schemas и exact reference. Registration.go по-прежнему регистрирует n/phases/E09 rates, а не generator executable: не смешивать эти две ответственности. Single-run source reader и optional SDK evidence propagation приняты в merged PR34 (fc14840).
 
-Core checks: полный Python suite400tests OK/3Windows skips, Go tests/vet/build, Linux full и external consumer race PASS. Synthetic source/index/archive/restore vectors не являются actual batch evidence. Следующий шаг — committed image/runner, two-run SDK CLI, SDK SIGINT и stock regression, затем independent audits.
+Core checks: полный Python suite400tests OK/3Windows skips, Go tests/vet/build, Linux full и external consumer race PASS. После oracle update10focused PASS на Windows/Linux. Actual two-run SDK CLI, SDK SIGINT и stock regression/independent audits выполнены; source PASS обоих normal SDK runs, index/archive/restore и четыре UNSEALED projections проверены. Generator drops/abort gaps сохранены; это не calibration или scientific acceptance. Итоговая интеграция зависит от review/CI последнего PR head.
 
 ## Wire и владение
 
@@ -36,3 +36,9 @@ Python batch audit/retention/index/canonical readers принимают новы
 5. Обновить status/handoff/Issue16 и actual evidence. После интеграции перейти к нормативной calibration/headroom/warmup и limited matched pilot, без повторного source scaffolding.
 
 Риски: несовпадающие pointer copies parent/backend; late guard после уже записанного completed receipt; неверный child schema; потеря aborted/partial data; неучтённый metadata budget; aliasing/повторный запуск после cancel. Существующая линейная orchestration и one-attempt semantics сохраняются. Main budget, C_ref, native H2 precision, resource brackets и independent backup остаются открыты.
+
+## Наблюдение runtime path на выбранном ПК
+
+Два actual SIGINT attempts с runner на `/mnt/c` остановились до второго owner: diagnostic stderr установил `lstat /Users/…/runner/experiment: no such file or directory`; этот путь пришёл из `os.Executable()`. Исходный runner SHA совпал с committed build,30read-only guard probes не воспроизвели сбой. Конкретный kernel/WSL actor не установлен. Оба invalid attempts сохранены, live отсутствие их owned resources проверено отдельно; это не успешная проверка SIGINT.
+
+Для продолжения используется byte-identical runner copy на native Linux filesystem: fresh exclusive directory, SHA/size до и после копирования, read-only executable и отдельная запись original/runtime paths. App/runner source proofs остаются исходными; per-run executable observations обязаны совпасть с ними. Source guards, `os.Executable` и schemas не ослабляются; prefix guessing/cache fallback не добавляется. С этим runtime placement actual SDK SIGINT прошёл, parent aborted/IOtrue, cleanup verified; неполные client↔router данные остались UNKNOWN. Harness сохраняет stdout/stderr до сообщения об observer failure. Для дальнейших локальных batches использовать native Linux runner и проверять byte identity; metadata publication на `/mnt/c` имеет отдельную уже описанную filesystem границу ADR0059.

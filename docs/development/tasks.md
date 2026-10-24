@@ -2,7 +2,7 @@
 
 Protocol 2 и public API v1 по ADR0001/ADR0002. Ниже канонические спецификации задач; текущие статусы и evidence находятся в PROJECT_STATUS.md и GitHub Issues. Инженерная реализация авторизована 09.10.2026. Ссылки задач находятся в [github-tracking.md](github-tracking.md).
 
-T15/T16 checkpoint24.10: [single-run SDK source chain](t16-sdk-source-binding-verification.md) подтверждена на actual390-request run, общий source PASS; прочие prerequisites сохраняют UNKNOWN. SDK group передаётся в batch verifier/canonical CLI, но batch execution/dependency registration ещё предстоит. Это следующий integration step перед calibration/headroom/warmup/matched pilot. T15/T16/T17 не закрывать; independent backup отсутствует.
+T15/T16 checkpoint24.10: [SDK batch source/actual evidence](t16-sdk-batch-verification.md) выполнены в PR35 (final CI/review отдельно): normal source PASS2runs, SIGINT и stock regression, independent audits/retention/index/UNSEALED projections. Failed attempts/drops/abort UNKNOWN сохранены; native Linux runner placement обязателен на текущем ПК. Следующий integration gap закрыт; далее direct calibration/headroom/warmup/matched pilot. Six-run replica1 monotonic probe365/375/three seeds запущен отдельно, результаты ещё ожидаются. T15/T16/T17 не закрывать; independent backup отсутствует. Старые dated checkpoints ниже — история, не повторная очередь работ.
 
 P0 — блокирует достоверный результат; P1 — обязательная завершающая/расширенная часть. Сложность S≈0.5–1, M≈1–3, L≈3–6 рабочих дней автора с проверкой; это плановая оценка, не обещание скорости ИИ. Машинное время экспериментов учитывается отдельно.
 

@@ -221,9 +221,7 @@ func batchCLILive(t *testing.T, b *FunctionalBatch, root string, o ComposeBatchO
 	}
 	err := command.Wait()
 	cancel()
-	if watchErr := <-watchDone; watchErr != nil {
-		t.Fatal("batch CLI SIGINT observer", watchErr)
-	}
+	watchErr := <-watchDone
 	if out.overflow || stderr.overflow {
 		t.Fatal("batch CLI output exceeded bound")
 	}
@@ -232,6 +230,9 @@ func batchCLILive(t *testing.T, b *FunctionalBatch, root string, o ComposeBatchO
 	}
 	if e := os.WriteFile(filepath.Join(input, "cli.stderr"), stderr.buffer.Bytes(), 0600); e != nil {
 		t.Fatal(e)
+	}
+	if watchErr != nil {
+		t.Fatal("batch CLI SIGINT observer", watchErr, "CLI:", stderr.buffer.String())
 	}
 	var receipt BatchReceipt
 	if json.Unmarshal(out.buffer.Bytes(), &receipt) != nil {
