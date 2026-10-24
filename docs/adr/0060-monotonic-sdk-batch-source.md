@@ -1,10 +1,12 @@
 # ADR0060 — explicit SDK source в functional Compose batch
 
-Принято24.10.2026 как scoped senior-architect plan после ADR0059. Реализация ещё не выполнена. Цель — использовать уже работающий Compose SDK coordinator в серийном batch, зафиксировав одну shared executable dependency и запретив смешение clock modes. Routing, workload, математические методы, schedule/job identity, exclusions и scientific gates не менять.
+Принято24.10.2026 как scoped senior-architect plan после ADR0059. Core implementation выполнена; actual batch acceptance ещё ожидается. Цель — использовать уже работающий Compose SDK coordinator в серийном batch, зафиксировав одну shared executable dependency и запретив смешение clock modes. Routing, workload, математические методы, schedule/job identity, exclusions и scientific gates не менять.
 
 ## Фактическая граница
 
-`ComposeBatchOptions` не имеет MonotonicReference; `composeBatchRunOptions` строит default deployment. `run-batch` CLI не принимает --monotonic-k6. `readBatchRunReceipt` валидирует только compose-execution, Python batch verifier — тот же child schema и root kind functional_batch_execution. Registration.go регистрирует n/phases/E09 rates, а не generator executable: не смешивать эти две ответственности. Single-run source reader и optional SDK evidence propagation готовы в PR34.
+До изменения `ComposeBatchOptions` не имел MonotonicReference, CLI — --monotonic-k6, readers принимали только stock batch. Теперь source явно проходит через CLI/parent/Compose adapter, SDK parent/child валидируются отдельными schemas и exact reference. Registration.go по-прежнему регистрирует n/phases/E09 rates, а не generator executable: не смешивать эти две ответственности. Single-run source reader и optional SDK evidence propagation приняты в merged PR34 (fc14840).
+
+Core checks: полный Python suite400tests OK/3Windows skips, Go tests/vet/build, Linux full и external consumer race PASS. Synthetic source/index/archive/restore vectors не являются actual batch evidence. Следующий шаг — committed image/runner, two-run SDK CLI, SDK SIGINT и stock regression, затем independent audits.
 
 ## Wire и владение
 

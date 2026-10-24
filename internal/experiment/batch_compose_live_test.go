@@ -14,7 +14,20 @@ import (
 )
 
 func TestFunctionalBatchComposeLive(t *testing.T) {
-	root := os.Getenv("ARR_BATCH_COMPOSE_FIXTURE_DIR")
+	functionalBatchComposeLive(t, false)
+}
+
+func TestFunctionalMonotonicBatchComposeLive(t *testing.T) {
+	functionalBatchComposeLive(t, true)
+}
+
+func functionalBatchComposeLive(t *testing.T, monotonic bool) {
+	rootName := "ARR_BATCH_COMPOSE_FIXTURE_DIR"
+	bindingName := "producer-binding.json"
+	if monotonic {
+		rootName, bindingName = "ARR_MONOTONIC_BATCH_COMPOSE_FIXTURE_DIR", "producer-monotonic-binding.json"
+	}
+	root := os.Getenv(rootName)
 	if root == "" {
 		t.Skip("ARR_BATCH_COMPOSE_FIXTURE_DIR not set")
 	}
@@ -47,6 +60,13 @@ func TestFunctionalBatchComposeLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := ComposeBatchOptions{SourceRoot: source, AppImage: os.Getenv("ARR_COMPOSE_APP_IMAGE"), Images: ComposeImages{Generator: lock.Images["k6"].Reference, Prometheus: lock.Images["prometheus"].Reference, Grafana: lock.Images["grafana"].Reference}, Context: strings.TrimSpace(string(contextName)), AuxiliaryResources: deployment.AuxiliaryResources, AppUID: 65532, AppGID: 65532, AdminTimeout: time.Second, DockerTimeout: 5 * time.Second}
+	if monotonic {
+		reference, err := LoadMonotonicExecutableReference(os.Getenv("ARR_MONOTONIC_K6_BINARY"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		o.MonotonicReference = &reference
+	}
 	if os.Getuid() > 0 && os.Getgid() > 0 {
 		o.AppUID, o.AppGID = os.Getuid(), os.Getgid()
 	}
@@ -84,7 +104,7 @@ func TestFunctionalBatchComposeLive(t *testing.T) {
 					case <-watchCtx.Done():
 						return
 					case <-tick.C:
-						_, bindingErr := os.Stat(filepath.Join(a.Directory, "producer-binding.json"))
+						_, bindingErr := os.Stat(filepath.Join(a.Directory, bindingName))
 						clients, clientErr := os.Stat(filepath.Join(a.Directory, "client-events.jsonl"))
 						if bindingErr == nil && clientErr == nil && clients.Size() > 0 {
 							cancel()
@@ -105,7 +125,7 @@ func TestFunctionalBatchComposeLive(t *testing.T) {
 	if mode == "cli" || mode == "cli-interrupt" {
 		r, err = batchCLILive(t, b, root, o, mode == "cli-interrupt")
 	} else {
-		r, err = RunFunctionalBatch(ctx, b, BatchRuntimeOptions{Directory: root, BatchID: "owned_functional_fixture", Purpose: "functional", Invoke: invoke})
+		r, err = RunFunctionalBatch(ctx, b, BatchRuntimeOptions{Directory: root, BatchID: "owned_functional_fixture", Purpose: "functional", Invoke: invoke, MonotonicReference: o.MonotonicReference})
 	}
 	if r.RunsAttempted != 2 || r.ExternalInvalidAttempts != 0 || !r.ArtifactIOSuccess || r.ResearchResults || r.H1Eligible || r.H2Eligible {
 		t.Fatal(r, err)
@@ -147,6 +167,9 @@ func batchCLILive(t *testing.T, b *FunctionalBatch, root string, o ComposeBatchO
 	limits := write("limits.json", s.Limits)
 	expected := write("schedule.json", s)
 	args := []string{"run-batch", "--limits", limits, "--expected-schedule", expected, "--output", root, "--batch-id", "owned_functional_fixture", "--purpose", "functional", "--timeout", "1h", "--source-root", o.SourceRoot, "--context", o.Context, "--app-image", o.AppImage, "--aux-cpus", o.AuxiliaryResources.CPUs}
+	if o.MonotonicReference != nil {
+		args = append(args, "--monotonic-k6", o.MonotonicReference.Path)
+	}
 	for i, r := range s.Blocks[0].FunctionalRuns {
 		args = append(args, "--fixture-resolution", write(fmt.Sprintf("resolution-%d.json", i), r))
 	}
@@ -179,7 +202,11 @@ func batchCLILive(t *testing.T, b *FunctionalBatch, root string, o ComposeBatchO
 							continue
 						}
 						directory := row.Assignment.Directory
-						_, bindingErr := os.Stat(filepath.Join(directory, "producer-binding.json"))
+						bindingName := "producer-binding.json"
+						if o.MonotonicReference != nil {
+							bindingName = "producer-monotonic-binding.json"
+						}
+						_, bindingErr := os.Stat(filepath.Join(directory, bindingName))
 						clients, clientErr := os.Stat(filepath.Join(directory, "client-events.jsonl"))
 						if bindingErr == nil && clientErr == nil && clients.Size() > 0 {
 							watchDone <- command.Process.Signal(os.Interrupt)

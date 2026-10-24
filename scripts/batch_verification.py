@@ -18,7 +18,7 @@ from scripts.verify_run import RunReader, verify_run, verify_configuration, pars
 DOCUMENT_BYTES = 8 << 20
 INDEX_BYTES = 64 << 20
 BASE_FILES = {'execution-receipt.json','batch-schedule.json','batch-ledger.jsonl'}
-ROOT_FILES = BASE_FILES|{'batch-inputs.json'}
+ROOT_FILES = BASE_FILES|{'batch-inputs.json','producer-reference.json'}
 ERRORS = (OSError,ValueError,KeyError,TypeError,UnicodeError,RecursionError)
 SCHEDULE_KEYS = set('schema_version protocol_version kind execution_authorized research_results plan blocks template_sha256 limits max_block_attempts runs worst_run_attempts worst_wall_ms worst_artifact_bytes metadata_reserve_bytes'.split())
 RECEIPT_KEYS = set('schema_version protocol_version kind batch_id status schedule_sha256 runs_attempted blocks_observed external_invalid_attempts failure_reason artifact_sha256 artifact_io_success research_results h1_eligible h2_eligible'.split())
@@ -130,15 +130,21 @@ def validate_schedule(schedule):
 
 
 def validate_receipt(receipt,reader):
-    closed(receipt,RECEIPT_KEYS);header(receipt)
-    require(receipt['kind']=='functional_batch_execution' and receipt['status'] in ('completed','aborted','invalid','invalid_limit'),'invalid batch receipt')
+    require(isinstance(receipt,dict),'batch receipt object required')
+    mono=receipt.get('kind')=='functional_monotonic_batch_execution'
+    closed(receipt,RECEIPT_KEYS|({'clock_source'} if mono else set()));header(receipt)
+    require(receipt['kind'] in ('functional_batch_execution','functional_monotonic_batch_execution') and
+            receipt['status'] in ('completed','aborted','invalid','invalid_limit'),'invalid batch receipt')
+    if mono: validate_document('batch-monotonic-execution',receipt)
+    else: require('producer-reference.json' not in reader.hashes,'SDK reference in stock batch')
     require(isinstance(receipt['batch_id'],str) and 0<len(receipt['batch_id'])<=64 and receipt['batch_id'].strip(),'invalid batch identity')
     for name in ('research_results','h1_eligible','h2_eligible'): require(receipt[name] is False,'batch fabricated eligibility')
     require(type(receipt['artifact_io_success']) is bool,'invalid IO flag')
     reason={'completed':None,'aborted':'parent_canceled','invalid':'execution_failed','invalid_limit':'two_external_invalid_attempts'}[receipt['status']]
     require(receipt['failure_reason']==reason,'receipt status/reason mismatch')
     require(receipt['status']!='completed' or receipt['artifact_io_success'],'completed with IO failure')
-    require(isinstance(receipt['artifact_sha256'],dict) and set(receipt['artifact_sha256'])<=ROOT_FILES-{'execution-receipt.json'},'unsupported batch hashes')
+    allowed=ROOT_FILES-{'execution-receipt.json'}- (set() if mono else {'producer-reference.json'})
+    require(isinstance(receipt['artifact_sha256'],dict) and set(receipt['artifact_sha256'])<=allowed,'unsupported batch hashes')
     if receipt['status'] in ('completed','invalid_limit'):
         require(BASE_FILES-{'execution-receipt.json'}<=set(receipt['artifact_sha256']),'incomplete batch hashes')
     for name,digest in receipt['artifact_sha256'].items(): sha(digest);require(reader.hashes.get(name)==digest,'batch hash mismatch')
@@ -343,6 +349,19 @@ def verify_batch(root,*,recorded_root=None,canonical_plan=None,source_evidence=N
     if receipt is None: return finish()
     if check('ledger',lambda:validate_receipt(receipt,reader)) is None and report['gates']['ledger']['status']=='fail': return finish()
     report['batch_id']=receipt['batch_id'];report['receipt_status']=receipt['status']
+    monotonic=receipt['kind']=='functional_monotonic_batch_execution'
+    parent_reference=None
+    if monotonic:
+        report['clock_source']=receipt['clock_source']
+        def producer_source():
+            nonlocal parent_reference
+            if 'producer-reference.json' not in hashes:
+                return gate('unknown','parent_producer_reference_unavailable')
+            require(receipt['artifact_sha256'].get('producer-reference.json')==hashes['producer-reference.json'],
+                    'parent SDK reference not bound')
+            parent_reference=reader.document('producer-reference.json','producer-monotonic-reference')
+            return gate('pass')
+        check('producer_source',producer_source)
     report['receipt_sha256']=hashes['execution-receipt.json'];report['schedule_sha256']=hashes.get('batch-schedule.json')
     schedule=check('schedule',lambda:reader.document('batch-schedule.json'))
     if schedule is None: return finish()
@@ -397,8 +416,16 @@ def verify_batch(root,*,recorded_root=None,canonical_plan=None,source_evidence=N
                 if not files or prefix+'execution-receipt.json' not in hashes:
                     require(finished is None or finished['verdict']['kind']=='fatal' and finished['receipt_sha256'] is None,'nonfatal missing raw receipt')
                     unknown.append('retained_receipt_unavailable');entry['reason']='retained_receipt_unavailable';quality.append('unknown');continue
-                proof=reader.document(prefix+'execution-receipt.json','compose-execution')
+                proof=reader.document(prefix+'execution-receipt.json','compose-monotonic-execution' if monotonic else 'compose-execution')
                 require(proof['run_id']==run and proof['project']==a['project'],'retained receipt identity mismatch')
+                if monotonic:
+                    child=reader.document(prefix+'producer-reference.json','producer-monotonic-reference')
+                    require(proof['artifact_sha256'].get('producer-reference.json')==hashes.get(prefix+'producer-reference.json'),
+                            'child SDK reference not bound')
+                    if parent_reference is None:
+                        require(finished is None or finished['verdict']['kind']=='fatal','nonfatal child without parent SDK reference')
+                        unknown.append('parent_producer_reference_unavailable')
+                    else: require(child==parent_reference,'parent/child SDK reference mismatch')
                 entry['receipt_sha256']=hashes[prefix+'execution-receipt.json']
                 require(reader.document(prefix+'resolution.json')==a['resolution'] and
                         reader.document(prefix+'resolved-config.json')==a['resolution']['config'] and

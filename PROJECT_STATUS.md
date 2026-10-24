@@ -4,7 +4,7 @@
 
 ## Прогресс и evidence
 
-24.10 PR34 source binding открыт, exact80ec317 CI40085209326: go/schemas SUCCESS, container-functional выполняется. Следующий scope зафиксирован в [ADR0060](docs/adr/0060-monotonic-sdk-batch-source.md), ветка codex/t16-sdk-batch-registration; реализация ещё не начата. Это explicit SDK source в existing batch, с отдельным parent kind, shared reference и unchanged stock/schedule/ledger semantics. До всех checks PR34 не считать merged, до actual batch SDK registration не считать принятой.
+24.10 PR34 mergedfc14840 после exact80ec317 CI40085209326 all3SUCCESS. [ADR0060](docs/adr/0060-monotonic-sdk-batch-source.md): core SDK batch source реализован, отдельный parent kind/shared reference и unchanged stock/schedule/ledger semantics. Full Python400/3Windows skips, Go tests/vet/build и Linux full/consumer race PASS. Actual SDK two-run/SIGINT и stock regression ещё ожидаются; SDK batch acceptance пока не заявляется. Следующий шаг — committed image/runner и реальные bounded batches; затем calibration/headroom/warmup/matched pilot.
 
 24.10 PR33 merged2325f0b после exact-head769e95b CI40038030549 all3SUCCESS. [ADR0059 single-run source binding](docs/development/t16-sdk-source-binding-verification.md) реализован: committed app/runner/shared-SDK run390clients/390attempts/390physical,0drops/gaps, independent cleanup/raw audit PASS. Source binder и general source gate PASS; canonical metadata опубликована с byte identity и UNSEALED, остальные UNKNOWN сохранены. Full Python395/3Windows skips и final Linux focused35/0skips PASS; новая ветка требует CI/review. Далее SDK batch registration/execution, затем calibration/headroom/warmup/matched pilot. C_ref=null, precision/resource prerequisites открыты, backup T15 не выполнен. Ниже история.
 
