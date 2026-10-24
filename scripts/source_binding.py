@@ -15,6 +15,7 @@ from scripts.verify_run import RunReader, read_receipt
 from scripts.generator_input_observation import audit_generator_inputs
 from scripts.validate_contracts import validate_document
 from scripts.committed_source import verify_committed_source
+from scripts.source_options import validate_sdk, add_sdk_arguments, sdk_from_args
 
 
 def single_inspection(value):
@@ -33,7 +34,7 @@ def verify_runner_observations(proof,before,after,run_id):
                 'run runner identity mismatch')
 
 
-def verify_owned_app_chain(build,binary,receipt,config,spec,ownership,settings):
+def verify_owned_app_chain(build,binary,receipt,config,spec,ownership,settings,*,monotonic=False,reference=None):
     run=receipt['run_id']
     require(isinstance(spec,dict) and isinstance(spec.get('services'),dict) and spec['services'] and
             all(isinstance(v,dict) for v in spec['services'].values()) and isinstance(ownership,list) and ownership and
@@ -70,14 +71,25 @@ def verify_owned_app_chain(build,binary,receipt,config,spec,ownership,settings):
             scripts[0]['type']=='bind' and scripts[0]['read_only'] is True,'unowned generator scripts mount')
     observed=[r for r in settings if r['service']=='generator'][0]
     require(observed['source_paths_match'] is True,'generator mount source unverified')
-    require('entrypoint' not in observed and 'command' not in observed,'unexpected generator settings execution override')
+    if monotonic:
+        require(observed.get('entrypoint')==generator.get('entrypoint') and
+                observed.get('command')==generator.get('command') and observed.get('read_only') is True,
+                'SDK generator settings execution mismatch')
+    else:
+        require('entrypoint' not in observed and 'command' not in observed,'unexpected generator settings execution override')
     require(isinstance(generator.get('command'),list) and generator['command'] and
-            generator['command'][-1]=='/work/load/workload.mjs','generator script entry mismatch')
+            generator['command'][-1]=='/work/load/'+('monotonic-bound-workload.mjs' if monotonic else 'workload.mjs'),
+            'generator script entry mismatch')
+    if monotonic:
+        require(isinstance(reference,dict) and generator.get('entrypoint')==['/arr-k6'], 'SDK generator entrypoint mismatch')
+        executable=[v for v in volumes if v['target']=='/arr-k6']
+        require(len(volumes)==3 and len(executable)==1 and executable[0]==dict(type='bind',
+                source=reference['path'],target='/arr-k6',read_only=True), 'SDK executable mount mismatch')
 
 
-def verify_generator_execution(build,receipt,spec,settings,states):
+def verify_generator_execution(build,receipt,spec,settings,states,*,monotonic=False):
     expected=['run','--config','/data/k6-config.json','--quiet','--no-usage-report','--new-machine-readable-summary=false',
-              '--log-format=json','--log-output=stdout','/work/load/workload.mjs']
+              '--log-format=json','--log-output=stdout','/work/load/'+('monotonic-bound-workload.mjs' if monotonic else 'workload.mjs')]
     require(spec['services']['generator']['command']==expected and isinstance(states,list) and states,'missing/unregistered generator execution')
     observed=[r for r in settings if r['service']=='generator']
     require(len(observed)==1,'ambiguous generator execution settings')
@@ -86,7 +98,8 @@ def verify_generator_execution(build,receipt,spec,settings,states):
     for row in states:
         require(isinstance(row,dict) and isinstance(row.get('inspection'),dict) and isinstance(row['inspection'].get('container'),dict),'malformed generator execution')
         value=row['inspection']; c=value['container']
-        require(row['context']==build['context'] and row['daemon_id']==build['daemon_id'] and value['path']=='k6' and value['args']==expected and
+        require(row['context']==build['context'] and row['daemon_id']==build['daemon_id'] and
+                value['path']==('/arr-k6' if monotonic else 'k6') and value['args']==expected and
                 c['container_id']==observed['container_id'] and c['image_id']==observed['image_id'] and
                 c['run_id']==receipt['run_id'] and c['project']==receipt['project'] and c['service']==c['role']=='generator',
                 'generator actual execution mismatch')
@@ -94,16 +107,18 @@ def verify_generator_execution(build,receipt,spec,settings,states):
     require(started,'generator execution never observed')
 
 
-def bind_source(repo,build_root,binary_root,runner_root,run_root,*,go='go'):
+def bind_source(repo,build_root,binary_root,runner_root,run_root,*,go='go',sdk_evidence=None):
     roots=[Path(x).absolute() for x in (build_root,binary_root,runner_root,run_root)]
     build_root,binary_root,runner_root,run_root=roots
     report=dict(schema_version=1,protocol_version=2,kind='owned_run_source_binding',scope='app_generator_runner',status='unknown',
                 source_verified=False,runtime_verified=False,resource_verified=False,precision_verified=False,
                 research_results=False,h1_eligible=False,h2_eligible=False,reasons=[])
+    monotonic=False
     if (run_root/'execution-receipt.json').is_file():
         try:
             receipt=bounded_document(run_root/'execution-receipt.json',1<<20)
-            if receipt.get('kind') in ('native_monotonic_functional_execution','owned_compose_monotonic_functional_execution'):
+            monotonic=receipt.get('kind')=='owned_compose_monotonic_functional_execution'
+            if receipt.get('kind')=='native_monotonic_functional_execution' or (monotonic and sdk_evidence is None):
                 before=inventory(run_root)
                 reader=RunReader(run_root,{e['path']:e['sha256'] for e in before['files']},200000)
                 receipt=read_receipt(reader)
@@ -114,10 +129,21 @@ def bind_source(repo,build_root,binary_root,runner_root,run_root,*,go='go'):
         except (OSError,ValueError,KeyError,TypeError,UnicodeError,RecursionError):
             report.update(status='fail',reasons=['source_dependency_or_identity_invalid'])
             return report
-    required=((build_root,'build-provenance.json'),(binary_root,'binary-provenance.json'),(runner_root,'runner-build-provenance.json'),
-              (run_root,'execution-receipt.json'),(run_root,'runner-executable-before.json'),(run_root,'runner-executable-after.json'))
     if any((root/name).exists() for root,name in ((build_root,'build-failure.json'),(binary_root,'binary-failure.json'),(runner_root,'runner-build-failure.json'))):
         report.update(status='fail',reasons=['failed_source_capture']); return report
+    if sdk_evidence is not None:
+        try:
+            validate_sdk(sdk_evidence)
+            require(monotonic or not (run_root/'execution-receipt.json').exists(),
+                    'SDK evidence requires owned Compose SDK execution')
+            from scripts.sdk_binding import evidence_state
+            state=evidence_state(sdk_evidence)
+            if state is not None:
+                report.update(status=state['status'],reasons=[state['reason']]); return report
+        except (OSError,ValueError,KeyError,TypeError,RecursionError):
+            report.update(status='fail',reasons=['source_dependency_or_identity_invalid']); return report
+    required=((build_root,'build-provenance.json'),(binary_root,'binary-provenance.json'),(runner_root,'runner-build-provenance.json'),
+              (run_root,'execution-receipt.json'),(run_root,'runner-executable-before.json'),(run_root,'runner-executable-after.json'))
     if not all((root/name).is_file() for root,name in required):
         report['reasons']=['missing_required_source_evidence']; return report
     try:
@@ -161,21 +187,36 @@ def bind_source(repo,build_root,binary_root,runner_root,run_root,*,go='go'):
         require(verify_runner_buildinfo(document(raw_info),toolchain['go'],runner['goos'],runner['goarch'])==runner['buildinfo']==bounded_document(runner_root/'runner.buildinfo.json'),'runner buildinfo mismatch')
         before=inventory(run_root)
         reader=RunReader(run_root,{e['path']:e['sha256'] for e in before['files']},200000)
-        receipt=reader.document('execution-receipt.json','compose-execution'); config=reader.document('resolved-config.json','config')
+        receipt=read_receipt(reader); config=reader.document('resolved-config.json','config')
+        require(receipt['kind']==('owned_compose_monotonic_functional_execution' if monotonic else 'owned_compose_functional_execution'),
+                'source execution scope mismatch')
         verify_runner_observations(runner,reader.document('runner-executable-before.json'),reader.document('runner-executable-after.json'),receipt['run_id'])
         spec,settings=reader.document('compose.json'),reader.document('settings.json')
-        verify_owned_app_chain(build,binary,receipt,config,spec,reader.rows('ownership.jsonl'),settings)
-        verify_generator_execution(build,receipt,spec,settings,reader.rows('generator-states.jsonl'))
+        reference=reader.document('producer-reference.json','producer-monotonic-reference') if monotonic else None
+        sdk_proof=None
+        if monotonic:
+            from scripts.sdk_binding import verify_sdk_binding
+            sdk_proof=verify_sdk_binding(repo,sdk_evidence,reference,build,go=go)
+        verify_owned_app_chain(build,binary,receipt,config,spec,reader.rows('ownership.jsonl'),settings,
+                               monotonic=monotonic,reference=reference)
+        verify_generator_execution(build,receipt,spec,settings,reader.rows('generator-states.jsonl'),monotonic=monotonic)
+        script_names={'core.mjs','workload.mjs'}
+        if monotonic: script_names|={'monotonic-core.mjs','monotonic-bound-core.mjs','monotonic-bound-workload.mjs'}
         inputs=audit_generator_inputs(reader.document('generator-source-before.json'),reader.document('generator-source-after.json'),
-                    {n:reader.bytes(n) for n in ('generator-core.mjs','generator-workload.mjs','input/load/core.mjs','input/load/workload.mjs')})
+                    {n:reader.bytes(n) for name in script_names for n in ('generator-'+name,'input/load/'+name)},
+                    clock_source=receipt.get('clock_source'))
         entries={e['path']:e for e in build['source_files']}
         for name,identity in inputs['files'].items():
             require(identity['sha256']==entries['load/'+name]['sha256'] and identity['bytes']==entries['load/'+name]['bytes'],'generator source commit mismatch')
         require(reader.document('compose.json')['services']['generator']['image']==lock['images']['k6']['reference'],'generator pinned image mismatch')
+        if monotonic:
+            require(verify_sdk_binding(repo,sdk_evidence,reference,build,go=go)==sdk_proof,'SDK binding changed during verification')
+            report['sdk_binding']=sdk_proof
         require(inventory(run_root)==before,'run changed during source binding')
         verify_committed_source(Path(repo).absolute(),build_root,build)
         for root,proof,names in ((build_root,build,build_names),(binary_root,binary,binary_names),(runner_root,runner,runner_names)): verify_payloads(root,proof,names)
         require(all(file_digest(root/name,8<<20)==hashes[name] for root,name in required[:3]),'source proofs changed')
+        require(inventory(run_root)==before,'run changed during final source guards')
         report.update(status='pass',source_verified=True,reasons=[],run_id=receipt['run_id'],commit=build['commit'],image_id=build['image_id'],
                       source_inventory_sha256=build['source_inventory_sha256'],proof_sha256=hashes,
                       run_inventory_sha256=hashlib.sha256(index_bytes(before)).hexdigest(),runner_sha256=runner['binary_sha256'])
@@ -188,8 +229,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--repo',type=Path,default=Path.cwd())
     for name in ('build','binary','runner','run'): p.add_argument('--'+name+'-root',type=Path,required=True)
+    add_sdk_arguments(p)
     p.add_argument('--go',default='go'); a=p.parse_args()
-    r=bind_source(a.repo,a.build_root,a.binary_root,a.runner_root,a.run_root,go=a.go)
+    r=bind_source(a.repo,a.build_root,a.binary_root,a.runner_root,a.run_root,go=a.go,sdk_evidence=sdk_from_args(a,p))
     print(json.dumps(r,sort_keys=True)); return 0 if r['status']=='pass' else 1
 
 

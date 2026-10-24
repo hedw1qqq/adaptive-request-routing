@@ -296,16 +296,19 @@ def main():
     p.add_argument('--max-files',type=int,default=MAX_FILES); p.add_argument('--max-bytes',type=int,default=MAX_BYTES); p.add_argument('--max-events',type=int,default=MAX_EVENTS)
     for name in ('build','binary','runner'): p.add_argument('--source-'+name+'-root',type=Path)
     p.add_argument('--source-repo',type=Path,default=Path.cwd()); p.add_argument('--source-go',default='go')
+    from scripts.source_options import add_sdk_arguments,attach_sdk
+    add_sdk_arguments(p)
     a=p.parse_args(); roots=[a.source_build_root,a.source_binary_root,a.source_runner_root]
     compiler=compiler_options(a,p)
     if any(r is not None for r in roots) and not all(r is not None for r in roots): p.error('all source roots required together')
+    evidence=None if roots[0] is None else dict(repo=a.source_repo,build_root=roots[0],binary_root=roots[1],runner_root=roots[2],go=a.source_go)
+    evidence=attach_sdk(a,p,evidence)
     if a.operation=='verify':
         if a.output is not None or any(r is not None for r in roots) or a.run_id is not None or a.recorded_root is not None or a.canonical_plan is not None or a.registration_evidence_root is not None or compiler is not None:
             p.error('verify is storage-only; source revalidation uses scripts.verify_run')
         result=verify_envelope(a.input,max_files=a.max_files,max_bytes=a.max_bytes)
     else:
         if a.output is None: p.error('--output required')
-        evidence=None if roots[0] is None else dict(repo=a.source_repo,build_root=roots[0],binary_root=roots[1],runner_root=roots[2],go=a.source_go)
         options=dict(source_evidence=evidence,max_events=a.max_events,max_files=a.max_files,max_bytes=a.max_bytes)
         if a.operation=='seal-batch':
             if a.run_id is None: p.error('--run-id required for seal-batch')
