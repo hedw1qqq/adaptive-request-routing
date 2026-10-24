@@ -16,11 +16,15 @@ type ComposeBatchOptions struct {
 	AuxiliaryResources            ResourceConfig
 	AppUID, AppGID                int
 	AdminTimeout, DockerTimeout   time.Duration
+	MonotonicReference            *MonotonicExecutableReference
 }
 
 // Validate checks deployment-wide syntax and bounds without daemon or file IO.
 // Image existence, source proof and actual requested settings remain run gates.
 func (o ComposeBatchOptions) Validate() error {
+	if !runReferenceShape(o.MonotonicReference) {
+		return ErrComposeRun
+	}
 	if !dockerContextName.MatchString(o.Context) || o.AdminTimeout <= 0 || o.AdminTimeout > 5*time.Second || o.DockerTimeout <= 0 || o.DockerTimeout > 5*time.Second || !dockerImageID.MatchString(o.AppImage) || !filepath.IsAbs(o.SourceRoot) || filepath.Clean(o.SourceRoot) != o.SourceRoot || strings.ContainsAny(o.SourceRoot, "\x00\r\n$") || o.AppUID < 1 || o.AppUID > 65535 || o.AppGID < 1 || o.AppGID > 65535 {
 		return ErrComposeRun
 	}
@@ -40,6 +44,10 @@ func (o ComposeBatchOptions) Validate() error {
 // joins the producer and teardown before returning, including on cancellation.
 // A port bind race or any startup failure is returned without an adapter retry.
 func ComposeBatchInvoke(o ComposeBatchOptions) BatchInvoke {
+	if o.MonotonicReference != nil {
+		reference := *o.MonotonicReference
+		o.MonotonicReference = &reference
+	}
 	return func(parent context.Context, a BatchAssignment) (ComposeExecutionReceipt, error) {
 		if err := parent.Err(); err != nil {
 			return ComposeExecutionReceipt{}, err
@@ -84,6 +92,10 @@ func composeBatchRunOptions(a BatchAssignment, o ComposeBatchOptions, ports []ui
 	}
 	d := ComposeDeploymentOptions{Project: a.Project, Directory: a.Directory, SourceRoot: o.SourceRoot, AppImage: o.AppImage, Images: o.Images, AuxiliaryResources: o.AuxiliaryResources, AppUID: o.AppUID, AppGID: o.AppGID, Lifetime: time.Duration(l.RunTimeoutMS) * time.Millisecond,
 		ReplicaAdminPorts: append([]uint16(nil), ports[:n]...), RouterPort: ports[n], RouterAdminPort: ports[n+1], ClockPort: ports[n+2], PrometheusPort: ports[n+3], GrafanaPort: ports[n+4]}
+	if o.MonotonicReference != nil {
+		reference := *o.MonotonicReference
+		d.MonotonicReference = &reference
+	}
 	if _, err := BuildComposeDeployment(r.Config, a.RunID, d); err != nil {
 		return result, errors.Join(ErrComposeRun, err)
 	}

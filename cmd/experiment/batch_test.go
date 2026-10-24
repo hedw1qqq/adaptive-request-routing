@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -106,6 +107,35 @@ func TestRunBatchWallGuardRejectsBeforeOutput(t *testing.T) {
 		if _, err := os.Stat(output); !os.IsNotExist(err) {
 			t.Fatal("invalid budget created output")
 		}
+	}
+}
+
+func TestRunBatchSDKPreflightBeforeArtifacts(t *testing.T) {
+	_, limits := batchCLIFiles(t)
+	resolution := fixtureResolutionFile(t)
+	base := []string{"--limits", limits, "--fixture-resolution", resolution, "--fixture-resolution", resolution}
+	var schedule bytes.Buffer
+	if err := run(append([]string{"batch-plan"}, base...), &schedule); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	expected := filepath.Join(dir, "schedule.json")
+	if err := os.WriteFile(expected, schedule.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	source, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(dir, "batch")
+	args := append(append([]string{"run-batch"}, base...), "--expected-schedule", expected, "--output", output,
+		"--batch-id", "sdk_preflight", "--purpose", "functional", "--context", "default", "--source-root", source,
+		"--app-image", "sha256:"+strings.Repeat("1", 64), "--aux-cpus", "0", "--timeout", "1h", "--monotonic-k6", filepath.Join(dir, "absent-sdk"))
+	if err := run(args, &bytes.Buffer{}); !errors.Is(err, experiment.ErrMonotonicProducerReference) {
+		t.Fatal("wrong preflight failure", err)
+	}
+	if _, err := os.Stat(output); !os.IsNotExist(err) {
+		t.Fatal("SDK preflight created artifacts")
 	}
 }
 

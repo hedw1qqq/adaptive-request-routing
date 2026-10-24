@@ -5,6 +5,8 @@ from pathlib import Path, PurePosixPath
 import re
 
 from tests.compose_run_check import check as check_run, read, rows
+from tests.monotonic_run_check import check as check_monotonic_run
+from scripts.validate_contracts import validate_document
 
 
 def digest(path):
@@ -15,7 +17,7 @@ def digest(path):
     return h.hexdigest()
 
 
-def check(root, interrupted=False, verify_daemon=False, recorded_root=None):
+def check(root, interrupted=False, verify_daemon=False, recorded_root=None, monotonic=False):
     root = root.resolve()
     if recorded_root is not None:
         recorded_root = PurePosixPath(recorded_root)
@@ -26,7 +28,14 @@ def check(root, interrupted=False, verify_daemon=False, recorded_root=None):
     ledger = rows(root / 'batch-ledger.jsonl')
     assert receipt['schema_version'] == schedule['schema_version'] == 1
     assert receipt['protocol_version'] == schedule['protocol_version'] == 2
-    assert receipt['kind'] == 'functional_batch_execution'
+    assert receipt['kind'] == ('functional_monotonic_batch_execution' if monotonic else 'functional_batch_execution')
+    reference = None
+    if monotonic:
+        validate_document('batch-monotonic-execution', receipt)
+        reference = read(root / 'producer-reference.json')
+        validate_document('producer-monotonic-reference', reference)
+    else:
+        assert 'clock_source' not in receipt and not (root / 'producer-reference.json').exists()
     assert schedule['kind'] == 'functional_fixture_batch_schedule'
     assert receipt['artifact_io_success'] is True
     assert receipt['status'] == ('aborted' if interrupted else 'completed')
@@ -35,7 +44,7 @@ def check(root, interrupted=False, verify_daemon=False, recorded_root=None):
     assert receipt['external_invalid_attempts'] == 0
     assert receipt['blocks_observed'] == (0 if interrupted else len(schedule['blocks']))
     assert receipt['schedule_sha256'] == digest(root / 'batch-schedule.json')
-    assert set(receipt['artifact_sha256']) == {'batch-schedule.json', 'batch-ledger.jsonl'}
+    assert set(receipt['artifact_sha256']) == {'batch-schedule.json', 'batch-ledger.jsonl'} | ({'producer-reference.json'} if monotonic else set())
     for name, value in receipt['artifact_sha256'].items():
         assert re.fullmatch('[0-9a-f]{64}', value) and digest(root / name) == value
     limits = schedule['limits']
@@ -94,7 +103,11 @@ def check(root, interrupted=False, verify_daemon=False, recorded_root=None):
             assert proof['run_id'] == a['run_id'] and proof['project'] == a['project']
             size = (run_root / 'execution-receipt.json').stat().st_size + sum((run_root / name).stat().st_size for name in proof['artifact_sha256'])
             assert size <= limits['per_run_artifact_bytes']
-            check_run(run_root, 'interrupt' if is_aborted else 'normal', verify_daemon)
+            if monotonic:
+                assert read(run_root / 'producer-reference.json') == reference
+                check_monotonic_run(run_root, compose=True, interrupted=is_aborted, verify_daemon=verify_daemon)
+            else:
+                check_run(run_root, 'interrupt' if is_aborted else 'normal', verify_daemon)
             finished.add(key)
         elif row['phase'] == 'block_attempt_finished':
             assert not interrupted and row['verdict']['kind'] == 'observed'
@@ -113,6 +126,7 @@ if __name__ == '__main__':
     parser.add_argument('--input', type=Path, required=True)
     parser.add_argument('--interrupt', action='store_true')
     parser.add_argument('--verify-daemon', action='store_true')
+    parser.add_argument('--monotonic', action='store_true', help='require explicit SDK parent and children')
     parser.add_argument('--recorded-root', help='original absolute POSIX batch root when auditing a mapped archive/UNC path')
     args = parser.parse_args()
-    check(args.input, args.interrupt, args.verify_daemon, args.recorded_root)
+    check(args.input, args.interrupt, args.verify_daemon, args.recorded_root, args.monotonic)

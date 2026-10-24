@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:adaptive-request-routing:schema:1:batch-monotonic-execution",
+  "title": "Explicit SDK functional batch receipt; no scientific eligibility",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "protocol_version": {
+      "const": 2
+    },
+    "kind": {
+      "const": "functional_monotonic_batch_execution"
+    },
+    "clock_source": {
+      "const": "k6_go_monotonic_spike_v1"
+    },
+    "batch_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "aborted",
+        "invalid",
+        "invalid_limit"
+      ]
+    },
+    "schedule_sha256": {
+      "type": "string",
+      "pattern": "^(|[0-9a-f]{64})$"
+    },
+    "runs_attempted": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "blocks_observed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "external_invalid_attempts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "failure_reason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 256
+    },
+    "artifact_sha256": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$"
+      },
+      "maxProperties": 32
+    },
+    "artifact_io_success": {
+      "type": "boolean"
+    },
+    "research_results": {
+      "const": false
+    },
+    "h1_eligible": {
+      "const": false
+    },
+    "h2_eligible": {
+      "const": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "protocol_version",
+    "kind",
+    "clock_source",
+    "batch_id",
+    "status",
+    "schedule_sha256",
+    "runs_attempted",
+    "blocks_observed",
+    "external_invalid_attempts",
+    "failure_reason",
+    "artifact_sha256",
+    "artifact_io_success",
+    "research_results",
+    "h1_eligible",
+    "h2_eligible"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "completed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "artifact_sha256": {
+            "required": [
+              "producer-reference.json"
+            ]
+          },
+          "artifact_io_success": {
+            "const": true
+          }
+        }
+      }
+    }
+  ]
+}

@@ -229,6 +229,7 @@ func batchRunCommand(parent context.Context, args []string, output io.Writer) er
 	source := f.String("source-root", ".", "checkout with load and pinned image lock")
 	contextName := f.String("context", "", "explicit local Docker context")
 	image := f.String("app-image", "", "already inspected sha256 image ID; no source proof implied")
+	monotonicK6 := f.String("monotonic-k6", "", "explicit custom SDK executable; stock mode when omitted")
 	auxCPU := f.String("aux-cpus", "", "explicit auxiliary CPU set")
 	auxMemory := f.Int("aux-memory-mb", 512, "auxiliary memory MiB")
 	auxGOMAX := f.Int("aux-gomaxprocs", 1, "auxiliary GOMAXPROCS request")
@@ -277,18 +278,25 @@ func batchRunCommand(parent context.Context, args []string, output io.Writer) er
 		return err
 	}
 	o := experiment.ComposeBatchOptions{SourceRoot: root, AppImage: *image, Context: *contextName, Images: images, AuxiliaryResources: experiment.ResourceConfig{CPUs: *auxCPU, MemoryMB: *auxMemory, GOMAXPROCS: *auxGOMAX}, AppUID: *appUID, AppGID: *appGID, AdminTimeout: *admin, DockerTimeout: *docker}
+	if *monotonicK6 != "" {
+		reference, err := experiment.LoadMonotonicExecutableReference(*monotonicK6)
+		if err != nil {
+			return err
+		}
+		o.MonotonicReference = &reference
+	}
 	if err := o.Validate(); err != nil {
 		return err
 	}
 	// Pure validation using placeholder ports; these ports are never bound or
 	// persisted. Each actual assignment obtains its own held ephemeral ports.
-	err = b.validateDeployment(experiment.ComposeDeploymentOptions{Project: "arr-run-000000000000", Directory: filepath.Join(dir, "runs", "batch_preflight"), SourceRoot: root, AppImage: *image, Images: images, AuxiliaryResources: o.AuxiliaryResources, AppUID: o.AppUID, AppGID: o.AppGID, Lifetime: time.Duration(b.schedule.Limits.RunTimeoutMS) * time.Millisecond})
+	err = b.validateDeployment(experiment.ComposeDeploymentOptions{Project: "arr-run-000000000000", Directory: filepath.Join(dir, "runs", "batch_preflight"), SourceRoot: root, AppImage: *image, Images: images, AuxiliaryResources: o.AuxiliaryResources, AppUID: o.AppUID, AppGID: o.AppGID, Lifetime: time.Duration(b.schedule.Limits.RunTimeoutMS) * time.Millisecond, MonotonicReference: o.MonotonicReference})
 	if err != nil {
 		return fmt.Errorf("batch deployment preflight: %w", err)
 	}
 	ctx, cancel := context.WithTimeout(parent, *timeout)
 	defer cancel()
-	receipt, runErr := b.run(ctx, experiment.BatchRuntimeOptions{Directory: dir, BatchID: *id, Purpose: *purpose, Invoke: experiment.ComposeBatchInvoke(o)})
+	receipt, runErr := b.run(ctx, experiment.BatchRuntimeOptions{Directory: dir, BatchID: *id, Purpose: *purpose, Invoke: experiment.ComposeBatchInvoke(o), MonotonicReference: o.MonotonicReference})
 	if receipt.Kind != "" {
 		return errors.Join(runErr, json.NewEncoder(output).Encode(receipt))
 	}

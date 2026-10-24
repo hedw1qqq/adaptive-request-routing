@@ -48,11 +48,13 @@ type BatchRuntimeOptions struct {
 	Directory, BatchID, Purpose string
 	Invoke                      BatchInvoke
 	Verify                      BatchVerify
+	MonotonicReference          *MonotonicExecutableReference
 }
 type BatchReceipt struct {
 	SchemaVersion           int               `json:"schema_version"`
 	ProtocolVersion         int               `json:"protocol_version"`
 	Kind                    string            `json:"kind"`
+	ClockSource             string            `json:"clock_source,omitempty"`
 	BatchID                 string            `json:"batch_id"`
 	Status                  string            `json:"status"`
 	ScheduleSHA256          string            `json:"schedule_sha256"`
@@ -124,6 +126,10 @@ func runBatchWithArtifacts(parent context.Context, b batchExecutionSource, o Bat
 	} else if schedule.InputsSHA256 != "" || schedule.InputsBytes != 0 {
 		return receipt, ErrBatchExecution
 	}
+	reference, err := copyRunReference(o.MonotonicReference)
+	if err != nil {
+		return receipt, err
+	}
 	ctx, cancel := context.WithTimeout(parent, time.Duration(schedule.Limits.WallBudgetMS)*time.Millisecond)
 	defer cancel()
 	a, err := create(o.Directory, schedule.MetadataReserveBytes, receiptReserve)
@@ -132,7 +138,13 @@ func runBatchWithArtifacts(parent context.Context, b batchExecutionSource, o Bat
 	}
 	a.allowed["batch-schedule.json"], a.allowed["batch-ledger.jsonl"] = true, true
 	receipt = BatchReceipt{SchemaVersion: 1, ProtocolVersion: 2, Kind: "functional_batch_execution", BatchID: o.BatchID, Status: "invalid"}
+	if reference != nil {
+		receipt.Kind, receipt.ClockSource = "functional_monotonic_batch_execution", monotonicProducerSource
+	}
 	defer func() {
+		if reference != nil {
+			result = errors.Join(result, reference.Check())
+		}
 		hashes, closeErr := a.closePayloads()
 		result = errors.Join(result, closeErr, ctx.Err())
 		receipt.ArtifactSHA256 = hashes
@@ -157,6 +169,12 @@ func runBatchWithArtifacts(parent context.Context, b batchExecutionSource, o Bat
 			receipt.ArtifactIOSuccess = false
 		}
 	}()
+	if reference != nil {
+		a.allowed["producer-reference.json"] = true
+		if err := a.writeJSON("producer-reference.json", reference, true); err != nil {
+			return receipt, err
+		}
+	}
 	if inputs != nil {
 		a.allowed["batch-inputs.json"] = true
 		if err := a.writeJSON("batch-inputs.json", json.RawMessage(inputs), true); err != nil {
@@ -214,7 +232,7 @@ func runBatchWithArtifacts(parent context.Context, b batchExecutionSource, o Bat
 				}
 				stop()
 				receipt.RunsAttempted++
-				stored, hash, checkErr := readBatchRunReceipt(assignment, returned)
+				stored, hash, checkErr := readBatchRunReceipt(assignment, returned, reference)
 				verdict := BatchVerdict{Kind: "fatal", Reason: "unverified_execution"}
 				var verifyErr error
 				canceledRun := runContextErr != nil || errors.Is(runErr, context.Canceled) || errors.Is(runErr, context.DeadlineExceeded)
@@ -311,7 +329,7 @@ func batchCooldown(ctx context.Context, d time.Duration) error {
 		return ctx.Err()
 	}
 }
-func readBatchRunReceipt(a BatchAssignment, returned ComposeExecutionReceipt) (ComposeExecutionReceipt, *string, error) {
+func readBatchRunReceipt(a BatchAssignment, returned ComposeExecutionReceipt, reference *MonotonicExecutableReference) (ComposeExecutionReceipt, *string, error) {
 	var stored ComposeExecutionReceipt
 	f, err := os.Open(filepath.Join(a.Directory, "execution-receipt.json"))
 	if err != nil {
@@ -324,8 +342,20 @@ func readBatchRunReceipt(a BatchAssignment, returned ComposeExecutionReceipt) (C
 		return stored, nil, ErrBatchExecution
 	}
 	value, err := strictJSON(raw)
-	if err != nil || schemas.Validate("compose-execution", value) != nil || json.Unmarshal(raw, &stored) != nil || stored.RunID != a.RunID || stored.Project != a.Project {
+	schema := "compose-execution"
+	if reference != nil {
+		schema = "compose-monotonic-execution"
+	}
+	if err != nil || schemas.Validate(schema, value) != nil || json.Unmarshal(raw, &stored) != nil || stored.RunID != a.RunID || stored.Project != a.Project {
 		return stored, nil, ErrBatchExecution
+	}
+	if reference != nil {
+		_, hash, data, err := referenceFile(filepath.Join(a.Directory, "producer-reference.json"), 64<<10, false, true)
+		var child MonotonicExecutableReference
+		value, decodeErr := strictJSON(data)
+		if err != nil || decodeErr != nil || schemas.Validate("producer-monotonic-reference", value) != nil || json.Unmarshal(data, &child) != nil || child != *reference || stored.ArtifactSHA256["producer-reference.json"] != hash {
+			return stored, nil, ErrBatchExecution
+		}
 	}
 	x, _ := json.Marshal(stored)
 	y, _ := json.Marshal(returned)

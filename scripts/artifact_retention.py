@@ -51,12 +51,14 @@ def load_document(raw):
 def receipt_identity(value, relative, observed):
     require(isinstance(value, dict) and type(value.get('schema_version')) is int and value['schema_version'] == 1 and
             type(value.get('protocol_version')) is int and value['protocol_version'] == 2 and
-            value.get('kind') in ('functional_batch_execution', 'owned_compose_functional_execution', 'native_functional_execution',
+            value.get('kind') in ('functional_batch_execution', 'functional_monotonic_batch_execution', 'owned_compose_functional_execution', 'native_functional_execution',
                                  'owned_compose_monotonic_functional_execution', 'native_monotonic_functional_execution'), 'unsupported retained receipt')
-    if value['kind'] in ('owned_compose_monotonic_functional_execution', 'native_monotonic_functional_execution'):
+    if value['kind'] in ('functional_monotonic_batch_execution','owned_compose_monotonic_functional_execution', 'native_monotonic_functional_execution'):
         from scripts.validate_contracts import validate_document
         try:
-            validate_document('native-monotonic-execution' if value['kind'].startswith('native_') else 'compose-monotonic-execution', value)
+            schema=('batch-monotonic-execution' if value['kind']=='functional_monotonic_batch_execution' else
+                    'native-monotonic-execution' if value['kind'].startswith('native_') else 'compose-monotonic-execution')
+            validate_document(schema, value)
         except (ValueError, TypeError, KeyError) as error:
             raise RetentionError('invalid monotonic retained receipt') from error
     require(value.get('status') in ('completed', 'invalid', 'invalid_limit', 'aborted'), 'active/unknown retained status')
