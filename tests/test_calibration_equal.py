@@ -32,6 +32,15 @@ def args():
 
 
 class EqualCalibrationTests(unittest.TestCase):
+    def test_captured_inputs_recheck_actual_paths_and_reject_changed_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);out=root/'output';out.mkdir();(root/'input.txt').write_bytes(b'original')
+            with patch.object(ce.cf,'ROOT',root),patch.object(ce,'SOURCES',('input.txt',)):
+                entries=ce.capture_sources(out);ce.recheck_sources(entries)
+                self.assertEqual((out/entries[0]['snapshot']).read_bytes(),b'original')
+                (root/'input.txt').write_bytes(b'changed')
+                with self.assertRaises(ValueError):ce.recheck_sources(entries)
+
     def test_global_and_target_cohorts_and_no_fabricated_summaries(self):
         rows,streams,summary,options=fixture();result=ce.equal_summary(rows,streams,summary,**options)
         self.assertTrue(result['quality_verified']);self.assertEqual(result['measurement']['counts']['success'],4)

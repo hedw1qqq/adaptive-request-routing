@@ -32,7 +32,7 @@ def capture_sources(directory):
 
 
 def recheck_sources(entries):
-    cf.require(all(hashlib.sha256((cf.ROOT[e['path']]).read_bytes()).hexdigest()==e['sha256'] for e in entries),'direct adapter input changed')
+    cf.require(all(hashlib.sha256((cf.ROOT/e['path']).read_bytes()).hexdigest()==e['sha256'] for e in entries),'direct adapter input changed')
 
 
 def verify_settings(containers,args,*,generator=False):

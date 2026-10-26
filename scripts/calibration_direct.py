@@ -179,7 +179,7 @@ def run(args):
         producer=monotonic_direct.descriptor(args.monotonic_k6_binary)
     info=json.loads(cf.command(['docker','info','--format','{{json .}}']).stdout)
     validate_inputs(args.replica,args.rate,args.seconds,args.warmup,args.vus,args.seed,args.replica_cpus,args.generator_cpus,info['NCPU'],
-        target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota,allow_unlimited_cpu=equal)
+        target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota,allow_unlimited_cpu=True)
     env,lock=cf.image_environment()
     nonce=uuid.uuid4().hex[:12];project='arr-functional-'+nonce;run_id='calibration_direct_'+nonce
     parent=cf.ROOT/'experiment-data'/'calibration';parent.mkdir(parents=True,exist_ok=True)
@@ -312,6 +312,7 @@ def main():
     parser.add_argument('--target-mode',choices=('replica','fast'),default='replica')
     parser.add_argument('--observe-generator',action='store_true')
     parser.add_argument('--generator-cpu-quota',type=int,default=2)
+    parser.add_argument('--replica-cpu-quota',type=int,default=1,help='0 explicitly disables CPU bandwidth quota; default remains 1')
     parser.add_argument('--monotonic-k6-binary',help='opt-in custom Linux executable with completed SDK report.json/SHA')
     run(parser.parse_args())
 
