@@ -102,7 +102,11 @@ func TestDockerProducerLive(t *testing.T) {
 				"--label", "com.docker.compose.project=" + project, "--label", "com.docker.compose.service=generator", "--label", "com.docker.compose.oneoff=False", "--label", "io.arr.run-id=" + runID, "--label", "io.arr.role=generator",
 				"--mount", "type=bind,source=" + loadDir + ",target=/work/load,readonly", "--mount", "type=bind,source=" + inputs + ",target=/data,readonly", "--env", "ARR_LOAD_PLAN=/data/load-plan.json", image}
 			create = append(create, generatorArgs()...)
-			data, err := base.command(ctx, create...)
+			// Fixture preparation may include a cold filesystem/daemon path. This
+			// is separate from the producer's unchanged five-second control bound.
+			createOwner := *base
+			createOwner.timeout = 30 * time.Second
+			data, err := createOwner.command(ctx, create...)
 			if err != nil {
 				t.Fatal(err)
 			}

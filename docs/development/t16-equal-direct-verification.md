@@ -30,6 +30,23 @@ Local catalog `experiment-data/manifests/t16-equal-direct-20261026.json`:110file
 
 Отдельно завершён fresh audit старого7th run97b9797e6d57:11250records PASS без новой нагрузки. Operator-stop control24.10 не переписан; старая18-run группа не объявляется completed.
 
+## Две предварительные точки после smoke
+
+На merged29ff804 выполнен заранее сохранённый план1000/1600aggregate rps,seed1001,10s warmup+10s measurement,512fixed VUs. Остальные ресурсы те же: общий replica pool0–3, generator8–11/GOMAXPROCS4, без CFS quota. Между точками независимый audit завершался до следующей нагрузки; обе проверки PASS. Global P=A=C52 000/D0; в runs соответственно20 000 и32 000requests, по5000/8000на каждую replica.
+
+| Aggregate rps | Measurement sent / success / error | Success p50 ms | Success p95 ms | Success p99 ms | Errors | SLO violations |
+|---|---|---|---|---|---|---|
+| 1000 | 9999 / 9999 / 0 | 10.895186 | 11.351527 | 11.497934 | 0% | 0% |
+| 1600 | 16000 / 15232 / 768 | 173.971027 | 179.165556 | 181.083294 | 4.8% | 100% |
+
+Measurement cohort [10s,20s), including terminal completion after the window. Один actual send на границе первого окна исключён из measurement, но сохранён в global accounting. Quantiles — nearest rank из успешных full-call intervals; ошибки показаны отдельно. Goodput успешных запросов999.9/1523.2rps; он не означает выполнение latency SLO. На1600rps вся measurement cohort нарушила SLO100ms, включая768errors. Overload outcomes сохранены, не являются дефектом accounting и не повторялись автоматически.
+
+Run IDs: `calibration_direct_72a0d9dc62a9` и `calibration_direct_357a8cdd6f95`. Control/plan/driver/audit streams: `experiment-data/calibration/equal-direct-two-point-control-20261026`. Статус completed2, alias restoration и independent live cleanup подтверждены. All adapter source hashes сохранились. Source/precision/isolation/headroom/final-resource qualification не повышалась.
+
+Primary export `experiment-data/analysis/equal-direct-two-point-v2-20261026`: analysis.json/data.csv/PNG/SVG/recipe/SHA256SUMS. V2 показывает только точки без интерполяции между ними; первоначальный export с guide lines сохранён отдельно. Оба PNG просмотрены. Export сверяет independently audited reports/raw hashes и late guards; не усредняет p99 и не строит CI. Local catalog `experiment-data/manifests/t16-equal-direct-two-point-20261026.json`:131files/86 758 409bytes, SHA `03ba70a0275201635d29a0183b1b86676fe6f23accf6dd670c3a36ece1daeb84`; содержит оба raw runs, control, exports и отдельную functional CI-fixture проверку. Все entries перепроверены.
+
+Это один repeat на rate с pass/fail gap60%, не нормативный bracket≤5%, не C_ref и не подтверждение стационарности/достаточного прогрева. Данные старого quota1 профиля сюда не объединены. Следующий measurement step — уточнить промежуточные rates новым зарегистрированным планом, выполнить individual/aggregate repeats и технические gates; новых нагрузок после этой группы пока нет.
+
 ## Остаток T16
 
 C_ref=null. Далее заранее заданная небольшая aggregate сетка в явном профиле, отдельные individual sweeps в том же профиле, три повтора и pass/fail bracket≤5%, generator1.5λ_max/headroom/VU/warmup, router/instrumentation overhead, matched pilot и accuracy/alignment gates. Main resource verifier ещё должен подтвердить bandwidth controls, а не только CPU set. До этих checks переносить observed rate в frozen reference capacity нельзя. T15/T16/T17 остаются открыты; native H2 error bound=null.

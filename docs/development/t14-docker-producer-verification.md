@@ -14,6 +14,14 @@ Raw root `tmp/docker-producer-20261011` исключён из Git. Python audit 
 
 Локально прошли Windows `go test ./...`, `go vet ./...`, `go build ./...`, Python26unit tests и Linux all-Go race. Дополнительные storage/stop-verification tests прошли focused checks. CI добавляет real Docker fixture под race и независимый Python audit; hosted result фиксируется после завершения по точному commit.
 
+## 26.10 — отдельный бюджет создания тестового контейнера
+
+Merge CI40383914825 на29ff804: go/schemas PASS, container-functional FAIL в TestDockerProducerLive/complete на `container create` после5s, до начала producer traffic. Точная причина задержки daemon неизвестна; исходный failed log сохранён в `tmp/main-merge-ci-40383914825.log`. PR37 на точном e7f10bd ранее прошёл все3jobs; эти результаты не заменяют failed merge check.
+
+Scoped fix касается только fixture: копия setup owner даёт create-команде30s внутри прежнего общего120s deadline. Producer CommandTimeout и остальные control/ownership проверки остаются5s; production code, workloads и научные критерии не изменены. Нет retry, force/prune или удаления unknown targets.
+
+Локальный actual `go test -race ./internal/experiment -run '^TestDockerProducerLive$' -count=1 -v` PASS: complete89clients/1summary, cancel13clients/0summary. Fresh `tests.docker_producer_check` подтвердил raw/ownership/lifecycle, контейнеры удалены. Артефакты в `experiment-data/functional/docker-producer-create-budget-20261026`, hashes в catalog131files из [equal-direct evidence](t16-equal-direct-verification.md). Это functional verification, не исследовательский результат. Hosted CI исправленного commit проверяется отдельно.
+
 ## Воспроизведение
 
 Предварительно pull pinned k6 reference из lock. Из корня checkout с доступным local Docker daemon и Python dependencies:
