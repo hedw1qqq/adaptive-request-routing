@@ -10,7 +10,17 @@ Requested auxiliary affinity/GOMAXPROCS не объявляются observed: т
 
 RunCompose сохраняет producer-clock-origin.json с launch.Sub(runStarted) до producer/forwarder. Conditional measurement envelope строится из этого offset + lower/upper clock bounds + warmup/duration. Wall UTC участвует в identity matching, но не в арифметике интервала. Legacy без monotonic origin остаётся unknown; raw не backfilled.
 
-Policy runtime_resources_v1, SHA256 `f2bd1a879ea1656396b4a1b8f0e1ad5fbb9ccea84a3052a8db690dc8b73ebb7a`: conservative brackets, bounded support intervals, worst-case gap≤2×configured cadence, без interpolation и cost через generation reset. Это engineering sampling criterion при conditional clock model. Не доказательство абсолютной accuracy, continuous isolation или отсутствия observer effect; абсолютный clock bound остаётся null.
+Историческая policy runtime_resources_v1, SHA256 `f2bd1a879ea1656396b4a1b8f0e1ad5fbb9ccea84a3052a8db690dc8b73ebb7a`: conservative brackets, bounded support intervals, worst-case gap≤2×configured cadence, без interpolation и cost через generation reset. Это engineering sampling criterion при conditional clock model. Не доказательство абсолютной accuracy, continuous isolation или отсутствия observer effect; абсолютный clock bound остаётся null.
+
+## 26.10 — bandwidth requests, policy v2
+
+[ADR0062](../adr/0062-compose-cpu-bandwidth-requests.md) добавляет в settings.json optional группу cpu_bandwidth с nano_cpus/quota_us/period_us. New live VerifySettings требует все три наблюдаемых int64 и отсутствие неожиданного собственного bandwidth limit. Main Compose builder/RunConfig не получают новых quota settings; все image/identity/mount/privacy guards сохранены. Подтверждается HostConfig при создании перед Start, не inherited/runtime enforcement на всём интервале.
+
+Текущая policy runtime_resources_v2, SHA `8de139a4219dd533cf68d0c901c78718d07afd602572e28554ed8a42ba15ec13`: прежние sampling criteria плюс эта явная resource dimension. Legacy absence → конкретный cpu_bandwidth_not_observed/UNKNOWN; partial/null/malformed/positive quota или незарегистрированный Compose limit → FAIL. Старые raw не backfilled и не получают0 по умолчанию.
+
+Go RED показал принятие missing/malformed/limited observations; после исправления focused race и все Go packages PASS, vet/build и external consumer PASS. Python412full tests PASS/3Windows skips;23final focused PASS после object-type guard. Existing actual Compose owner/run CI oracles проверяют новую группу при наличии и сохраняют legacy UNKNOWN. Hosted validation конкретного commit фиксируется в Issue16/GitHub Actions; local fixtures не заменяют live capture.
+
+Два retained SDK runs24.10 `br_2e78fc4bad896379fe361dcdf0821e70` и `br_5ef74b54d06989101c71a73458a36fb2` fresh audited без новой нагрузки: legacy missing у всех9components, resources UNKNOWN, исходные payload/receipt hashes неизменны. In-memory positive-quota mutation отклонена. Новый report/recipe/SHA в `experiment-data/functional/cpu-bandwidth-legacy-audit-20261026`. C_ref/precision/full resources/scientific eligibility и independent backup не повышены.
 
 ## Actual evidence
 

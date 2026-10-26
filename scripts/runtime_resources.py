@@ -9,13 +9,26 @@ from scripts.runtime_observation import cpu_set
 from scripts.validate_contracts import require, validate_document
 
 FILES = APP_FILES | ENGINE_FILES | ENV_FILES
-POLICY = dict(id='runtime_resources_v1', max_gap_interval_multiple=2,
+POLICY = dict(id='runtime_resources_v2', max_gap_interval_multiple=2,
               support='bounded_request_interval', brackets='entirely_outside_window',
-              generation='no_cross_generation_cost', scientific_eligibility=False)
+              generation='no_cross_generation_cost', scientific_eligibility=False,
+              cpu_bandwidth='created_hostconfig_requests_not_runtime_enforcement')
 
 
 def gate(reasons):
     return dict(status='unknown' if reasons else 'pass', reasons=sorted(set(reasons)))
+
+
+def cpu_bandwidth_request(observed,requested):
+    require(isinstance(observed,dict) and isinstance(requested,dict),'CPU bandwidth settings/spec objects required')
+    require(not {'cpus','cpu_quota','cpu_period'} & requested.keys(),'unsupported main Compose bandwidth request')
+    if 'cpu_bandwidth' not in observed:
+        return dict(status='unknown',reasons=['cpu_bandwidth_not_observed'],observed=None)
+    value=observed['cpu_bandwidth']
+    closed(value,'nano_cpus quota_us period_us')
+    require(all(type(v) is int and -(1<<63)<=v<(1<<63) for v in value.values()),'invalid CPU bandwidth numeric values')
+    require(value['nano_cpus']==0 and value['quota_us'] in (0,-1) and value['period_us']>=0,'unexpected main CPU bandwidth limit')
+    return dict(status='pass',reasons=[],observed=value.copy())
 
 
 def sampling_support(rows, start, end, interval):
@@ -66,8 +79,10 @@ def audit_bundle(data, receipt):
     require({t['component'] for t in app_meta['targets']}==apps, 'runtime app target coverage')
     interval = c['observations']['scrape_interval_ms']*10**6
     require(app_meta['interval_ns']==engine_meta['interval_ns']==interval, 'runtime cadence/config mismatch')
+    bandwidth={}
     for name in expected:
         requested, observed = spec['services'][name], by_name[name]
+        bandwidth[name]=cpu_bandwidth_request(observed,requested)
         require(observed['container_id']==created['container_ids'][name] and cpu_set(observed['cpu_set'])==cpu_set(requested['cpuset']) and
                 type(observed['memory_bytes']) is int and type(requested['mem_limit']) is int and observed['memory_bytes']==requested['mem_limit'] and
                 observed['env_gomaxprocs']==requested['environment']['GOMAXPROCS'], 'runtime settings/spec mismatch')
@@ -93,9 +108,10 @@ def audit_bundle(data, receipt):
         resource = c['resources']['router' if name=='router' else 'replica']
         require(type(row['gomaxprocs']) is int and row['gomaxprocs']==resource['gomaxprocs'] and row['startup']['requested_resources']==resource and
                 row['startup']['config_sha256']==data['config_sha256'], 'runtime startup/config mismatch')
-    runtime_missing, resource_missing = list(env_audit['unavailable']), []
+    runtime_missing = list(env_audit['unavailable'])
+    resource_missing = [name+'.cpu_bandwidth_not_observed' for name,v in bandwidth.items() if v['status']=='unknown']
     observations = {name:[] for name in expected}
-    facts = {name:dict(container_id=created['container_ids'][name], image_id=by_name[name]['image_id'], app_observations=0, engine_observations=0) for name in sorted(expected)}
+    facts = {name:dict(container_id=created['container_ids'][name], image_id=by_name[name]['image_id'], app_observations=0, engine_observations=0,cpu_bandwidth=bandwidth[name]) for name in sorted(expected)}
     engine_host, models = env_before['engine'], set()
     for probe in app_probes:
         name, value = probe['component'], probe['observation']

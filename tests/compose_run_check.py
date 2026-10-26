@@ -90,6 +90,8 @@ def check(root, mode, verify_daemon=False):
         assert (row['cpu_set'], row['memory_bytes'], row['pids_limit'], row['user'], row['read_only']) == (
             want['cpuset'], want['mem_limit'], want['pids_limit'], want['user'], want['read_only'])
         assert row['env_gomaxprocs'] == want['environment']['GOMAXPROCS']
+        from scripts.runtime_resources import cpu_bandwidth_request
+        assert cpu_bandwidth_request(row,want)['status']==('pass' if 'cpu_bandwidth' in row else 'unknown')
     diagnostics = rows(root / 'startup-observations.jsonl')
     assert len(diagnostics) == c['replicas']['count'] + 1
     digest = hashlib.sha256((root / 'resolved-config.json').read_bytes().rstrip(b'\n')).hexdigest()
