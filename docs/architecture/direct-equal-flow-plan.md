@@ -1,6 +1,6 @@
 # T16 — следующий шаг: четыре равных direct-потока
 
-24.10.2026, scoped plan по senior-architect. **Статус: план реализации; aggregate adapter и его измерения ещё не выполнены.** Нормативное основание — [methodology §2](../experiments/methodology.md). Текущие individual probes остаются отдельными предварительными наблюдениями; C_ref=null.
+24.10.2026, scoped plan по senior-architect. 26.10: [ADR0061](../adr/0061-equal-direct-calibration.md) принят, adapter реализован, actual smoke/replay ещё проверяются. Нормативное основание — [methodology §2](../experiments/methodology.md). Текущие individual probes остаются отдельными предварительными наблюдениями; C_ref=null.
 
 ## Граница изменения
 

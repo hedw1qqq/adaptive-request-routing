@@ -18,13 +18,14 @@ const clock = {
   event: monotonicClientEvent, failure: monotonicFailure,
 };
 export function setup() { return { identity: monotonicIdentity(mono.metadata()) }; }
-export default function (data) {
+export function runMonotonicWorkload(data, endpoint = plan.endpoint) {
   if (!checkedEpoch) {
     if (monotonicIdentity(mono.metadata()).epoch_id !== data.identity.epoch_id) throw new Error('different setup/VU epochs');
     checkedEpoch = true;
   }
-  return runWorkload(data, clock);
+  return runWorkload(data, clock, endpoint);
 }
+export default function (data) { return runMonotonicWorkload(data); }
 export function handleSummary(data) {
   return { stdout: `ARR_MONO_SUMMARY ${JSON.stringify(monotonicSummary(plan, data, mono.metadata()))}\n` };
 }

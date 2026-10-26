@@ -33,7 +33,7 @@ const wallClock = {
   anchorPrefix: 'ARR_ANCHOR', event: clientEvent, failure: clientObservationFailure,
 };
 
-export function runWorkload(data, clock) {
+export function runWorkload(data, clock, endpoint = plan.endpoint) {
   const origin = clock.origin();
   if (exec.scenario.iterationInTest === 0) {
     // Source origin, not stdout receipt/container launch. No per-request probe.
@@ -47,7 +47,7 @@ export function runWorkload(data, clock) {
   const before = clock.now();
   let response;
   let thrown = null;
-  try { response = http.post(plan.endpoint, body, params); } catch (error) { thrown = error; }
+  try { response = http.post(endpoint, body, params); } catch (error) { thrown = error; }
   const after = clock.now();
   try {
     // Unexpected script/HTTP exceptions invalidate the run; never pretend they
