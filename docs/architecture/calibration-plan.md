@@ -6,7 +6,7 @@ Checkpoint24.10: SDK host/runner/source/batch integration выполнены (PR
 
 ## Ближайшее изменение
 
-Для следующего aggregate шага подготовлен [scoped plan четырёх равных direct-потоков](direct-equal-flow-plan.md): reuse одного producer epoch, явный target mapping, global/per-target accounting и соответствие final resource profile. Это план, не реализованный adapter. [Individual группа18runs остановлена по просьбе автора](../development/t16-replicas234-calibration.md) после6полных audits и седьмого измерения; ресурсы освобождены. Автоматически возобновлять нагрузку нельзя.
+26.10 [Четыре равных direct-потока](direct-equal-flow-plan.md) реализованы по ADR0061: один producer epoch, явный target mapping, global/per-target accounting и actual resource readback. [Короткий smoke/replay](../development/t16-equal-direct-verification.md) прошёл; final-profile capacity qualification ещё открыта. Individual группа24.10 остаётся operator-stopped;26.10 разрешены новые ограниченные измерения и завершён audit седьмого сохранённого run без повторной нагрузки. Старую группу не возобновлять автоматически.
 
 `scripts.calibration_direct` запускает **одну** выбранную replica без router, существующий pinned k6/workload.mjs и bounded FIFO/workload. Reuse compose_functional для pinned images, fresh project ownership, команды/порты/readiness/cleanup и parser; replica_observation/cohorts для offline проверки/расчёта. Новый coordinator общего назначения, Go service или raw schema не нужен. Отдельный Compose override задаёт explicit worker/queue/demand/seeds, guest CPU sets, quotas/memory и generator VUs; base functional Compose не редактируется.
 

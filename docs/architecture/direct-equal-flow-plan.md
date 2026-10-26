@@ -48,7 +48,7 @@ Load-plan v1 и client-event v1 остаются прежними. Endpoint ос
 
 ## Последовательность и приёмка
 
-1. Учесть [operator stop individual группы](../development/t16-replicas234-calibration.md):6audited runs, седьмой audit pending,11не запущены; cleanup/alias restoration/source freeze проверены. Группа не completed18, общий exporter не запускать. Новая нагрузка — только после новой готовности автора, с новым планом/IDs; старые raw не перезаписывать.
+1. Учесть [operator stop individual группы](../development/t16-replicas234-calibration.md):24.10 были6audited runs и седьмой audit pending;26.10 седьмой fresh audit завершён без новой нагрузки.11jobs не запускались. Группа не completed18, общий exporter не запускать. Автор вновь разрешил ограниченные измерения26.10; использовать новый план/IDs, старые raw не перезаписывать.
 2. Реализовать bounded aggregate selection и reconciliation с focused tests; подтвердить неизменность default single-target пути.
 3. Проверить simulated interruption/failure, четырёхрепличный short smoke и независимый fresh replay raw. Manifest сохраняет все исходные файлы и source/input identities; final C_ref остаётся null.
 4. Зафиксировать final resource profile и проверить actual readback, затем выполнить заранее заданную сетку/повторы/уточнение pass-fail bracket≤5%. Не суммировать individual rates вместо измерения aggregate.

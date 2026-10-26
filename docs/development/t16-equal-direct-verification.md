@@ -26,6 +26,8 @@ Full-call success p99=11.678649ms. Per-target measurement p99: replica-1=11.1789
 
 Local roots: `experiment-data/calibration/equal-direct-smoke-control-20261026`, `equal-direct-smoke-control-v2-20261026`, оба calibration_direct_<id>, `experiment-data/functional/equal-direct-verification-20261026`. Raw/manifests/SHA/plan/control/failed stdout-stderr сохранены; original fixture image tag восстановлен (`sha256:2790d9d7ad82f3211c2e858be8d8360336cbcc303bea423ede65faa36c630625`), ARR resources удалены. Independent backup=false по решению автора.
 
+Local catalog `experiment-data/manifests/t16-equal-direct-20261026.json`:110files/1 637 240bytes, SHA `03bc1188320ef9ee23a198af4ea46f98b28c5cb2bbbf82d7353ba2d6f0f5f9a6`. Entries, run SHA256SUMS и captured source bytes перепроверены. Catalog включает обе failed/controller попытки, accepted raw, independent audit record и test log; полный binary/application source proof не подменяется этим каталогом.
+
 Отдельно завершён fresh audit старого7th run97b9797e6d57:11250records PASS без новой нагрузки. Operator-stop control24.10 не переписан; старая18-run группа не объявляется completed.
 
 ## Остаток T16
