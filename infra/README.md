@@ -1,6 +1,6 @@
 # Функциональный контейнерный стенд T14
 
-Этот профиль проверяет ПО и наблюдаемость. Это не scientific run, не calibration/pilot и не замена registered main protocol. Main resolver/run/collect, fault timeline и seal T15 ещё не готовы. [ADR0008](../docs/adr/0008-functional-compose-stack.md).
+Этот профиль проверяет ПО и наблюдаемость. Это не scientific run, не calibration/pilot и не замена registered main protocol. Main resolver/run/collect, fault timeline, batch и seal реализованы; незавершённые критерии T14/T15 и scientific gates перечислены в [PROJECT_STATUS](../PROJECT_STATUS.md). Наличие этих компонентов не означает готовности основной серии. Исходное решение functional-профиля — [ADR0008](../docs/adr/0008-functional-compose-stack.md); отдельная калибровка — [calibration plan](../docs/architecture/calibration-plan.md).
 
 Из корня checkout, при работающем Docker engine и Linux/amd64 контейнерах:
 

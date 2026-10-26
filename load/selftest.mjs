@@ -3,6 +3,7 @@ import { parseStrictJSON, validatePlan, buildOptions, plannedIterations, mix64,
   workIdentity, nativeTiming, clientEvent, monotonicClientEvent, clientObservationFailure, summarize, producerAnchor, validateClockEndpoint, clockProbeAck, clockProbeHeaders } from './core.mjs';
 import { CLOCK_SOURCE, monotonicIdentity, monotonicAnchor, monotonicSummary, monotonicFailure } from './monotonic-core.mjs';
 import { monotonicProbeRequest, monotonicProbeAck, boundMonotonicAnchor, validateMonotonicClockEndpoint } from './monotonic-bound-core.mjs';
+import { validateEqualTargets, equalTarget } from './equal-direct-core.mjs';
 
 export const options = { vus: 1, iterations: 1 };
 
@@ -19,6 +20,15 @@ export function runSelfTests() {
     try { f(); } catch (_) { return; }
     throw new Error('invalid fixture accepted');
   }
+  const mapping = { kind: 'four_equal_direct_targets', targets: [1, 2, 3, 4].map(i => ({
+    replica_id: `replica-${i}`, endpoint: `http://replica-${i}:8080/v1/work` })) };
+  const targets = validateEqualTargets(mapping);
+  for (let i = 0; i < 12; i++) equal(equalTarget(targets, i).replica_id, `replica-${i % 4 + 1}`);
+  for (const index of [-1, .5, NaN, Number.MAX_SAFE_INTEGER + 1]) rejects(() => equalTarget(targets, index));
+  rejects(() => validateEqualTargets({ ...mapping, extra: true }));
+  rejects(() => validateEqualTargets({ ...mapping, targets: mapping.targets.slice(1) }));
+  rejects(() => validateEqualTargets({ ...mapping, targets: [...mapping.targets].reverse() }));
+  rejects(() => validateEqualTargets({ ...mapping, targets: mapping.targets.map(t => ({ ...t, endpoint: 'http://router:8080/v1/work' })) }));
   const p = { schema_version: 1, protocol_version: 2, run_id: 'synthetic_test_fixture',
     endpoint: 'http://127.0.0.1:8080/v1/work', workload_seed: '1001',
     profile: 'delay', response_bytes: 2, long_fraction: .05, index_offset: 0,

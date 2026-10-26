@@ -26,7 +26,7 @@ def cpu_set(value):
     return result
 
 
-def validate_inputs(replica,rate,seconds,warmup,vus,seed,replica_cpus,generator_cpus,ncpu,*,target_mode='replica',observe_generator=False,generator_cpu_quota=2):
+def validate_inputs(replica,rate,seconds,warmup,vus,seed,replica_cpus,generator_cpus,ncpu,*,target_mode='replica',observe_generator=False,generator_cpu_quota=2,allow_unlimited_cpu=False):
     cf.require(target_mode in ('replica','fast'),'invalid target mode')
     cf.require(type(observe_generator) is bool,'invalid observer option')
     cf.require(replica in ('replica-1','replica-2','replica-3','replica-4'),'invalid replica')
@@ -37,7 +37,8 @@ def validate_inputs(replica,rate,seconds,warmup,vus,seed,replica_cpus,generator_
     cf.require(type(vus) is int and 1<=vus<=2048,'invalid VU bound')
     cf.require(type(seed) is int and 0<=seed<2**64,'invalid seed')
     a,b=cpu_set(replica_cpus),cpu_set(generator_cpus)
-    cf.require(type(generator_cpu_quota) is int and 1<=generator_cpu_quota<=min(4,len(b)),'invalid generator CPU quota')
+    cf.require(type(allow_unlimited_cpu) is bool,'invalid CPU limit mode')
+    cf.require(type(generator_cpu_quota) is int and (0 if allow_unlimited_cpu else 1)<=generator_cpu_quota<=min(4,len(b)),'invalid generator CPU quota')
     cf.require(type(ncpu) is int and ncpu>0 and max(a|b)<ncpu,'guest CPU unavailable')
     cf.require(not a&b,'replica/generator guest CPU sets overlap')
 
@@ -144,7 +145,8 @@ def replica_command(replica,run_id,seed,mode):
 def projection(container):
     return dict(container_id=container['Id'],image_id=container['Image'],state=container['State'],
         labels=container['Config']['Labels'],command=container['Config']['Cmd'],entrypoint=container['Config']['Entrypoint'],
-        host_config={key:container['HostConfig'][key] for key in ('NanoCpus','CpusetCpus','Memory','ReadonlyRootfs')})
+        host_config={key:container['HostConfig'][key] for key in ('NanoCpus','CpuQuota','CpuPeriod','CpusetCpus','Memory','ReadonlyRootfs')},
+        gomaxprocs=[v for v in container['Config'].get('Env',[]) if v.startswith('GOMAXPROCS=')])
 
 
 def write_manifest(directory):
@@ -163,24 +165,38 @@ def write_manifest(directory):
 def run(args):
     mode=getattr(args,'target_mode','replica');observe=getattr(args,'observe_generator',False)
     generator_quota=getattr(args,'generator_cpu_quota',2)
+    equal=getattr(args,'equal_direct',False)
+    cf.require(type(equal) is bool,'invalid equal direct mode')
+    replica_quota=getattr(args,'replica_cpu_quota',1)
+    cf.require(type(replica_quota) is int and 0<=replica_quota<=len(cpu_set(args.replica_cpus)),'invalid replica CPU quota')
+    if equal:
+        from scripts import calibration_equal as ce
+        cf.require(bool(getattr(args,'monotonic_k6_binary',None)),'equal direct requires monotonic SDK')
+        cf.require(type(args.generator_gomaxprocs) is int and 1<=args.generator_gomaxprocs<=len(cpu_set(args.generator_cpus)),'invalid generator GOMAXPROCS')
     producer=None
     if getattr(args,'monotonic_k6_binary',None):
         from scripts import monotonic_direct
         producer=monotonic_direct.descriptor(args.monotonic_k6_binary)
     info=json.loads(cf.command(['docker','info','--format','{{json .}}']).stdout)
     validate_inputs(args.replica,args.rate,args.seconds,args.warmup,args.vus,args.seed,args.replica_cpus,args.generator_cpus,info['NCPU'],
-        target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota)
+        target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota,allow_unlimited_cpu=True)
     env,lock=cf.image_environment()
     nonce=uuid.uuid4().hex[:12];project='arr-functional-'+nonce;run_id='calibration_direct_'+nonce
     parent=cf.ROOT/'experiment-data'/'calibration';parent.mkdir(parents=True,exist_ok=True)
     directory=parent/run_id;directory.mkdir(mode=0o755)
     env.update(ARR_ARTIFACT_DIR=str(directory),ARR_BUILD_ID='fixture',ARR_RUN_ID=run_id,ARR_POLICY='round_robin',ARR_VARIANT='default')
     replica=args.replica
+    replicas=ce.REPLICAS if equal else (replica,)
     report=dict(kind='direct_replica_calibration_observation',schema_version=1,protocol_version=2,
         purpose='limited_generator_probe' if mode=='fast' else 'limited_calibration_probe',target_mode=mode,
         generator_headroom_verified=False,run_id=run_id,status='failed',failure_reason='not_completed',cleanup_verified=False,
         research_results=False,source_verified=False,resource_isolation_verified=False,precision_verified=False,independent_backup=False)
     if producer:report.update(clock_source=producer['clock_source'],producer_reference=producer)
+    sources=None
+    if equal:
+        report.update(kind='equal_direct_calibration_observation',target_assignment='global_work_index_modulo_four')
+        cf.write_json(directory/'equal-targets.json',ce.targets())
+        sources=ce.capture_sources(directory)
     cf.write_json(directory/'inputs.json',vars(args)|dict(target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota))
     cf.write_json(directory/'environment.json',{key:info.get(key) for key in ('ID','ServerVersion','OSType','Architecture','KernelVersion','NCPU','MemTotal','CgroupDriver','CgroupVersion')})
     cf.write_json(directory/'owner.json',dict(project=project,run_id=run_id,kind=report['kind'],research_results=False,environment=cf.captured_environment(env),images=lock,
@@ -193,9 +209,15 @@ def run(args):
     override={'services':{replica:dict(cpuset=args.replica_cpus,cpus=1,mem_limit='512m',environment={'GOMAXPROCS':'1'},
         command=replica_command(replica,run_id,args.seed,mode)),
         'generator':dict(cpuset=args.generator_cpus,cpus=generator_quota,mem_limit='2g')}}
+    for target in replicas:
+        override['services'][target]=dict(cpuset=args.replica_cpus,cpus=replica_quota,mem_limit='512m',environment={'GOMAXPROCS':'1'},
+            command=replica_command(target,run_id,args.seed,mode))
     if producer:
         override['services']['generator'].update(monotonic_direct.generator_override(producer))
         cf.write_json(directory/'producer-reference.json',producer)
+    if equal:
+        g=override['services']['generator'];g['environment'].update(ARR_EQUAL_DIRECT='1',ARR_EQUAL_TARGETS='/data/equal-targets.json',GOMAXPROCS=str(args.generator_gomaxprocs))
+        g['command'][-1]='/work/load/equal-direct-workload.mjs'
     cf.write_json(directory/'override.json',override)
     base=cf.compose_args(project)+['-f',str(directory/'override.json')]
     error=None;owned=False;clients=summary=None
@@ -203,12 +225,17 @@ def run(args):
         cf.require(not cf.inspect_project(project),'project already exists')
         owned=True
         capture(base+['config','--format','json'],env,directory,'compose-resolved',30)
-        capture(base+['up','-d','--no-build',replica],env,directory,'start',90)
-        binding=cf.command(base+['port',replica,'9081'],env).stdout.decode().strip()
-        cf.require(re.fullmatch(r'127\.0\.0\.1:\d+',binding),'unsafe admin binding')
-        admin='http://'+binding;cf.wait_http(admin+'/readyz',30)
-        cf.write_json(directory/'runtime-before.json',cf.get_json(admin+'/admin/v1/runtime'))
-        cf.write_json(directory/'settings-before.json',[projection(c) for c in cf.inspect_project(project)])
+        capture(base+['up','-d','--no-build',*replicas],env,directory,'start',90)
+        admins={}
+        for target in replicas:
+            binding=cf.command(base+['port',target,'9081'],env).stdout.decode().strip()
+            cf.require(re.fullmatch(r'127\.0\.0\.1:\d+',binding),'unsafe admin binding')
+            admins[target]='http://'+binding;cf.wait_http(admins[target]+'/readyz',30)
+        before={target:cf.get_json(admin+'/admin/v1/runtime') for target,admin in admins.items()}
+        cf.write_json(directory/'runtime-before.json',before if equal else before[replica])
+        settings=cf.inspect_project(project)
+        if equal:ce.verify_settings(settings,args)
+        cf.write_json(directory/'settings-before.json',[projection(c) for c in settings])
         raw=capture_generator(base+['run','--no-deps','--name',project+'-generator','generator'],env,directory,project+'-generator',
             args.warmup+args.seconds+45,observe=observe)
         if producer:
@@ -219,8 +246,11 @@ def run(args):
         with (directory/'client-events.jsonl').open('x',encoding='utf-8') as stream:
             for row in clients:stream.write(json.dumps(row,separators=(',',':'),allow_nan=False)+'\n')
         cf.write_json(directory/'generator-summary.json',summary)
-        cf.write_json(directory/'runtime-after.json',cf.get_json(admin+'/admin/v1/runtime'))
-        cf.write_json(directory/'settings-after.json',[projection(c) for c in cf.inspect_project(project)])
+        after={target:cf.get_json(admin+'/admin/v1/runtime') for target,admin in admins.items()}
+        cf.write_json(directory/'runtime-after.json',after if equal else after[replica])
+        settings=cf.inspect_project(project)
+        if equal:ce.verify_settings(settings,args,generator=True)
+        cf.write_json(directory/'settings-after.json',[projection(c) for c in settings])
     except BaseException as caught:error=caught
     finally:
         if producer:
@@ -229,18 +259,23 @@ def run(args):
                 report['producer_reference_error']=str(caught)
                 if error is None:error=caught
         try:
-            containers=[c for c in cf.inspect_project(project) if c['Config']['Labels'].get('com.docker.compose.service')==replica] if owned else []
-            if owned and error is None:cf.require(len(containers)==1,'missing replica at collection')
+            containers=[c for c in cf.inspect_project(project) if c['Config']['Labels'].get('com.docker.compose.service') in replicas] if owned else []
+            if owned and error is None:cf.require(len(containers)==len(replicas),'missing replica at collection')
             if containers:
-                capture(base+['stop','--timeout','10',replica],env,directory,'stop',30)
-                containers=[c for c in cf.inspect_project(project) if c['Config']['Labels'].get('com.docker.compose.service')==replica]
-                cf.require(len(containers)==1 and containers[0]['State']['ExitCode']==0,'replica did not drain')
-                raw=capture(['docker','logs',containers[0]['Id']],env,directory,'replica',30)
-                records=[json.loads(line) for line in raw.decode('utf-8').splitlines() if line.strip()]
+                capture(base+['stop','--timeout','10',*replicas],env,directory,'stop',30)
+                containers=[c for c in cf.inspect_project(project) if c['Config']['Labels'].get('com.docker.compose.service') in replicas]
+                if error is None:cf.require(len(containers)==len(replicas),'missing replica after drain')
+                cf.require(all(c['State']['ExitCode']==0 for c in containers),'replica did not drain')
+                streams={}
+                for c in containers:
+                    target=c['Config']['Labels']['com.docker.compose.service']
+                    raw=capture(['docker','logs',c['Id']],env,directory,target if equal else 'replica',30)
+                    streams[target]=[json.loads(line) for line in raw.decode('utf-8').splitlines() if line.strip()]
                 if clients is not None and error is None:
                     options=dict(run_id=run_id,replica=replica,warmup=args.warmup,seconds=args.seconds,include_spans=mode=='fast')
                     if producer:options['clock_source']=producer['clock_source']
-                    report.update(direct_summary(clients,records,summary,**options))
+                    if equal:report.update(ce.equal_summary(clients,streams,summary,run_id=run_id,warmup=args.warmup,seconds=args.seconds))
+                    else:report.update(direct_summary(clients,streams[replica],summary,**options))
                     report.update(status='observed',failure_reason=None)
         except BaseException as caught:
             report['collection_error']=str(caught)
@@ -255,6 +290,11 @@ def run(args):
             try:monotonic_direct.recheck(producer)
             except BaseException as caught:
                 report['producer_reference_error']=str(caught)
+                if error is None:error=caught
+        if equal:
+            try:ce.recheck_sources(sources)
+            except BaseException as caught:
+                report['adapter_source_error']=str(caught)
                 if error is None:error=caught
         if error is not None:report.update(status='failed',failure_reason=type(error).__name__+': '+str(error))
         cf.write_json(directory/'report.json',report);write_manifest(directory)
@@ -272,6 +312,7 @@ def main():
     parser.add_argument('--target-mode',choices=('replica','fast'),default='replica')
     parser.add_argument('--observe-generator',action='store_true')
     parser.add_argument('--generator-cpu-quota',type=int,default=2)
+    parser.add_argument('--replica-cpu-quota',type=int,default=1,help='0 explicitly disables CPU bandwidth quota; default remains 1')
     parser.add_argument('--monotonic-k6-binary',help='opt-in custom Linux executable with completed SDK report.json/SHA')
     run(parser.parse_args())
 
