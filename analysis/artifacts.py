@@ -18,6 +18,7 @@ OUTPUT_BYTES=256<<20
 DEFAULTS=dict(max_events_per_batch=200000,max_files_per_batch=10000,max_bytes_per_batch=1<<30,
     max_total_bytes=16<<30,resamples=10000,seed=91001)
 FILES=('analysis.json','inputs.json')
+CALIBRATION_DEFAULTS=dict(max_bytes_per_run=1<<30,max_total_bytes=4<<30,max_records_per_run=1000000)
 
 
 def _disjoint(a,b): return not (a.is_relative_to(b) or b.is_relative_to(a))
@@ -100,6 +101,10 @@ def publish_analysis(inputs,destination,*,max_output_bytes=OUTPUT_BYTES,**option
     result=analyze_batches(items,**options)
     provenance=dict(schema_version=1,protocol_version=2,kind='descriptive_analysis_inputs',research_results=False,
         batches=_jsonable(items),analysis_options=options,analyzer=sources)
+    return _publish_result(result,provenance,destination,max_output_bytes,sources,lambda:_guard_inputs(items,result,options))
+
+
+def _publish_result(result,provenance,destination,max_output_bytes,sources,guard):
     with tempfile.TemporaryDirectory(prefix='.arr-analysis-',dir=destination.parent) as temporary:
         stage=Path(temporary)/'artifact';stage.mkdir(mode=0o700);total=0;hashes=[]
         for name,value in zip(FILES,(result,provenance)):
@@ -108,10 +113,46 @@ def publish_analysis(inputs,destination,*,max_output_bytes=OUTPUT_BYTES,**option
         with (stage/'checksums.sha256').open('xb') as stream:
             stream.write(checksums);stream.flush();os.fsync(stream.fileno())
         verify_analysis(stage,max_bytes=max_output_bytes);sync_directory(stage)
-        _guard_inputs(items,result,options)
+        guard()
         require(_sources()==sources,'analyzer sources changed before publication')
         publish_directory(stage,destination);sync_directory(destination.parent)
     return result
+
+
+def publish_calibrations(inputs,destination,*,max_output_bytes=OUTPUT_BYTES,**options):
+    from analysis.calibration_inputs import read_calibration,calibration_inventory
+    require(isinstance(inputs,(list,tuple)) and 1<=len(inputs)<=32,'expected1-32calibration descriptors')
+    require(options.keys()<=CALIBRATION_DEFAULTS.keys(),'unknown calibration analysis option')
+    options=CALIBRATION_DEFAULTS|options
+    require(all(type(v) is int and 1<=v<=CALIBRATION_DEFAULTS[k] for k,v in options.items()),'invalid calibration analysis bounds')
+    require(type(max_output_bytes) is int and 1<=max_output_bytes<=1<<30,'invalid output bound')
+    destination=Path(destination).absolute();require(not destination.exists() and not destination.is_symlink(),'analysis destination must be fresh')
+    for parent in (destination.parent,*destination.parent.parents):_directory(parent)
+    roots=[]
+    for item in inputs:
+        require(isinstance(item,dict) and set(item)=={'root'},'expected raw calibration root, not cached report')
+        root=Path(item['root']).absolute()
+        require(_disjoint(root,destination) and _disjoint(root.resolve(),destination.resolve()),'analysis destination overlaps calibration raw')
+        roots.append(root)
+    require(len(set(p.resolve() for p in roots))==len(roots),'duplicate calibration root')
+    sources=_sources();records=[];total=0
+    for root in roots:
+        value=read_calibration(root,max_bytes=min(options['max_bytes_per_run'],options['max_total_bytes']-total),
+            max_records=options['max_records_per_run'])
+        total+=value['input_bytes'];require(total<=options['max_total_bytes'],'aggregate calibration byte bound')
+        records.append(value)
+    require(len({r['run_id'] for r in records})==len(records),'duplicate calibration run identity')
+    result=dict(schema_version=1,protocol_version=2,kind='observed_calibration_calculation',scope='descriptive_calibration',
+        research_results=False,h1_eligible=False,h2_eligible=False,h3_eligible=False,precision_evidence_verified=False,
+        source_verified=False,qualified_capacity=False,scientific_conclusion=None,input_bytes=total,calibrations=records)
+    provenance=dict(schema_version=1,protocol_version=2,kind='descriptive_analysis_inputs',research_results=False,
+        calibrations=[dict(root=str(p)) for p in roots],analysis_options=options,analyzer=sources)
+    def guard():
+        for root,value in zip(roots,records):
+            current=calibration_inventory(root,max_bytes=options['max_bytes_per_run'])
+            require(hashlib.sha256(index_bytes(current)).hexdigest()==value['input_inventory_sha256'],
+                'calibration raw changed before publication')
+    return _publish_result(result,provenance,destination,max_output_bytes,sources,guard)
 
 
 def verify_analysis(root,*,max_bytes=OUTPUT_BYTES):
@@ -128,11 +169,19 @@ def verify_analysis(root,*,max_bytes=OUTPUT_BYTES):
     analysis,inputs=documents
     require(all(type(d[k]) is int for d in documents for k in ('schema_version','protocol_version')) and
         analysis['schema_version']==inputs['schema_version']==1 and analysis['protocol_version']==inputs['protocol_version']==2 and
-        analysis['kind']=='observed_primary_batch_calculation' and analysis['scope']=='descriptive_functional' and
+        (analysis['kind'],analysis['scope']) in (('observed_primary_batch_calculation','descriptive_functional'),
+            ('observed_calibration_calculation','descriptive_calibration')) and
         inputs['kind']=='descriptive_analysis_inputs' and inputs['research_results'] is False and
         all(analysis[k] is False for k in ('research_results','h1_eligible','h2_eligible','h3_eligible','precision_evidence_verified')) and
         analysis['scientific_conclusion'] is None,'invalid stored analysis header/science flags')
-    require(isinstance(inputs['batches'],list) and 1<=len(inputs['batches'])<=128 and
-        set(inputs['analysis_options'])==set(DEFAULTS),'invalid stored inputs')
+    calibration=analysis['kind']=='observed_calibration_calculation';name='calibrations' if calibration else 'batches'
+    require(isinstance(inputs[name],list) and 1<=len(inputs[name])<=(32 if calibration else 128) and
+        set(inputs['analysis_options'])==set(CALIBRATION_DEFAULTS if calibration else DEFAULTS),'invalid stored inputs')
+    if calibration:
+        require(analysis['source_verified'] is False and analysis['qualified_capacity'] is False and
+            isinstance(analysis['calibrations'],list) and len(analysis['calibrations'])==len(inputs[name]),'invalid calibration analysis flags/records')
+        require(all(isinstance(r,dict) and all(r[k] is False for k in ('source_verified','precision_verified',
+            'resource_enforcement_verified','qualified_capacity','research_results')) for r in analysis['calibrations']),
+            'invalid calibration record approval flags')
     return dict(status='storage_only',research_results=False,scientific_eligibility_verified=False,
         analysis_sha256=hashes[0].split()[0],inputs_sha256=hashes[1].split()[0],bytes=total+len(checksum))

@@ -74,6 +74,7 @@ def _render(stage,data,source_hash,label,output_bound):
     def figure(width,height):
         fig=Figure(figsize=(width,height));FigureCanvasAgg(fig);return fig
     with mpl.rc_context({'font.family':'DejaVu Sans','axes.spines.top':False,'axes.spines.right':False,'text.usetex':False,'text.parse_math':False}):
+        _capacity_figures(data,figure,save)
         _event_figures(data,figure,save)
         _secondary_figures(data,figure,save)
         _class_figures(data,figure,save)
@@ -224,6 +225,31 @@ def verify_figures(root,*,max_bytes=LIMIT):
     require({p.name for p in files}==expected,'figure catalog/member mismatch')
     return dict(status='storage_only',research_results=False,scientific_eligibility_verified=False,bytes=total,
         catalog_sha256=hashlib.sha256(_read(root/'figures.json',max_bytes)).hexdigest())
+
+
+def _capacity_figures(data,figure,save):
+    rows=data['tables']['V01']
+    for key in sorted({r['series_key'] for r in rows if r['plottable']}):
+        selected=sorted([r for r in rows if r['series_key']==key and r['plottable']],key=lambda r:(r['offered_rps'],r['run_id']))
+        fig=figure(16,5.5);axes=fig.subplots(1,3);x=[r['offered_rps'] for r in selected]
+        for ax,name,label in zip(axes,('goodput_rps','full_call_p99_ms','error_fraction'),
+            ('Successful cohort goodput, rps','Success full-call p99, ms','Errors, percent')):
+            points=[r for r in selected if r[name] is not None]
+            if points:ax.plot([r['offered_rps'] for r in points],[r[name]*(100 if name=='error_fraction' else 1) for r in points],'o',color='#0072B2')
+            else:ax.text(.5,.5,'No successful latency sample',ha='center',transform=ax.transAxes)
+            ax.set_xlabel('Offered measurement requests/s');ax.set_ylabel(label);ax.grid(alpha=.2)
+            heights=[r[name]*(100 if name=='error_fraction' else 1) for r in points]
+            if name=='goodput_rps':heights.extend(x)
+            ax.set_ylim(0,max(heights,default=0)*1.08 or 1)
+        axes[0].plot(x,x,'--',color='gray',label='offered reference');axes[0].legend(fontsize=8)
+        contexts=[c for c in data['contexts'] if c['run_id'] in {r['run_id'] for r in selected}]
+        path=selected[0]['path_kind'];methods=','.join(sorted({c.get('algorithm','')+'/'+c.get('variant','default') for c in contexts}))
+        targets=','.join(sorted({r['target_label'] for r in selected}))
+        fig.suptitle(f'V01 {path} | {methods} | {targets} | separate run markers | n={len(selected)}')
+        fig.tight_layout(rect=(0,.22,1,.94))
+        profiles=','.join(sorted({r['profile'] for r in selected}));sizes=','.join(str(n) for n in sorted({r['N'] for r in selected}))
+        save(fig,'V01-capacity-'+key,'V01','Path='+path+'; profile='+profiles+'; N='+sizes+'; controlled series '+key+
+            '. No interpolation, pooled p99, CI, onset or qualified C_ref. Exact run IDs/config/raw hashes: SVG metadata and tables.json.',contexts)
 
 
 def _event_figures(data,figure,save):
