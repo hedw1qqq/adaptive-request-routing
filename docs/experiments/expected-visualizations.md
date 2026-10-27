@@ -1,8 +1,8 @@
 # План визуализаций и угрозы валидности
 
-Графики строятся только после получения данных. Иллюстративные или искусственные curves нельзя включать в результаты без явной метки. Сейчас рисунки с результатами отсутствуют.
+Графики строятся только после получения данных. Иллюстративные или искусственные curves нельзя включать в результаты без явной метки. Доступны описательные calibration/functional exports; confirmatory scientific figures/results ещё не получены.
 
-Реализованы общий deterministic SVG/PNG/CSV publisher и10adapters V02–V07/V09–V12 по [ADR0045](../adr/0045-descriptive-figure-artifacts.md), [ADR0046](../adr/0046-raw-event-figure-inputs.md), [ADR0048](../adr/0048-secondary-analysis-figures.md); [secondary verification](../development/t17-secondary-verification.md). Synthetic/functional samples помечены явно, scientific figures/results не получены. V01/V08 ещё not_implemented; это открытые requirements, не «нет данных» и не завершённый T17. V07 unavailable rows остаются таблицей без пустой картинки/marker0; missing nominal blocks не получают subset CI.
+Реализованы общий deterministic SVG/PNG/CSV publisher и11adapters V01–V07/V09–V12 по [ADR0045](../adr/0045-descriptive-figure-artifacts.md), [ADR0046](../adr/0046-raw-event-figure-inputs.md), [ADR0048](../adr/0048-secondary-analysis-figures.md), [ADR0063](../adr/0063-capacity-analysis-adapter.md). [V01 verification](../development/t17-capacity-verification.md), [secondary verification](../development/t17-secondary-verification.md). Synthetic/functional/calibration samples помечены явно. V08 ещё not_implemented; complete eligibility и clean independent reproduction остаются открытыми. V01 не интерполирует onset/C_ref и не объединяет p99; unavailable rows остаются в таблице. V07 unavailable rows остаются таблицей без пустой картинки/marker0; missing nominal blocks не получают subset CI.
 
 | ID | График / таблица | Оси, разбиение и назначение |
 |---|---|---|

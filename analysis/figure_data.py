@@ -2,13 +2,15 @@
 import hashlib
 import math
 from copy import deepcopy
+from urllib.parse import urlsplit
 
 from analysis.run_inputs import CORE
+from analysis.contrasts import _parts
 from scripts.artifact_retention import index_bytes
 from scripts.validate_contracts import require
 
-PENDING={'V01':'calibration_adapter_not_implemented','V08':'overhead_adapter_not_implemented'}
-SUPPORTED=('V02','V03','V04','V05','V06','V07','V09','V10','V11','V12')
+PENDING={'V08':'overhead_adapter_not_implemented'}
+SUPPORTED=('V01','V02','V03','V04','V05','V06','V07','V09','V10','V11','V12')
 ENDPOINTS={'H1':('violation_difference','log_goodput_ratio','error_difference'),
     'H2':('log_native_ratio','log_native_conservative_ratio','error_difference'),
     'H3':('violation_difference','log_goodput_ratio','error_difference')}
@@ -28,6 +30,7 @@ def _append(rows,row):
 
 
 def extract_tables(report):
+    if report.get('kind')=='observed_calibration_calculation':return _calibration_tables(report)
     require(report['kind']=='observed_primary_batch_calculation' and report['research_results'] is False and
         report['scientific_conclusion'] is None,'expected descriptive analysis, not an approval input')
     tables={i:[] for i in SUPPORTED};contexts=[];seen=set();nominal=set();scheduled=True
@@ -49,6 +52,7 @@ def extract_tables(report):
                 normalized_config_sha256=hashlib.sha256(index_bytes(cfg)).hexdigest())
             contexts.append(context)
             common={k:context[k] for k in ('run_id','profile','scenario','algorithm','variant','selected')}
+            _append(tables['V01'],_primary_capacity(batch['batch_id'],common,c,cfg))
             event_data=c.get('event_series')
             if event_data and event_data['status']=='calculated':
                 _event_tables(tables,common,event_data,cfg)
@@ -126,6 +130,72 @@ def extract_tables(report):
         assigned_runs=len(assigned),core_pass=sum(v=='pass' for v in assigned.values()),core_fail=sum(v=='fail' for v in assigned.values()),
         core_unavailable=sum(v=='unavailable' for v in assigned.values()),attempt_slots=len(tables['V11'])),
         research_results=False,scientific_eligibility_verified=False)
+
+
+def _capacity_metrics(measurement):
+    if measurement is None:
+        return dict(actual_send_rps=None,goodput_rps=None,full_call_p99_ms=None,error_fraction=None,slo_violation_fraction=None,
+            sent=None,success=None,error=None,p99_null_reason='calculation_unavailable')
+    _parts(measurement);counts=measurement['counts'];window=measurement['window'];duration=window['end_ns']-window['start_ns']
+    p99=measurement['full_call_success']['p99_ns'];sent=counts['sent']
+    return dict(actual_send_rps=sent*1000000000/duration,goodput_rps=counts['success']*1000000000/duration,
+        full_call_p99_ms=None if p99 is None else p99/1000000,error_fraction=None if not sent else counts['error']/sent,
+        slo_violation_fraction=None if not sent else counts['slo_violations']/sent,sent=sent,success=counts['success'],error=counts['error'],
+        p99_null_reason=measurement['full_call_success']['null_reason'])
+
+
+def _primary_capacity(batch_id,common,calculation,config):
+    resolution=calculation['resolution'];plan=resolution['load_plan'];stages=config['arrivals']['stages']
+    endpoint=plan.get('endpoint');origin=urlsplit(endpoint) if isinstance(endpoint,str) else None
+    path='router' if origin is not None and origin.hostname=='router' and origin.path=='/v1/work' else 'unattested_endpoint'
+    states=config.get('initial_states',[])
+    healthy=not config.get('events') and all(s['state']==dict(available=True,service_multiplier=1,fail_probability=0) for s in states)
+    known=path=='router' and len(stages)==1 and stages[0].get('transition')=='hold' and healthy and config['workload']['distribution']=='deterministic'
+    controlled=deepcopy(config)
+    for key in ('experiment_id','seeds'):controlled.pop(key,None)
+    controlled['arrivals'].pop('start_rate_rps',None)
+    for stage in controlled['arrivals']['stages']:stage.pop('rate_rps',None)
+    controlled.get('observations',{}).pop('seed',None)
+    measurement=calculation['measurement']
+    row=common|dict(source_kind='primary_batch',batch_id=batch_id,path_kind=path,target_label=path,N=config['replicas']['count'],
+        demand_mode=config['workload']['profile'],series_key=hashlib.sha256(index_bytes(dict(batch_id=batch_id,config=controlled,
+            warmup_ns=None if measurement is None else measurement['window']['start_ns']))).hexdigest(),
+        offered_rps=stages[0]['rate_rps'] if known else None,plottable=known and common['selected'] and measurement is not None,
+        null_reason=None if known and common['selected'] and measurement is not None else 'unselected_or_not_constant_healthy_router_profile',
+        raw_inventory_sha256=calculation['input_inventory_sha256'],qualified_capacity=False)
+    return row|_capacity_metrics(measurement if row['plottable'] else None)
+
+
+def _calibration_tables(report):
+    require(report['scope']=='descriptive_calibration' and report['research_results'] is False and
+        report['qualified_capacity'] is False and report['scientific_conclusion'] is None,'invalid calibration figure header')
+    tables={i:[] for i in SUPPORTED};contexts=[];seen=set()
+    require(isinstance(report['calibrations'],list) and 1<=len(report['calibrations'])<=32,'calibration figure run bound')
+    for record in report['calibrations']:
+        require(record['run_id'] not in seen and record['source_verified'] is record['precision_verified'] is
+            record['resource_enforcement_verified'] is record['qualified_capacity'] is record['research_results'] is False,
+            'invalid calibration identity/approval flags');seen.add(record['run_id'])
+        key=record['series_key']
+        require(isinstance(key,str) and len(key)==64 and all(c in '0123456789abcdef' for c in key) and
+            record['path_kind'] in ('direct_single','direct_equal') and type(record['N']) is int and
+            record['N']==(4 if record['path_kind']=='direct_equal' else 1) and
+            type(record['offered_rps']) is int and 1<=record['offered_rps']<=4000,'invalid calibration series/path/rate')
+        selected=record['status']=='calculated';m=record['measurement']
+        require(selected==(m is not None),'calibration availability mismatch')
+        row={k:record[k] for k in ('run_id','path_kind','target_label','N','profile','demand_mode','series_key','offered_rps',
+            'status','null_reason','warmup_seconds','measurement_seconds','connection_rate_rps','clock_source')}
+        row.update(source_kind='auxiliary_calibration',plottable=selected,qualified_capacity=False,
+            raw_inventory_sha256=record['input_inventory_sha256'],input_config_sha256=record['inputs_sha256'])
+        for key in ('planned','actual','terminal','dropped_iterations'):
+            row['global_'+key]=None if record['generator_counts'] is None else record['generator_counts'][key]
+        _append(tables['V01'],row|_capacity_metrics(m))
+        contexts.append(dict(run_id=record['run_id'],profile=record['profile'],scenario='auxiliary_calibration',
+            algorithm=record['path_kind'],N=record['N'],selected=selected,series_key=record['series_key'],
+            input_config_sha256=record['inputs_sha256'],raw_inventory_sha256=record['input_inventory_sha256'],
+            source_verified=False,resource_enforcement_verified=False))
+    return dict(tables=tables,contexts=contexts,pending=dict(PENDING),validity_counts=dict(
+        assigned_runs=len(seen),calculated_runs=sum(r['plottable'] for r in tables['V01']),
+        unavailable_runs=sum(not r['plottable'] for r in tables['V01'])),research_results=False,scientific_eligibility_verified=False)
 
 
 def _event_tables(tables,common,data,config):

@@ -116,7 +116,16 @@ Output должен быть новым и находиться вне raw/evide
 .venv/Scripts/python.exe -m analysis verify-figures --input tmp/figures-new
 ```
 
-Доступны 10 adapters: V02–V07 и V09–V12. V03–V05 используют raw events; V06 сохраняет заданную E09 α и фактическую measurement rate; V09 показывает только проверенные matched exploratory effects. Все12IDs входят в catalog; V01/V08 остаются not_implemented. Missing values не заменяются curves/zero, неполный nominal sample не получает aggregate CI. PNG/SVG/CSV и source hashes публикуются в новом каталоге; для synthetic inputs обязательно указывать `SYNTHETIC TEST DATA`. Render/storage verification не подтверждает scientific eligibility. [Проверки/остаток](docs/development/t17-secondary-verification.md).
+Доступны 11 adapters: V01–V07 и V09–V12. V01 показывает offered rate против goodput/successful full-call p99/errors отдельными точками; direct и router, разные resource/timing profiles разделены. V03–V05 используют raw events; V06 сохраняет заданную E09 α и фактическую measurement rate; V09 показывает только проверенные matched exploratory effects. Все12IDs входят в catalog; V08 остаётся not_implemented. Missing values не заменяются curves/zero, неполный nominal sample не получает aggregate CI. PNG/SVG/CSV и source hashes публикуются в новом каталоге; для synthetic inputs обязательно указывать `SYNTHETIC TEST DATA`. Render/storage verification не подтверждает scientific eligibility. [Проверки/остаток](docs/development/t17-secondary-verification.md).
+
+Для auxiliary direct/equal calibration raw без execution receipt используется отдельный offline reader по [ADR0063](docs/adr/0063-capacity-analysis-adapter.md). Создайте descriptor `{"calibrations":[{"root":"../calibration/raw-directory"}]}`; path считается относительно descriptor file. Не подставляйте cached report вместо raw tree.
+
+```text
+.venv/Scripts/python.exe -m analysis calibrations --inputs experiment-data/analysis/calibration-inputs.json --output experiment-data/analysis/calibration-new
+.venv/Scripts/python.exe -m analysis figures --input experiment-data/analysis/calibration-new --output experiment-data/analysis/calibration-figures-new --data-label "DESCRIPTIVE CALIBRATION DATA"
+```
+
+Reader повторно проверяет manifest/SHA, сохранённый план, producer/client/physical records и расчёт measurement cohort. Failed/legacy/quality-invalid observations сохраняются unavailable. Ни один путь не назначает C_ref, не подтверждает metrology/source/resource gates и не запускает Docker или HTTP. [Проверки V01](docs/development/t17-capacity-verification.md).
 
 ## Честность и воспроизводимость
 
