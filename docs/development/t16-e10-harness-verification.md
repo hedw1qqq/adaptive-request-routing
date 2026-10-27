@@ -14,6 +14,7 @@ Go ns/op/B/op/allocs/op и existing Pick WaitDuration/op сохраняются.
 - Полный `go test -race ./routing -count=1` PASS; `go vet ./routing` PASS.
 - Cross-compiled актуальным Go1.27.2 Windows test executable, реально исполнены3focused tests на Windows — PASS.
 - **Functional smoke, не performance samples:** Linux/Windows `-benchtime=1x -cpu=4`,18cells на каждой платформе, всего18cycles/platform. Exit0, exact names/N/C/unit grid и metric omission проверены. Значения ns/op/CPU/alloc в этих stdout не интерпретировать: startup/sampling overhead и единственная операция не дают приемлемой performance estimate.
+- Go CI job дополнен тем же одноцикловым Linux smoke, с явной меткой not performance evidence; результат exact PR head проверяется отдельно, локальный PASS не приписывается CI.
 - Local ignored proof `experiment-data/functional/e10-harness-20261028`:9payloads/13,269bytes, captured working source files, logs/report/manifest/SHA. Manifest SHA256 `5d8442729989fcfb9c954def49da98a15b56384d3c070b5c06de17e228ce1b64`; entries rehashed. Это partial source capture, не full provenance qualification; performance_sample=false, formal E10 samples=0, research_results=false.
 
 Первый запуск Windows binary получил неверно разобранный PowerShell flag `-test.run`: usage/error сохранён в tmp/e10-windows-focused-20261028.log. Повтор с literal quoted `-test.run=E10` прошёл; это ошибка invocation, не выполненный benchmark sample.
