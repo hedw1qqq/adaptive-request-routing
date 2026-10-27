@@ -347,6 +347,20 @@ jobs:
               monotonic_k6_binary=str(Path('experiment-data/k6-clock-ci/k6-clock-spike').absolute())))
           check(Path('experiment-data/calibration') / report['run_id'])
           PY
+      - name: Staged equal-direct warmup and independent replay (functional only)
+        run: |
+          python3 - <<'PY'
+          from argparse import Namespace
+          from pathlib import Path
+          from scripts.calibration_direct import run
+          from tests.equal_direct_check import check
+          report = run(Namespace(replica='replica-1', equal_direct=True, rate=40, seconds=10,
+              warmup=30, connection_rate=12, vus=8, seed=1001, replica_cpus='0', generator_cpus='1',
+              replica_cpu_quota=0, generator_cpu_quota=0, generator_gomaxprocs=1,
+              target_mode='replica', observe_generator=False,
+              monotonic_k6_binary=str(Path('experiment-data/k6-clock-ci/k6-clock-spike').absolute())))
+          check(Path('experiment-data/calibration') / report['run_id'])
+          PY
       - name: Actual SDK native source, conditional timeline and cancellation (not calibration)
         run: |
           ARR_MONOTONIC_K6_BINARY="$GITHUB_WORKSPACE/experiment-data/k6-clock-ci/k6-clock-spike" ARR_MONOTONIC_NATIVE_FIXTURE_DIR="$RUNNER_TEMP/monotonic-native-fixture" go test -race ./internal/experiment -run '^TestMonotonicNativeProducerLive$' -count=1 -v

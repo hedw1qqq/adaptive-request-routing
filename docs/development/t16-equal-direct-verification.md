@@ -39,7 +39,7 @@ Local catalog `experiment-data/manifests/t16-equal-direct-20261026.json`:110file
 | 1000 | 9999 / 9999 / 0 | 10.895186 | 11.351527 | 11.497934 | 0% | 0% |
 | 1600 | 16000 / 15232 / 768 | 173.971027 | 179.165556 | 181.083294 | 4.8% | 100% |
 
-Measurement cohort [10s,20s), including terminal completion after the window. Один actual send на границе первого окна исключён из measurement, но сохранён в global accounting. Quantiles — nearest rank из успешных full-call intervals; ошибки показаны отдельно. Goodput успешных запросов999.9/1523.2rps; он не означает выполнение latency SLO. На1600rps вся measurement cohort нарушила SLO100ms, включая768errors. Overload outcomes сохранены, не являются дефектом accounting и не повторялись автоматически.
+Measurement cohort [10s,20s), including terminal completion after the window.9999actual sends первого measurement окна — наблюдаемый count, не доказательство ровно одного boundary event: последующая проверка27.10 обнаружила6actual sends с offset≥20s у1000rps и8у1600rps; они и warmup requests сохранены в global accounting. Quantiles — nearest rank из успешных full-call intervals; ошибки показаны отдельно. Goodput успешных запросов999.9/1523.2rps; он не означает выполнение latency SLO. На1600rps вся measurement cohort нарушила SLO100ms, включая768errors. Overload outcomes сохранены, не являются дефектом accounting и не повторялись автоматически.
 
 Run IDs: `calibration_direct_72a0d9dc62a9` и `calibration_direct_357a8cdd6f95`. Control/plan/driver/audit streams: `experiment-data/calibration/equal-direct-two-point-control-20261026`. Статус completed2, alias restoration и independent live cleanup подтверждены. All adapter source hashes сохранились. Source/precision/isolation/headroom/final-resource qualification не повышалась.
 
@@ -62,6 +62,14 @@ Primary export `experiment-data/analysis/equal-direct-two-point-v2-20261026`: an
 Совместный export пяти точек `experiment-data/analysis/equal-direct-intermediate-20261026` проверяет report/raw hashes, совпадение общих inputs и source hashes между группами. Acquisition order1000,1600,1400,1500,1550 сохранён; на графике точки отсортированы по offered rate. CSV/analysis.json/PNG/SVG/recipe/SHA256SUMS сохранены; PNG просмотрен. График показывает p50/p95/p99, errors/SLO violations и successful goodput без интерполяции измерений. Квантили разных прогонов не усредняются, CI не строится.
 
 Наблюдаемый pass1500/fail1550 даёт gap(1550−1500)/1500=3.33%, но это **не квалифицированная граница и не C_ref**: n1/rate, длительность/прогрев/headroom ещё не приняты. Не использовать результаты для H1/H2/H3. Перенос на router/main profile не доказан. Local catalog `experiment-data/manifests/t16-equal-direct-intermediate-20261027.json`:176files/147,598,171bytes, SHA `4f1094e36eaf6a1e13a394a7b9fde61ca9478df49acbaca72f3596de8556439d`; entries перепроверены. Каталог ссылается на неизменённый предыдущий131-file catalog. Raw остаются вне Git; independent backup=false.
+
+## Диагностика прогрева27.10
+
+Offline one-second send cohorts из тех же hashed raw сохранены в `experiment-data/analysis/equal-direct-window-diagnostic-20261027`: bins.csv/analysis.json/recipe/SHA, figure PNG/SVG/manifest/SHA. Использован existing nearest_rank; completion после bin включается, p99 bins не усредняются. PNG просмотрен. Raw/report hashes сверены с первоначальным export и не изменялись; новых запросов к стенду нет.
+
+У1500rps median первой/последней секунды measurement=75.327905/21.459745ms, range[21.459745,75.327905]ms. Следовательно, эта measurement cohort не подтверждает установившийся режим; причина transient этим наблюдением не доказана. У1000/1400rps соответствующие ranges[10.865823,10.920109]/[11.011569,11.049532]ms. Формальный критерий трёх10s warmup bins нельзя заменять этими1s diagnostics. Outside [0s,20s) находятся6/8/6/8/8actual sends соответственно1000/1400/1500/1550/1600rps; все остаются в raw/global accounting, а не переносятся в measurement.
+
+Следующий шаг — [explicit staged warmup](../architecture/direct-calibration-warmup-plan.md):30s connection при450rps,60s при target1500/1550, затем30s measurement. Это новый timing profile, старые quantiles с ним не объединять. C_ref, достаточность90s, headroom и precision остаются непройденными до фактических проверок. Optional CLI/hosted fixture описаны в плане; readiness для локальных measurements ещё не получена.
 
 ## Остаток T16
 

@@ -27,8 +27,17 @@ def check(root):
     assert read('equal-targets.json')==ce.targets()
     plan=read('load-plan.json');validate_document('load-plan',plan)
     assert plan['run_id']==report['run_id'] and plan['index_offset']==0 and plan['workload_seed']==str(inputs['seed'])
-    assert plan['start_rate_rps']==inputs['rate'] and plan['preallocated_vus']==plan['max_vus']==inputs['vus']
-    assert plan['stages']==[dict(duration_ms=(inputs['warmup']+inputs['seconds'])*1000,target_rate_rps=inputs['rate'])]
+    assert plan['preallocated_vus']==plan['max_vus']==inputs['vus']
+    connection=inputs.get('connection_rate')
+    if connection is None:
+        assert plan['start_rate_rps']==inputs['rate']
+        assert plan['stages']==[dict(duration_ms=(inputs['warmup']+inputs['seconds'])*1000,target_rate_rps=inputs['rate'])]
+    else:
+        assert type(connection) is int and 1<=connection<=inputs['rate'] and 30<=inputs['warmup']<=90
+        expected=[dict(duration_ms=30000,target_rate_rps=connection)]
+        if connection!=inputs['rate']:expected.append(dict(duration_ms=0,target_rate_rps=inputs['rate']))
+        expected.append(dict(duration_ms=(inputs['warmup']-30+inputs['seconds'])*1000,target_rate_rps=inputs['rate']))
+        assert plan['start_rate_rps']==connection and plan['stages']==expected
     assert all(row['work_class']==expected_work_class(plan['workload_seed'],row['work_index'],plan['long_fraction']) for row in clients)
     assert anchor==read('producer-monotonic-origin.json') and summary==read('generator-summary.json')
     assert clients==[json.loads(s) for s in (root/'client-events.jsonl').read_text('utf-8').splitlines()]
