@@ -22,6 +22,6 @@ Test regression до исправления воспроизвёл100повто�
 
 Fresh `tests.equal_direct_check` на всех30,000events того же retained run: PASS,33.688810s, report SHA `4272b4a7837b85d8ac56123cebaac19619b5aa0dff1fce56dfa5fac4339a0f30` совпал, hashes всех исходных files до/после совпали. Старый control/report не переписаны, source snapshots той measurement-группы содержат прежний validator. Re-audit — новое отдельное evidence, не подмена source history.
 
-Полный Python suite:416tests PASS/3Windows skips; WSL focused schema/contracts/equal-direct:27PASS. Логи, before/after validator bytes, regression test, manifest и SHA256SUMS сохранены вместе с profile. Hosted checks проверять по exact PR commit; локальный PASS не заменяет CI.
+Полный Python suite:416tests PASS/3Windows skips; WSL focused schema/contracts/equal-direct:27PASS. Логи, before/after validator bytes, regression test, manifest и SHA256SUMS сохранены вместе с profile. PR39 merged5ff54e1 после exactc546876 CI40503287354:go/schemas/container-functional все SUCCESS; merge CI40570941660 проверяется отдельно. Локальный PASS не заменяет CI.
 
 Это один before/after instrumented sample, не оценка всей серии и не benchmark алгоритмов. Время зависит от cache состояния host/DrvFs и profiler overhead; полного baseline whole-audit тайминга для причинного сравнения нет. Надёжное инженерное свидетельство — устранение per-event file opens и сохранение валидации. C_ref/accuracy/host isolation/scientific eligibility не повышаются.

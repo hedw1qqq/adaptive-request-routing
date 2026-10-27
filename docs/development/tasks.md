@@ -213,6 +213,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T16 — Откалибровать компоненты, точность и провести пилот
 
+Follow-up27.10: [staged warmup plan](../architecture/direct-calibration-warmup-plan.md) закрывает конкретный gap auxiliary single-stage helper после observed nonsteady1500rps. Приёмка: legacy single-stage и100k cap сохраняются; explicit connection input/zero-duration step и200k cap валидируются до creation; independent raw checker подтверждает exact captured schedule; hosted staged fixture+cleanup; measurement offset=полный warmup, без reset state. Qualification90s/three10s bins, readiness и remaining T16 gates отдельно; implementation alone не PASS AC09/AC10.
+
 Checkpoint27.10: [три intermediate aggregate точки](t16-equal-direct-verification.md) audited, observed1500pass/1550fail gap3.33%, n1/rate; C_ref=null. PR38/ADR0062 закрывает created HostConfig bandwidth readback, full runtime gates отдельно. Следующая приёмка — three-repeat/individual+aggregate same-profile/warmup/headroom/precision и matched pilot; completed preliminary loads не повторять. ПК освобождён, новая measurement readiness обязательна.
 
 24.10 [ADR0057](../adr/0057-bounded-api-inspection.md): periodic collectors API-only после bootstrap, shared endpoint/daemon/identity/generation checks, optional metadata compatibility. [Final actual evidence](t16-api-inspection-verification.md): stock389/D0,SDK390/D0,faults900/D0,aborted SIGINT;8roots audited; final skips0/0. Intermediate оставшийся CLI guard найден negative test и исправлен, raw сохранён. Не закрывать T16: C_ref/precision/calibration/pilot ещё отсутствуют. PR31 merged eff71aa; API collector ветка отдельно требует review/CI.

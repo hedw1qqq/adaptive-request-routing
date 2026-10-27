@@ -26,14 +26,28 @@ def cpu_set(value):
     return result
 
 
-def validate_inputs(replica,rate,seconds,warmup,vus,seed,replica_cpus,generator_cpus,ncpu,*,target_mode='replica',observe_generator=False,generator_cpu_quota=2,allow_unlimited_cpu=False):
-    cf.require(target_mode in ('replica','fast'),'invalid target mode')
-    cf.require(type(observe_generator) is bool,'invalid observer option')
-    cf.require(replica in ('replica-1','replica-2','replica-3','replica-4'),'invalid replica')
+def build_load_schedule(rate,seconds,warmup,connection_rate=None):
     cf.require(type(rate) is int and 1<=rate<=4000,'invalid rate')
     cf.require(type(seconds) is int and 10<=seconds<=120,'invalid measurement duration')
     cf.require(type(warmup) is int and 0<=warmup<=90,'invalid warmup duration')
-    cf.require((seconds+warmup)*rate<=100000,'direct probe exceeds event budget')
+    if connection_rate is None:
+        stages=[dict(duration_ms=(warmup+seconds)*1000,target_rate_rps=rate)]
+        start,budget=rate,100000
+    else:
+        cf.require(type(connection_rate) is int and 1<=connection_rate<=rate and warmup>=30,'invalid connection warmup rate/phases')
+        start,budget=connection_rate,200000
+        stages=[dict(duration_ms=30000,target_rate_rps=connection_rate)]
+        if connection_rate!=rate:stages.append(dict(duration_ms=0,target_rate_rps=rate))
+        stages.append(dict(duration_ms=(warmup-30+seconds)*1000,target_rate_rps=rate))
+    cf.require(sum(s['duration_ms']*s['target_rate_rps'] for s in stages)<=budget*1000,'direct probe exceeds event budget')
+    return dict(start_rate_rps=start,stages=stages)
+
+
+def validate_inputs(replica,rate,seconds,warmup,vus,seed,replica_cpus,generator_cpus,ncpu,*,target_mode='replica',observe_generator=False,generator_cpu_quota=2,allow_unlimited_cpu=False,connection_rate=None):
+    cf.require(target_mode in ('replica','fast'),'invalid target mode')
+    cf.require(type(observe_generator) is bool,'invalid observer option')
+    cf.require(replica in ('replica-1','replica-2','replica-3','replica-4'),'invalid replica')
+    build_load_schedule(rate,seconds,warmup,connection_rate)
     cf.require(type(vus) is int and 1<=vus<=2048,'invalid VU bound')
     cf.require(type(seed) is int and 0<=seed<2**64,'invalid seed')
     a,b=cpu_set(replica_cpus),cpu_set(generator_cpus)
@@ -166,6 +180,7 @@ def run(args):
     mode=getattr(args,'target_mode','replica');observe=getattr(args,'observe_generator',False)
     generator_quota=getattr(args,'generator_cpu_quota',2)
     equal=getattr(args,'equal_direct',False)
+    connection_rate=getattr(args,'connection_rate',None)
     cf.require(type(equal) is bool,'invalid equal direct mode')
     replica_quota=getattr(args,'replica_cpu_quota',1)
     cf.require(type(replica_quota) is int and 0<=replica_quota<=len(cpu_set(args.replica_cpus)),'invalid replica CPU quota')
@@ -179,7 +194,7 @@ def run(args):
         producer=monotonic_direct.descriptor(args.monotonic_k6_binary)
     info=json.loads(cf.command(['docker','info','--format','{{json .}}']).stdout)
     validate_inputs(args.replica,args.rate,args.seconds,args.warmup,args.vus,args.seed,args.replica_cpus,args.generator_cpus,info['NCPU'],
-        target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota,allow_unlimited_cpu=True)
+        target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota,allow_unlimited_cpu=True,connection_rate=connection_rate)
     env,lock=cf.image_environment()
     nonce=uuid.uuid4().hex[:12];project='arr-functional-'+nonce;run_id='calibration_direct_'+nonce
     parent=cf.ROOT/'experiment-data'/'calibration';parent.mkdir(parents=True,exist_ok=True)
@@ -202,8 +217,8 @@ def run(args):
     cf.write_json(directory/'owner.json',dict(project=project,run_id=run_id,kind=report['kind'],research_results=False,environment=cf.captured_environment(env),images=lock,
         observed_commit=cf.command(['git','rev-parse','HEAD']).stdout.decode().strip(),observed_git_status=cf.command(['git','status','--porcelain']).stdout.decode()))
     plan=json.loads((cf.ROOT/'load/functional-plan.json').read_text(encoding='utf-8'))
-    plan.update(run_id=run_id,endpoint=f'http://{replica}:8080/v1/work',workload_seed=str(args.seed),start_rate_rps=args.rate,
-        stages=[dict(duration_ms=(args.warmup+args.seconds)*1000,target_rate_rps=args.rate)],preallocated_vus=args.vus,max_vus=args.vus,
+    plan.update(run_id=run_id,endpoint=f'http://{replica}:8080/v1/work',workload_seed=str(args.seed),
+        **build_load_schedule(args.rate,args.seconds,args.warmup,connection_rate),preallocated_vus=args.vus,max_vus=args.vus,
         client_deadline_ms=2500,graceful_stop_ms=5000)
     validate_document('load-plan',plan);cf.write_json(directory/'load-plan.json',plan)
     override={'services':{replica:dict(cpuset=args.replica_cpus,cpus=1,mem_limit='512m',environment={'GOMAXPROCS':'1'},
@@ -307,6 +322,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--replica',default='replica-1');parser.add_argument('--rate',type=int,required=True)
     parser.add_argument('--seconds',type=int,default=20);parser.add_argument('--warmup',type=int,default=10)
+    parser.add_argument('--connection-rate',type=int,help='opt-in first30s warmup at this rate, then step to --rate; --warmup is total offset')
     parser.add_argument('--vus',type=int,default=32);parser.add_argument('--seed',type=int,default=1001)
     parser.add_argument('--replica-cpus',default='0');parser.add_argument('--generator-cpus',default='8-11')
     parser.add_argument('--target-mode',choices=('replica','fast'),default='replica')

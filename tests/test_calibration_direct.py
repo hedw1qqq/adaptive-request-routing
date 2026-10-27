@@ -10,8 +10,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.calibration_direct import validate_inputs,direct_summary,capture,capture_generator,replica_command,write_manifest,run
+from scripts.calibration_direct import validate_inputs,direct_summary,capture,capture_generator,replica_command,write_manifest,run,build_load_schedule
 from tests.test_verify_run import fixture
+from scripts.validate_contracts import validate_document
 
 
 def inputs():
@@ -26,6 +27,30 @@ def example():
 
 
 class DirectCalibrationTests(unittest.TestCase):
+    def test_optional_connection_stage_preserves_measurement_origin_and_legacy_budget(self):
+        self.assertEqual(build_load_schedule(200,20,10),dict(start_rate_rps=200,
+            stages=[dict(duration_ms=30000,target_rate_rps=200)]))
+        for rate,planned in ((1500,148500),(1550,153000)):
+            value=build_load_schedule(rate,30,90,450)
+            self.assertEqual(value,dict(start_rate_rps=450,stages=[
+                dict(duration_ms=30000,target_rate_rps=450),dict(duration_ms=0,target_rate_rps=rate),
+                dict(duration_ms=90000,target_rate_rps=rate)]))
+            self.assertEqual(sum(s['duration_ms'] for s in value['stages']),120000)
+            self.assertEqual(sum(s['duration_ms']*s['target_rate_rps'] for s in value['stages'])//1000,planned)
+            base=json.loads((Path(__file__).resolve().parents[1]/'load/functional-plan.json').read_text('utf-8'))
+            validate_document('load-plan',base|value)
+            validate_inputs(**(inputs()|dict(rate=rate,seconds=30,warmup=90)),ncpu=12,connection_rate=450)
+            with self.assertRaises(ValueError):build_load_schedule(rate,30,90)
+        self.assertEqual(build_load_schedule(40,10,30,40),dict(start_rate_rps=40,
+            stages=[dict(duration_ms=30000,target_rate_rps=40),dict(duration_ms=10000,target_rate_rps=40)]))
+
+    def test_connection_stage_rejects_invalid_rates_phases_and_larger_budget(self):
+        for rate in (False,0,-1,41,12.5,'12'):
+            with self.subTest(rate=rate),self.assertRaises(ValueError):build_load_schedule(40,10,30,rate)
+        with self.assertRaises(ValueError):build_load_schedule(40,10,29,12)
+        with self.assertRaises(ValueError):build_load_schedule(4000,120,90,1000)
+        with self.assertRaises(ValueError):validate_inputs(**(inputs()|dict(warmup=29)),ncpu=12,connection_rate=60)
+
     def test_fast_profile_is_explicit_and_legacy_summary_remains_compatible(self):
         normal=replica_command('replica-1','r',1001,'replica');fast=replica_command('replica-1','r',1001,'fast')
         self.assertEqual([x.replace('10ms','1ns') for x in normal],fast)
