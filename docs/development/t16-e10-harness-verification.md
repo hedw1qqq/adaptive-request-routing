@@ -2,6 +2,8 @@
 
 28.10.2026. [Scoped plan](../architecture/e10-benchmark-plan.md). Добавлены только test/benchmark files публичного пакета routing; production API/policies/HTTP не менялись. Это первый слой E10; V08, fast HTTP, lean accounting и полный collector остаются открытыми.
 
+Base V01 PR41 merged `ab7d82df7765f7d272c63d4b6e699f7acb2f3176` после exact head `39c7969ef0423305c8e745459be6a22caa304e68` CI40586592885 all3SUCCESS и self-review. Merge main CI проверяется отдельно. E10 выделен в собственную ветку; этот слой не присваивает метрикам V01 дополнительных qualifications.
+
 `BenchmarkE10Cycle` охватывает G3/default × N4/32/128 × C1/64:18cells. Каждый op выполняет public Pick → attempted-success Complete; real default clock, zero simulated service, общий pending accounting/Decision copy. Worker count точный, число cycles распределяется целочисленно, barrier и result slots создаются до timer, все workers join. После timer проверяются exact completed count и inflight=0; Close errors делают benchmark failed. При ошибке CPU counter balancer закрывается до release, чтобы workers завершились без длинной работы.
 
 Go ns/op/B/op/allocs/op и existing Pick WaitDuration/op сохраняются. Linux CPU metric — process user+system RUSAGE_SELF interval/op, включая runtime/GC/harness, без заявления exclusive policy CPU или абсолютной точности. На Windows cpu-ns/op отсутствует; проверен именно пропуск поля, а не0. Complete mutex wait не измерен Pick receipt.
