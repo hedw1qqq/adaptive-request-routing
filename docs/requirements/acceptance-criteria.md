@@ -1,5 +1,7 @@
 # Приёмка системы и исследования
 
+28.10 evidence к AC09/AC10: [4repeat jobs](../development/t16-equal-direct-repeats.md) прошли independent raw audits/cleanup, но auxiliary warmup1500/1002 FAIL25.808499%>5%. Ни3raw-valid observations/rate, ни последующая retrospective sensitivity не закрывают calibration/pilot acceptance. C_ref=null; все6points/исходный FAIL сохранены. AC09/AC10 не приняты; независимые engineering задачи разрешены, backup T15 остаётся невыполненным.
+
 | Gate | Условие | Свидетельство | Связанные требования |
 |---|---|---|---|
 | AC01 Docs | Все предусмотренные файлы, ссылки и термины согласованы | Проверка комплектности и review протокола | NF10 |

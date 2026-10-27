@@ -2,6 +2,8 @@
 
 26.10.2026, [ADR0061](../adr/0061-equal-direct-calibration.md), [scoped plan](../architecture/direct-equal-flow-plan.md). Автор подтвердил свободный ПК и разрешил ограниченные измерения. Main series не запускалась.
 
+Актуально28.10: [четыре дополнительных повтора](t16-equal-direct-repeats.md) завершены/аудированы, получилось3raw-valid observations/rate. Однако1500/seed1002 не прошёл predeclared auxiliary warmup rule: p50spread25.8%>5%. Не повышать C_ref или90s warmup qualification по3measurement p99; точка сохранена, ПК освобождён. Ниже исторические этапы.
+
 ## Реализовано
 
 `python -m scripts.calibration_equal --rate <aggregate-rps> --monotonic-k6-binary <retained-sdk>` переиспользует single-target lifecycle. Один scenario/producer epoch; target=`global work_index % 4`. Immutable mapping задаёт только replica-1–4:8080/v1/work, router отсутствует. Global summary не заменяется синтетическими per-target summaries; raw clients/physical attempts проверяются по ожидаемому target, каждый cohort вычисляется отдельно.
