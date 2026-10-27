@@ -101,6 +101,8 @@ def check(root, verify_daemon=False):
             assert row['env_gomaxprocs'] == want['environment']['GOMAXPROCS']
             assert set(row['networks']) == {proof['project'] + '-' + n for n in want['networks']}
             assert isinstance(row['source_paths_match'], bool) and 'env' not in row
+            from scripts.runtime_resources import cpu_bandwidth_request
+            assert cpu_bandwidth_request(row,want)['status']==('pass' if 'cpu_bandwidth' in row else 'unknown')
     for service, value in spec['services'].items():
         assert value['labels']['io.arr.run-id'] == proof['run_id']
         if service in ('generator', 'clock-relay'):

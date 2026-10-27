@@ -27,6 +27,7 @@ func settingsFixture(t *testing.T) (composeServiceSettings, composeActualSetting
 	for _, m := range w.Volumes {
 		a.Mounts = append(a.Mounts, composeMount{Type: m.Type, Source: m.Source, Destination: m.Target, RW: !m.ReadOnly})
 	}
+	a.Bandwidth = json.RawMessage(`{"nano_cpus":0,"quota_us":0,"period_us":0}`)
 	return w, a
 }
 
@@ -125,5 +126,91 @@ func TestComposeSettingsKeepsPrivateEnvOutOfSnapshot(t *testing.T) {
 	s, err = verifyComposeSettings("arr-run-0123456789ab", w, a)
 	if err != nil || s.SourcePathsMatch {
 		t.Fatal("provider path must remain explicitly unverified", s, err)
+	}
+}
+
+func withBandwidth(t *testing.T, a composeActualSettings, raw string) composeActualSettings {
+	t.Helper()
+	b, err := json.Marshal(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(b, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if raw == "" {
+		delete(fields, "cpu_bandwidth")
+	} else {
+		fields["cpu_bandwidth"] = json.RawMessage(raw)
+	}
+	b, err = json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded composeActualSettings
+	if err := json.Unmarshal(b, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	return decoded
+}
+
+func TestComposeSettingsBandwidthRejectsMissingMalformedAndLimited(t *testing.T) {
+	for _, raw := range []string{"", `null`, `{}`, `{"nano_cpus":0,"quota_us":0}`, `{"nano_cpus":null,"quota_us":0,"period_us":0}`,
+		`{"nano_cpus":true,"quota_us":0,"period_us":0}`, `{"nano_cpus":0.0,"quota_us":0,"period_us":0}`,
+		`{"nano_cpus":0,"quota_us":0,"period_us":0,"extra":0}`, `{"Nano_Cpus":0,"quota_us":0,"period_us":0}`,
+		`{"nano_cpus":0,"nano_cpus":1,"quota_us":0,"period_us":0}`, `{"nano_cpus":1000000000,"quota_us":0,"period_us":0}`,
+		`{"nano_cpus":0,"quota_us":100000,"period_us":100000}`, `{"nano_cpus":0,"quota_us":-2,"period_us":0}`,
+		`{"nano_cpus":0,"quota_us":0,"period_us":-1}`} {
+		t.Run(raw, func(t *testing.T) {
+			w, a := settingsFixture(t)
+			a = withBandwidth(t, a, raw)
+			if _, err := verifyComposeSettings("arr-run-0123456789ab", w, a); !errors.Is(err, ErrComposeOwnership) {
+				t.Fatal("unverified bandwidth accepted", err)
+			}
+		})
+	}
+}
+
+func TestComposeSettingsBandwidthSnapshotPreservesUnlimitedRepresentation(t *testing.T) {
+	for _, raw := range []string{`{"nano_cpus":0,"quota_us":0,"period_us":0}`, `{"nano_cpus":0,"quota_us":-1,"period_us":100000}`} {
+		w, a := settingsFixture(t)
+		a = withBandwidth(t, a, raw)
+		s, err := verifyComposeSettings("arr-run-0123456789ab", w, a)
+		if err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]json.RawMessage
+		_ = json.Unmarshal(encoded, &fields)
+		if string(fields["cpu_bandwidth"]) != raw {
+			t.Fatal("CPU bandwidth missing/changed", string(encoded))
+		}
+	}
+}
+
+func TestComposeSettingsBandwidthRejectsUnregisteredSpecAndKeepsLegacyMissing(t *testing.T) {
+	for _, key := range []string{"cpus", "cpu_quota", "cpu_period"} {
+		w, a := settingsFixture(t)
+		raw, _ := json.Marshal(w)
+		var spec map[string]json.RawMessage
+		_ = json.Unmarshal(raw, &spec)
+		spec[key] = json.RawMessage(`0`)
+		raw, _ = json.Marshal(spec)
+		_ = json.Unmarshal(raw, &w)
+		if _, err := verifyComposeSettings("arr-run-0123456789ab", w, a); !errors.Is(err, ErrComposeOwnership) {
+			t.Fatal("unregistered CPU request accepted", key, err)
+		}
+	}
+	var legacy ComposeSettingsSnapshot
+	if err := json.Unmarshal([]byte(`{"service":"router","cpu_set":"0-1"}`), &legacy); err != nil || legacy.CPUBandwidth != nil {
+		t.Fatal("legacy absence was replaced", legacy, err)
+	}
+	raw, _ := json.Marshal(legacy)
+	if strings.Contains(string(raw), "cpu_bandwidth") {
+		t.Fatal("invented bandwidth in legacy snapshot", string(raw))
 	}
 }

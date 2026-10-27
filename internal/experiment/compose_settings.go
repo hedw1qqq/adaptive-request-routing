@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/hedw1qqq/adaptive-request-routing/internal/contracts"
 )
 
 type composeBind struct {
@@ -26,6 +28,9 @@ type composeServiceSettings struct {
 	Networks    []string          `json:"networks"`
 	Ports       []string          `json:"ports"`
 	Volumes     []composeBind     `json:"volumes"`
+	CPULimit    json.RawMessage   `json:"cpus,omitempty"`
+	CPUQuota    json.RawMessage   `json:"cpu_quota,omitempty"`
+	CPUPeriod   json.RawMessage   `json:"cpu_period,omitempty"`
 }
 type composeMount struct {
 	Type, Source, Destination string
@@ -44,28 +49,47 @@ type composeActualSettings struct {
 	Networks    map[string]json.RawMessage     `json:"networks"`
 	Ports       map[string][]DockerPortBinding `json:"ports"`
 	Mounts      []composeMount                 `json:"mounts"`
+	Bandwidth   json.RawMessage                `json:"cpu_bandwidth"`
+}
+
+type composeCPUBandwidth struct {
+	NanoCPUs int64 `json:"nano_cpus"`
+	QuotaUS  int64 `json:"quota_us"`
+	PeriodUS int64 `json:"period_us"`
+}
+
+func (composeCPUBandwidth) RequiredKeys() []string {
+	return []string{"nano_cpus", "quota_us", "period_us"}
 }
 
 // ComposeSettingsSnapshot records requests inspected in Docker, not measured
 // runtime GOMAXPROCS or scientific resource validity. No full Env is retained.
 type ComposeSettingsSnapshot struct {
-	Service          string   `json:"service"`
-	ContainerID      string   `json:"container_id"`
-	ImageID          string   `json:"image_id"`
-	Entrypoint       []string `json:"entrypoint,omitempty"`
-	Command          []string `json:"command,omitempty"`
-	CPUSet           string   `json:"cpu_set"`
-	MemoryBytes      int64    `json:"memory_bytes"`
-	PIDsLimit        int64    `json:"pids_limit"`
-	User             string   `json:"user"`
-	ReadOnly         bool     `json:"read_only"`
-	EnvGOMAXPROCS    string   `json:"env_gomaxprocs"`
-	Networks         []string `json:"networks"`
-	SourcePathsMatch bool     `json:"source_paths_match"`
+	Service          string               `json:"service"`
+	ContainerID      string               `json:"container_id"`
+	ImageID          string               `json:"image_id"`
+	Entrypoint       []string             `json:"entrypoint,omitempty"`
+	Command          []string             `json:"command,omitempty"`
+	CPUSet           string               `json:"cpu_set"`
+	MemoryBytes      int64                `json:"memory_bytes"`
+	PIDsLimit        int64                `json:"pids_limit"`
+	User             string               `json:"user"`
+	ReadOnly         bool                 `json:"read_only"`
+	EnvGOMAXPROCS    string               `json:"env_gomaxprocs"`
+	Networks         []string             `json:"networks"`
+	SourcePathsMatch bool                 `json:"source_paths_match"`
+	CPUBandwidth     *composeCPUBandwidth `json:"cpu_bandwidth,omitempty"`
 }
 
 func verifyComposeSettings(project string, w composeServiceSettings, a composeActualSettings) (ComposeSettingsSnapshot, error) {
 	var s ComposeSettingsSnapshot
+	var bandwidth composeCPUBandwidth
+	if len(w.CPULimit) > 0 || len(w.CPUQuota) > 0 || len(w.CPUPeriod) > 0 ||
+		contracts.DecodeStrict(a.Bandwidth, &bandwidth) != nil || bandwidth.NanoCPUs != 0 ||
+		(bandwidth.QuotaUS != 0 && bandwidth.QuotaUS != -1) || bandwidth.PeriodUS < 0 {
+		return s, ErrComposeOwnership
+	}
+	s.CPUBandwidth = &bandwidth
 	if len(w.Entrypoint) > 0 {
 		if !slices.Equal(a.Entrypoint, w.Entrypoint) || !slices.Equal(a.Command, w.Command) {
 			return s, ErrComposeOwnership
@@ -167,7 +191,7 @@ func (p *ComposeOwner) VerifySettings(ctx context.Context, service string) (Comp
 	if !ok {
 		return snapshot, ErrComposeOwnership
 	}
-	format := `{"image_id":{{json .Image}},"entrypoint":{{json .Config.Entrypoint}},"command":{{json .Config.Cmd}},"cpu_set":{{json .HostConfig.CpusetCpus}},"memory_bytes":{{json .HostConfig.Memory}},"pids_limit":{{json .HostConfig.PidsLimit}},"user":{{json .Config.User}},"read_only":{{json .HostConfig.ReadonlyRootfs}},"env":{{json .Config.Env}},"networks":{{json .NetworkSettings.Networks}},"ports":{{json .HostConfig.PortBindings}},"mounts":{{json .Mounts}}}`
+	format := `{"image_id":{{json .Image}},"entrypoint":{{json .Config.Entrypoint}},"command":{{json .Config.Cmd}},"cpu_set":{{json .HostConfig.CpusetCpus}},"memory_bytes":{{json .HostConfig.Memory}},"pids_limit":{{json .HostConfig.PidsLimit}},"user":{{json .Config.User}},"read_only":{{json .HostConfig.ReadonlyRootfs}},"env":{{json .Config.Env}},"networks":{{json .NetworkSettings.Networks}},"ports":{{json .HostConfig.PortBindings}},"mounts":{{json .Mounts}},"cpu_bandwidth":{"nano_cpus":{{json .HostConfig.NanoCpus}},"quota_us":{{json .HostConfig.CpuQuota}},"period_us":{{json .HostConfig.CpuPeriod}}}}`
 	raw, err := p.daemon.command(ctx, "container", "inspect", "--format", format, id)
 	if err != nil {
 		return snapshot, err

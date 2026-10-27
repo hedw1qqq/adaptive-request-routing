@@ -10,7 +10,13 @@ def check(reader, receipt):
     result = audit_bundle(data,receipt)
     assert all(result[name]['status'] in ('pass','unknown') for name in ('runtime','resources','resource_coverage'))
     assert result['research_results'] is result['h1_eligible'] is result['h2_eligible'] is False
-    for mode in ('cpu_domain','memory_limit','target_config','startup','settings','endpoint','missing_target','origin','warmup','server_api','duration'):
+    legacy=copy.deepcopy(data)
+    for row in legacy['settings']:row.pop('cpu_bandwidth',None)
+    legacy_report=audit_bundle(legacy,receipt)
+    assert legacy_report['resources']['status']=='unknown'
+    assert all(v['cpu_bandwidth']['status']=='unknown' for v in legacy_report['components'].values())
+    assert any(r.endswith('.cpu_bandwidth_not_observed') for r in legacy_report['resources']['reasons'])
+    for mode in ('cpu_domain','memory_limit','target_config','startup','settings','endpoint','missing_target','origin','warmup','server_api','duration','bandwidth'):
         changed = copy.deepcopy(data)
         if mode == 'cpu_domain':
             for probe in changed['app'][1]:
@@ -20,6 +26,8 @@ def check(reader, receipt):
                     probe['response_bytes_base64'] = base64.b64encode(json.dumps(value).encode()).decode()
         elif mode == 'memory_limit':
             changed['settings'][0]['memory_bytes'] += 1
+        elif mode == 'bandwidth':
+            changed['settings'][0]['cpu_bandwidth']=dict(nano_cpus=10**9,quota_us=0,period_us=0)
         elif mode == 'target_config':
             changed['config']['resources']['router']['gomaxprocs'] += 1
         elif mode == 'startup':

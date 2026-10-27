@@ -1,5 +1,7 @@
 # T15 — план runtime и ресурсов
 
+26.10 checkpoint: [ADR0062](../adr/0062-compose-cpu-bandwidth-requests.md) закрывает пробел created HostConfig bandwidth requests; strict Go readback и Python policy runtime_resources_v2 реализованы. [Local/legacy evidence](../development/t15-runtime-resource-verification.md) не закрывает inherited/runtime enforcement, coverage и научную приёмку. Отсутствие новой optional группы в старых raw остаётся UNKNOWN.
+
 13.10.2026, актуализирован 15.10.2026. Scoped senior-architect plan, продолжение ADR0023/0027. Ниже отмечены реализованные слои и оставшаяся приёмка multi-domain runtime evidence. Public routing API1 и policy semantics неизменны.
 
 ## Требование и границы
