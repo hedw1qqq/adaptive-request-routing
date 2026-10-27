@@ -24,6 +24,13 @@ def schema_registry():
     return Registry().with_resources(resources)
 
 
+@lru_cache(maxsize=64)
+def _schema_document(root, name):
+    # Like the reference registry, schemas are fixed within an audit process.
+    # Cache only schemas: every record still gets schema and semantic checks.
+    return json.loads((root / 'schemas/v1' / f'{name}.schema.json').read_text('utf-8'))
+
+
 def unique_pairs(pairs):
     result = {}
     for key, value in pairs:
@@ -97,7 +104,7 @@ def validate_policy(algorithm, variant, policy):
 
 def validate_document(name, document):
     finite_tree(document)
-    schema = json.loads((ROOT / 'schemas/v1' / f'{name}.schema.json').read_text('utf-8'))
+    schema = _schema_document(ROOT, name)
     errors = sorted(Draft202012Validator(schema, registry=schema_registry()).iter_errors(document), key=lambda e: str(e.path))
     if errors:
         raise ValueError('; '.join(f'{list(e.path)}: {e.message}' for e in errors[:8]))
