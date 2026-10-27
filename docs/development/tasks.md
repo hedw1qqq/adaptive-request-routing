@@ -213,6 +213,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T16 — Откалибровать компоненты, точность и провести пилот
 
+Checkpoint27.10: [три intermediate aggregate точки](t16-equal-direct-verification.md) audited, observed1500pass/1550fail gap3.33%, n1/rate; C_ref=null. PR38/ADR0062 закрывает created HostConfig bandwidth readback, full runtime gates отдельно. Следующая приёмка — three-repeat/individual+aggregate same-profile/warmup/headroom/precision и matched pilot; completed preliminary loads не повторять. ПК освобождён, новая measurement readiness обязательна.
+
 24.10 [ADR0057](../adr/0057-bounded-api-inspection.md): periodic collectors API-only после bootstrap, shared endpoint/daemon/identity/generation checks, optional metadata compatibility. [Final actual evidence](t16-api-inspection-verification.md): stock389/D0,SDK390/D0,faults900/D0,aborted SIGINT;8roots audited; final skips0/0. Intermediate оставшийся CLI guard найден negative test и исправлен, raw сохранён. Не закрывать T16: C_ref/precision/calibration/pilot ещё отсутствуют. PR31 merged eff71aa; API collector ветка отдельно требует review/CI.
 
 24.10 [ADR0056](../adr/0056-monotonic-offline-readers.md): new receipts поддержаны general verifier/retention/runtime/source/canonical. Actual7run reports, native archive/restore и2UNSEALED envelopes проверены; [evidence](t16-monotonic-runner-verification.md). SDK metadata не source proof, external executable ещё не упакован/не привязан к committed build. Следующая реализация — source/dependency proof и batch source registration; collector overhead независим. Calibration/headroom/precision/pilot пока не пройдены. T16 IP.
