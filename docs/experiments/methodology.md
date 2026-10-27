@@ -30,6 +30,8 @@ Pilot IDs 1001–1003: E01,E03,E05a,E07,E11 для G4 плюс компонен�
 
 Drain5 s после конца поступлений (client timeout2.5 s), затем accounting. Не обрезать хвосты; незавершённое drain — invalid с сохранением данных. Cooldown30 s, дополнительный startup отдельно. Длительности по scenarios.
 
+Техническое определение variation: для трёх последних10s warmup send cohorts вычислить Δ=(max−min)/median трёх значений, отдельно для successful cohort goodput и success full-call p50. Значение>.05 запускает правило180s выше; missing median/zero denominator даёт UNKNOWN, не PASS. Это определение записано до staged diagnostic27.10 в analysis-policy.json SHA2d62bb5e08b09791b868fbb0196f3e6b281318489a66bdb55d06c15ce346f8ba; [evidence](../development/t16-equal-direct-verification.md). Проверка двух direct runs не заменяет warmup/visits assessment всех pilot policies/scenarios. Не усреднять p99 bins и не считать bins независимыми runs.
+
 S1/S4a n=10; по pilot выбрать n=20, если ожидаемый half-width log-ratio H2 превышает log(1.025) или half-width violations difference H1/H3>.005. Метод прогноза ширины и неопределённость самого pilot фиксируются. 10k bootstrap resamples не увеличивают число независимых blocks. Если даже n20 недостаточно — outcome может быть inconclusive; увеличение бюджета только до main, не последовательный добор до значимости. Для whole-run success p99 желательно ≥10000 successes/run; H1 доля использует все исходы и свой минимум отправок, не требует 10000 successes за 5 s.
 
 ## 5. Pairing и порядок
