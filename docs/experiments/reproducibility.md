@@ -1,5 +1,7 @@
 # Воспроизводимость и форматы артефактов
 
+Offline audit использует неизменяемые schema inputs на время процесса: reference registry и bounded parsed-schema cache(64entries) переиспользуются, каждое событие всё равно валидируется полностью. После изменения schema files запускать новый audit process; hot reload не поддерживается. Это не кэш результатов и не отмена source/hash guards. [Измерение I/O и regression evidence](../development/t15-validator-performance-verification.md).
+
 ## Локальное хранение — решение автора22.10.2026
 
 Functional проверки и ограниченный T16 pilot выполняются на текущем ПК Windows/WSL/Docker Desktop. Данные сохранять в `experiment-data/` (правило `.gitignore`), подкаталоги functional/calibration/pilot/analysis/builds/archives/manifests. Новые runs получают свежие каталоги; raw не редактировать, исходные failed/aborted attempts сохранять. Run receipts/manifest/checksums создаются существующим pipeline; `scripts.artifact_retention archive/verify/restore` — для owned receipt trees. Старые функциональные fixtures без execution receipt имеют отдельный file inventory, не execution seal; receipt ради архива не выдумывать.
