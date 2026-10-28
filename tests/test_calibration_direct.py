@@ -27,6 +27,24 @@ def example():
 
 
 class DirectCalibrationTests(unittest.TestCase):
+    def test_longer_staged_warmup_keeps_legacy_and_event_bounds(self):
+        for rate,planned in ((1500,178500),(1550,184000)):
+            with self.subTest(rate=rate):
+                schedule=build_load_schedule(rate,30,110,450)
+                self.assertEqual(schedule,dict(start_rate_rps=450,stages=[
+                    dict(duration_ms=30000,target_rate_rps=450),dict(duration_ms=0,target_rate_rps=rate),
+                    dict(duration_ms=110000,target_rate_rps=rate)]))
+                self.assertEqual(sum(s['duration_ms']*s['target_rate_rps'] for s in schedule['stages'])//1000,planned)
+                validate_inputs(**(inputs()|dict(rate=rate,seconds=30,warmup=110)),ncpu=12,connection_rate=450)
+        self.assertEqual(build_load_schedule(1,10,90)['stages'],[dict(duration_ms=100000,target_rate_rps=1)])
+        for warmup in (91,110):
+            with self.subTest(legacy=warmup),self.assertRaises(ValueError):build_load_schedule(1,10,warmup)
+        for warmup in (111,120,False,110.0,'110'):
+            with self.subTest(staged=warmup),self.assertRaises(ValueError):build_load_schedule(40,10,warmup,12)
+        exact=build_load_schedule(1700,20,110,1000)
+        self.assertEqual(sum(s['duration_ms']*s['target_rate_rps'] for s in exact['stages'])//1000,200000)
+        with self.assertRaises(ValueError):build_load_schedule(1701,20,110,1000)
+
     def test_optional_connection_stage_preserves_measurement_origin_and_legacy_budget(self):
         self.assertEqual(build_load_schedule(200,20,10),dict(start_rate_rps=200,
             stages=[dict(duration_ms=30000,target_rate_rps=200)]))

@@ -357,7 +357,7 @@ jobs:
           from scripts.calibration_direct import run
           from tests.equal_direct_check import check
           report = run(Namespace(replica='replica-1', equal_direct=True, rate=40, seconds=10,
-              warmup=30, connection_rate=12, vus=8, seed=1001, replica_cpus='0', generator_cpus='1',
+              warmup=110, connection_rate=12, vus=8, seed=1001, replica_cpus='0', generator_cpus='1',
               replica_cpu_quota=0, generator_cpu_quota=0, generator_gomaxprocs=1,
               target_mode='replica', observe_generator=False,
               monotonic_k6_binary=str(Path('experiment-data/k6-clock-ci/k6-clock-spike').absolute())))

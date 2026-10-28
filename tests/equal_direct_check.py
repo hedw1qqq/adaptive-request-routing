@@ -12,6 +12,25 @@ from scripts.validate_contracts import validate_document
 from scripts.verify_run import expected_work_class
 
 
+def check_schedule(plan,inputs):
+    """Independent auxiliary plan reconstruction; no producer builder calls."""
+    rate,seconds,warmup=inputs['rate'],inputs['seconds'],inputs['warmup']
+    connection=inputs.get('connection_rate')
+    assert type(rate) is int and 1<=rate<=4000 and type(seconds) is int and 10<=seconds<=120
+    assert type(warmup) is int and 0<=warmup<=(90 if connection is None else 110)
+    if connection is None:
+        start,budget=rate,100000
+        expected=[dict(duration_ms=(warmup+seconds)*1000,target_rate_rps=rate)]
+    else:
+        assert type(connection) is int and 1<=connection<=rate and warmup>=30
+        start,budget=connection,200000
+        expected=[dict(duration_ms=30000,target_rate_rps=connection)]
+        if connection!=rate:expected.append(dict(duration_ms=0,target_rate_rps=rate))
+        expected.append(dict(duration_ms=(warmup-30+seconds)*1000,target_rate_rps=rate))
+    assert sum(s['duration_ms']*s['target_rate_rps'] for s in expected)<=budget*1000
+    assert plan['start_rate_rps']==start and plan['stages']==expected
+
+
 def check(root):
     root=Path(root)
     def sha(path):return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -28,16 +47,7 @@ def check(root):
     plan=read('load-plan.json');validate_document('load-plan',plan)
     assert plan['run_id']==report['run_id'] and plan['index_offset']==0 and plan['workload_seed']==str(inputs['seed'])
     assert plan['preallocated_vus']==plan['max_vus']==inputs['vus']
-    connection=inputs.get('connection_rate')
-    if connection is None:
-        assert plan['start_rate_rps']==inputs['rate']
-        assert plan['stages']==[dict(duration_ms=(inputs['warmup']+inputs['seconds'])*1000,target_rate_rps=inputs['rate'])]
-    else:
-        assert type(connection) is int and 1<=connection<=inputs['rate'] and 30<=inputs['warmup']<=90
-        expected=[dict(duration_ms=30000,target_rate_rps=connection)]
-        if connection!=inputs['rate']:expected.append(dict(duration_ms=0,target_rate_rps=inputs['rate']))
-        expected.append(dict(duration_ms=(inputs['warmup']-30+inputs['seconds'])*1000,target_rate_rps=inputs['rate']))
-        assert plan['start_rate_rps']==connection and plan['stages']==expected
+    check_schedule(plan,inputs)
     assert all(row['work_class']==expected_work_class(plan['workload_seed'],row['work_index'],plan['long_fraction']) for row in clients)
     assert anchor==read('producer-monotonic-origin.json') and summary==read('generator-summary.json')
     assert clients==[json.loads(s) for s in (root/'client-events.jsonl').read_text('utf-8').splitlines()]

@@ -26,27 +26,28 @@ def resign(root):
     cd.write_manifest(root)
 
 
-def fixture(root,*,equal=False,dropped=0):
+def fixture(root,*,equal=False,dropped=0,warmup=0,connection_rate=None):
     root.mkdir();clients,physical,summary,anchor,options=data();run_id=clients[0]['run_id']
     replicas=ce.REPLICAS if equal else ('replica-1',);rows=[];streams={r:[physical[0]|dict(replica_id=r)] for r in replicas}
-    for i in range(10-dropped):
+    for i in range(warmup+10-dropped):
         r=replicas[i%len(replicas)];key=f'{run_id}:{i}';offset=i*10**9
         rows.append(clients[0]|dict(request_id=key,work_index=i,replica_id=r,send_offset_ns=offset,
             terminal_offset_ns=offset+11000000))
         streams[r].append(physical[1]|dict(replica_id=r,request_id=key,terminal_sequence=len(streams[r]),
             admit_offset_ns=offset+1,start_offset_ns=offset+2,end_offset_ns=offset+3))
-    for r in replicas:streams[r].append(physical[-1]|dict(replica_id=r,terminal_count=len(streams[r])-1,offset_ns=11*10**9))
-    summary.update(planned=10,actual=len(rows),terminal=len(rows),iterations=len(rows),dropped_iterations=dropped,
-        achieved_rate_rps=len(rows)/10)
-    inputs=dict(replica='replica-1',rate=1,seconds=10,warmup=0,vus=1,seed=1001,replica_cpus='0',generator_cpus='1',
+    for r in replicas:streams[r].append(physical[-1]|dict(replica_id=r,terminal_count=len(streams[r])-1,offset_ns=(warmup+11)*10**9))
+    summary.update(planned=warmup+10,actual=len(rows),terminal=len(rows),iterations=len(rows),dropped_iterations=dropped,
+        achieved_rate_rps=len(rows)/(warmup+10))
+    inputs=dict(replica='replica-1',rate=1,seconds=10,warmup=warmup,vus=1,seed=1001,replica_cpus='0',generator_cpus='1',
         target_mode='replica',observe_generator=False,generator_cpu_quota=0,replica_cpu_quota=0,
         monotonic_k6_binary='/not-required-on-analysis-host/k6')
     if equal:inputs.update(equal_direct=True,generator_gomaxprocs=1)
+    if connection_rate is not None:inputs['connection_rate']=connection_rate
     plan=json.loads((ROOT/'load/functional-plan.json').read_text('utf-8'))
-    plan.update(run_id=run_id,endpoint='http://replica-1:8080/v1/work',workload_seed='1001',start_rate_rps=1,
-        stages=[dict(duration_ms=10000,target_rate_rps=1)],preallocated_vus=1,max_vus=1)
-    fresh=ce.equal_summary(rows,streams,summary,run_id=run_id,warmup=0,seconds=10) if equal else cd.direct_summary(
-        rows,streams['replica-1'],summary,run_id=run_id,replica='replica-1',warmup=0,seconds=10,clock_source=CLOCK_SOURCE)
+    plan.update(run_id=run_id,endpoint='http://replica-1:8080/v1/work',workload_seed='1001',
+        preallocated_vus=1,max_vus=1,**cd.build_load_schedule(1,10,warmup,connection_rate))
+    fresh=ce.equal_summary(rows,streams,summary,run_id=run_id,warmup=warmup,seconds=10) if equal else cd.direct_summary(
+        rows,streams['replica-1'],summary,run_id=run_id,replica='replica-1',warmup=warmup,seconds=10,clock_source=CLOCK_SOURCE)
     reference=dict(sha256='b'*64,clock_source=CLOCK_SOURCE)
     documents={'inputs.json':inputs,'report.json':dict(schema_version=1,protocol_version=2,kind='equal_direct_calibration_observation' if equal else 'direct_replica_calibration_observation',
         run_id=run_id,status='observed',clock_source=CLOCK_SOURCE,cleanup_verified=True,
@@ -64,6 +65,16 @@ def fixture(root,*,equal=False,dropped=0):
 
 
 class CalibrationInputsTests(unittest.TestCase):
+    def test_staged_110_second_origin_replays_without_qualifying_capacity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'raw';fixture(root,equal=True,warmup=110,connection_rate=1)
+            value=read_calibration(root)
+            self.assertEqual(value['warmup_seconds'],110)
+            self.assertEqual(value['measurement']['counts']['sent'],10)
+            self.assertEqual(value['measurement']['counts']['success'],10)
+            self.assertFalse(value['qualified_capacity']);self.assertFalse(value['research_results'])
+            self.assertEqual(value['status'],'calculated')
+
     def test_publish_figures_cli_and_storage_only_verification(self):
         from analysis.figures import render_figures,verify_figures
         with tempfile.TemporaryDirectory() as tmp:
