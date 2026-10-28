@@ -213,6 +213,8 @@ ADR0031 step2 periodic supplementary collection/lifecycle и paired offline engi
 
 ## T16 — Откалибровать компоненты, точность и провести пилот
 
+Latest28.10:110s group FAILED после первого HTTP attempt на256MiB manifest limit (raw295169654bytes), independent audits0/2unstarted/retries0. Cleanup/source15/tag restoration PASS, ПК освобождён. [Evidence и следующий byte-budget fix](../architecture/direct-calibration-warmup-plan.md#ограниченный-пилот-110s-остановка-по-бюджету-raw). Cached observed report не является успешной квалификацией; old raw не reseal. T16/AC09/AC10 не приняты, C_ref=null; следующая нагрузка требует нового freeze/плана/readiness.
+
 Checkpoint28.10: PR43 merged4bf067c, exact222f24e CI40662657669 all3SUCCESS. [Staged110s support](../architecture/direct-calibration-warmup-plan.md#итог-дополнения-2810) и hosted3960/D0 independent replay PASS;429Python/Go suite/vet/focused race PASS. Новый local plan v2/source222f24e/3×1500rps/до45min подготовлен, но0started и свежей готовности ПК нет. Исходный90s warmupFAIL/C_ref=null/H2UNKNOWN сохраняются; это инженерный checkpoint, не приёмка T16/AC09/AC10.
 
 28.10 [4repeat jobs](t16-equal-direct-repeats.md): all independent audits/cleanup/source15 PASS,603,000new requests/D0; с seed1001 по3raw-valid runs на1500/1550. Но predeclared auxiliary warmup1500/1002 FAIL25.8%p50spread>5%. Приёмка calibration не пройдена; сохранить failed diagnostic и всеpoints, не менять threshold/window задним числом. C_ref=null, новых loads без readiness нет. Далее проверка прогрева отдельным profile/pilot, individual sweeps/headroom/precision и matched pilot. Formal E10 samples0, backup=false; T16 IP.
