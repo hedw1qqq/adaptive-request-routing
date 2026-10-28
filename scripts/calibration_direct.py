@@ -163,20 +163,47 @@ def projection(container):
         gomaxprocs=[v for v in container['Config'].get('Env',[]) if v.startswith('GOMAXPROCS=')])
 
 
-def write_manifest(directory):
+def artifact_budget_bytes(value):
+    cf.require(type(value) is int and value in (256,512),'artifact budget must be256 or512MiB')
+    return value<<20
+
+
+def write_manifest(directory,*,max_bytes=256<<20):
+    cf.require(type(max_bytes) is int and 1<=max_bytes<=512<<20,'invalid manifest byte bound')
     entries=[];total=0
     for path in sorted(directory.iterdir()):
         cf.require(path.is_file() and len(entries)<64,'unexpected calibration output')
-        with source_file(path) as stream:size,sha=stream_hash(stream,path.name,(256<<20)-total)
+        with source_file(path) as stream:size,sha=stream_hash(stream,path.name,max_bytes-total)
         total+=size;entries.append(dict(path=path.name,bytes=size,sha256=sha))
     cf.write_json(directory/'manifest.json',dict(kind='direct_calibration_file_manifest',schema_version=1,
-        research_results=False,independent_backup=False,files=entries,total_bytes=total))
+        research_results=False,independent_backup=False,files=entries,total_bytes=total,max_payload_bytes=max_bytes))
     rows=[f"{e['sha256']}  {e['path']}\n" for e in entries]
     rows.append(hashlib.sha256((directory/'manifest.json').read_bytes()).hexdigest()+'  manifest.json\n')
     with (directory/'SHA256SUMS').open('x',encoding='utf-8',newline='\n') as stream:stream.write(''.join(rows))
 
 
+def finalize_report(directory,report,*,max_bytes=256<<20):
+    for name in ('manifest.json','SHA256SUMS'):
+        path=directory/name
+        if path.exists() or path.is_symlink():raise FileExistsError(path)
+    cf.write_json(directory/'report.json',report)
+    try:write_manifest(directory,max_bytes=max_bytes)
+    except BaseException as caught:
+        # Only this invocation's unsealed report is replaced. Raw streams stay immutable.
+        reason=type(caught).__name__+': '+str(caught)
+        report.update(status='failed',quality_verified=False,quality_reason='artifact_finalization_failed',retention_error=reason)
+        report['failure_reason']=report.get('failure_reason') or reason
+        try:
+            candidate=directory/('failed-report-'+uuid.uuid4().hex+'.tmp')
+            cf.write_json(candidate,report);candidate.replace(directory/'report.json')
+        except BaseException as diagnostic_error:
+            raise BaseExceptionGroup('manifest and failure-report errors',[caught,diagnostic_error])
+        raise
+
+
 def run(args):
+    artifact_budget_mib=getattr(args,'artifact_budget_mib',256)
+    artifact_budget=artifact_budget_bytes(artifact_budget_mib)
     mode=getattr(args,'target_mode','replica');observe=getattr(args,'observe_generator',False)
     generator_quota=getattr(args,'generator_cpu_quota',2)
     equal=getattr(args,'equal_direct',False)
@@ -212,7 +239,7 @@ def run(args):
         report.update(kind='equal_direct_calibration_observation',target_assignment='global_work_index_modulo_four')
         cf.write_json(directory/'equal-targets.json',ce.targets())
         sources=ce.capture_sources(directory)
-    cf.write_json(directory/'inputs.json',vars(args)|dict(target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota))
+    cf.write_json(directory/'inputs.json',vars(args)|dict(target_mode=mode,observe_generator=observe,generator_cpu_quota=generator_quota,artifact_budget_mib=artifact_budget_mib))
     cf.write_json(directory/'environment.json',{key:info.get(key) for key in ('ID','ServerVersion','OSType','Architecture','KernelVersion','NCPU','MemTotal','CgroupDriver','CgroupVersion')})
     cf.write_json(directory/'owner.json',dict(project=project,run_id=run_id,kind=report['kind'],research_results=False,environment=cf.captured_environment(env),images=lock,
         observed_commit=cf.command(['git','rev-parse','HEAD']).stdout.decode().strip(),observed_git_status=cf.command(['git','status','--porcelain']).stdout.decode()))
@@ -312,7 +339,10 @@ def run(args):
                 report['adapter_source_error']=str(caught)
                 if error is None:error=caught
         if error is not None:report.update(status='failed',failure_reason=type(error).__name__+': '+str(error))
-        cf.write_json(directory/'report.json',report);write_manifest(directory)
+        try:finalize_report(directory,report,max_bytes=artifact_budget)
+        except BaseException as caught:
+            if error is not None:raise BaseExceptionGroup('execution and finalization errors',[error,caught])
+            raise
     print(json.dumps(dict(output=str(directory),status=report['status'],quality_verified=report.get('quality_verified'),research_results=False)))
     if error is not None:raise error
     return report
@@ -327,6 +357,7 @@ def main():
     parser.add_argument('--replica-cpus',default='0');parser.add_argument('--generator-cpus',default='8-11')
     parser.add_argument('--target-mode',choices=('replica','fast'),default='replica')
     parser.add_argument('--observe-generator',action='store_true')
+    parser.add_argument('--artifact-budget-mib',type=int,default=256,help='total raw payload cap:256 default or512 explicit opt-in; stdout cap stays128MiB')
     parser.add_argument('--generator-cpu-quota',type=int,default=2)
     parser.add_argument('--replica-cpu-quota',type=int,default=1,help='0 explicitly disables CPU bandwidth quota; default remains 1')
     parser.add_argument('--monotonic-k6-binary',help='opt-in custom Linux executable with completed SDK report.json/SHA')

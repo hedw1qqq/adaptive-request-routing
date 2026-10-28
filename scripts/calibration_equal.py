@@ -98,6 +98,7 @@ def main():
     p.add_argument('--generator-gomaxprocs',type=int,default=4)
     p.add_argument('--target-mode',choices=('replica','fast'),default='replica')
     p.add_argument('--observe-generator',action='store_true')
+    p.add_argument('--artifact-budget-mib',type=int,default=256,help='total raw payload cap:256 default or512 explicit opt-in; stdout cap stays128MiB')
     p.add_argument('--monotonic-k6-binary',required=True)
     args=p.parse_args();args.equal_direct=True;args.replica='replica-1'
     cd.run(args)

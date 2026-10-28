@@ -359,6 +359,7 @@ jobs:
           report = run(Namespace(replica='replica-1', equal_direct=True, rate=40, seconds=10,
               warmup=110, connection_rate=12, vus=8, seed=1001, replica_cpus='0', generator_cpus='1',
               replica_cpu_quota=0, generator_cpu_quota=0, generator_gomaxprocs=1,
+              artifact_budget_mib=512,
               target_mode='replica', observe_generator=False,
               monotonic_k6_binary=str(Path('experiment-data/k6-clock-ci/k6-clock-spike').absolute())))
           check(Path('experiment-data/calibration') / report['run_id'])
