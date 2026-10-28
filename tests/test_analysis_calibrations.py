@@ -109,7 +109,8 @@ class CalibrationInputsTests(unittest.TestCase):
             self.assertGreater(captured[0].axes[0].get_ylim()[1],100,'offered reference must remain inside axes')
             catalog=render_figures(parent/'out',parent/'figures',data_label='SYNTHETIC TEST DATA')
             self.assertEqual(next(e for e in catalog['entries'] if e['id']=='V01')['status'],'rendered')
-            self.assertEqual(next(e for e in catalog['entries'] if e['id']=='V08')['status'],'not_implemented')
+            absent=next(e for e in catalog['entries'] if e['id']=='V08')
+            self.assertEqual(absent['status'],'unavailable');self.assertEqual(absent['null_reason'],'no_source_rows');self.assertEqual(absent['files'],[])
             self.assertFalse(verify_figures(parent/'figures')['research_results'])
             render_figures(parent/'out',parent/'figures-repeat',data_label='SYNTHETIC TEST DATA')
             for path in (parent/'figures').iterdir():
