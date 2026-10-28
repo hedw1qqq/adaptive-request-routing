@@ -2,7 +2,7 @@
 
 Графики строятся только после получения данных. Иллюстративные или искусственные curves нельзя включать в результаты без явной метки. Доступны описательные calibration/functional exports; confirmatory scientific figures/results ещё не получены.
 
-Реализованы общий deterministic SVG/PNG/CSV publisher и11adapters V01–V07/V09–V12 по [ADR0045](../adr/0045-descriptive-figure-artifacts.md), [ADR0046](../adr/0046-raw-event-figure-inputs.md), [ADR0048](../adr/0048-secondary-analysis-figures.md), [ADR0063](../adr/0063-capacity-analysis-adapter.md). [V01 verification](../development/t17-capacity-verification.md), [secondary verification](../development/t17-secondary-verification.md). Synthetic/functional/calibration samples помечены явно. V08 ещё not_implemented; complete eligibility и clean independent reproduction остаются открытыми. V01 не интерполирует onset/C_ref и не объединяет p99; unavailable rows остаются в таблице. V07 unavailable rows остаются таблицей без пустой картинки/marker0; missing nominal blocks не получают subset CI.
+Реализованы общий deterministic SVG/PNG/CSV publisher и12adapter IDs по ADR0045/0046/0048/0063 и [ADR0064](../adr/0064-overhead-analysis-adapter.md). [V01](../development/t17-capacity-verification.md), [secondary](../development/t17-secondary-verification.md), [V08 microbenchmark verification](../development/t17-overhead-verification.md). V08 сейчас охватывает standalone library microbenchmark; fast HTTP/lean reference явно unavailable, complete E10/eligibility/clean reproduction открыты. Synthetic/functional/calibration samples помечены; mandatory smoke label не зависит от caller data-label. V01 не интерполирует onset/C_ref/pooled p99; V07 missing nominal blocks не получают subset CI.12IDs не означают научную приёмку T17.
 
 | ID | График / таблица | Оси, разбиение и назначение |
 |---|---|---|
@@ -13,7 +13,7 @@
 | V05 | Tail ECDF/CCDF | Duration ms в log-scale при необходимости; successes отдельно, error mass указать |
 | V06 | Saturation frontier | α, p99, SLO violations, goodput; не маскировать >1 нагрузки |
 | V07 | Recovery plot | Время до стабилизации, censor markers и unstable_reference fraction |
-| V08 | Overhead | N/concurrency против ns/op, CPU/request, B/op, lock wait; сеть отдельно |
+| V08 | Overhead | N и worker C против library ns/op/process CPU ns/op/B/op/allocs/Pick wait; HTTP CPU/request и lean отдельно, сейчас unavailable |
 | V09 | Ablation | Full/no-age/single/no-explore/Peak+age; matched params и exploratory статус |
 | V10 | Per-run distribution | Все независимые точки, медианы; никаких bar-only диаграмм без разброса |
 | V11 | Validity table | Planned/valid/invalid runs, причины, drops, missing events |
