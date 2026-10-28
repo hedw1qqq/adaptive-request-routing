@@ -92,14 +92,9 @@ func runComposeLive(t *testing.T, mono bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ports := make([]uint16, c.Replicas.Count+5)
-	for i := range ports {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		ports[i] = uint16(l.Addr().(*net.TCPAddr).Port)
-		_ = l.Close()
+	ports, err := composeFixturePorts(c.Replicas.Count+5, net.Listen)
+	if err != nil {
+		t.Fatal(err)
 	}
 	o.ReplicaAdminPorts = ports[:c.Replicas.Count]
 	o.RouterPort, o.RouterAdminPort, o.ClockPort, o.PrometheusPort, o.GrafanaPort = ports[4], ports[5], ports[6], ports[7], ports[8]
@@ -152,6 +147,7 @@ func runComposeLive(t *testing.T, mono bool) {
 		return
 	}
 	if err != nil {
+		t.Logf("deployment options: %+v; resources: %+v", o, c.Resources)
 		t.Fatal("actual owned run", err, receipt.Status, receipt.FailureReason)
 	}
 	if receipt.Status != "completed" || !receipt.CleanupVerified || !receipt.SettingsRequestsVerified || !receipt.ReadinessVerified || receipt.ClientEvents < 80 || receipt.ResearchResults || receipt.ResourceVerified || receipt.H1Eligible || receipt.H2Eligible {
