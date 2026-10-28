@@ -4,7 +4,7 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import platform
 import random
 import re
@@ -37,8 +37,8 @@ def _same(left,right):
 
 
 def build_plan(*, mode, repeats, benchtime, order_seed, gomaxprocs, cpus):
-    require(mode in ('functional_smoke','measurement'),'invalid E10 mode')
-    require(integer(repeats,1,10) and repeats==(1 if mode=='functional_smoke' else 10),'invalid E10 repeat count')
+    require(mode in ('functional_smoke','pilot','measurement'),'invalid E10 mode')
+    require(integer(repeats,1,10) and repeats in ({1} if mode=='functional_smoke' else {1,2,3} if mode=='pilot' else {10}),'invalid E10 repeat count')
     require(isinstance(benchtime,str) and (benchtime=='1x' if mode=='functional_smoke' else re.fullmatch(r'(?:[1-9]|[1-5][0-9]|60)s',benchtime)),
         'invalid E10 benchtime')
     require(integer(order_seed,0,2**63-1) and integer(gomaxprocs,1,256),'invalid E10 seed/GOMAXPROCS')
@@ -51,7 +51,7 @@ def build_plan(*, mode, repeats, benchtime, order_seed, gomaxprocs, cpus):
             jobs.append(dict(sample_id=f'e10_{len(jobs)+1:04d}',block=block,policy=policy,n=n,concurrency=concurrency))
     return dict(schema_version=1,protocol_version=2,kind='e10_microbenchmark_plan',mode=mode,repeats=repeats,
         benchtime=benchtime,order_seed=order_seed,routing_seed=1001,gomaxprocs=gomaxprocs,cpus=cpus,
-        measurement_requested=mode=='measurement',research_results=False,jobs=jobs)
+        measurement_requested=mode!='functional_smoke',research_results=False,jobs=jobs)
 
 
 def _validate_plan(plan):
@@ -166,7 +166,7 @@ def verify_collection(root):
         type(report.get('schema_version')) is int and report['schema_version']==1 and type(report.get('protocol_version')) is int and report['protocol_version']==2,'invalid E10 plan/report')
     require(all(report.get(k) is False for k in ('research_results','source_verified','qualified_overhead')),'invalid E10 scientific flags')
     samples=report.get('samples');require(type(samples) is list and len(samples)<=len(plan['jobs']),'invalid E10 attempt count')
-    allowed=needed|{name+'.'+suffix for name in ('go-env','go-version') for suffix in ('stdout','stderr')}
+    allowed=needed|{name+'.'+suffix for name in ('go-env','go-version','publication-probe') for suffix in ('stdout','stderr')}
     for sample,job in zip(samples,plan['jobs']):
         require(type(sample) is dict and _same({k:sample.get(k) for k in job},job),'E10 sample/order mismatch')
         allowed|={job['sample_id']+'.stdout',job['sample_id']+'.stderr'}
@@ -182,6 +182,10 @@ def verify_collection(root):
         with source_file(root/'go-env.stdout') as stream:raw_env=load_document(stream.read(COMMAND_BYTES+1).decode('utf-8'))
         with source_file(root/'go-version.stdout') as stream:raw_version=stream.read(COMMAND_BYTES+1).decode('utf-8').strip()
         require(raw_env==meta['go_env'] and raw_version==meta['go_version']==f"go version {raw_env['GOVERSION']} {raw_env['GOOS']}/{raw_env['GOARCH']}",'E10 raw/saved Go environment mismatch')
+        if meta.get('publication',{}).get('mode')=='windows_native_helper':
+            require({'publication-probe.stdout','publication-probe.stderr'}<={p.name for p in paths},'missing native publication probe')
+            with source_file(root/'publication-probe.stdout') as stream:probe=load_document(stream.read(COMMAND_BYTES+1).decode('utf-8'))
+            require(probe.get('status')=='native_no_replace_supported' and probe.get('python')==meta['python'],'invalid native publication probe')
     observations=[]
     for job in plan['jobs']:
         sample=next((s for s in samples if s['sample_id']==job['sample_id']),None)
@@ -202,11 +206,70 @@ def verify_collection(root):
     # Late guards also protect a caller that reuses the returned observations.
     require([p.name for p in sorted(root.iterdir())]==[p.name for p in paths] and all(_sha(root/e['path'])==e['sha256'] for e in entries),'E10 artifact changed during verification')
     return dict(kind='e10_microbenchmark_verification',status='storage_and_sample_semantics_verified',research_results=False,
-        quality_verified=good,performance_sample=report['performance_sample'],observations=observations,
+        mode=plan['mode'],quality_verified=good,performance_sample=report['performance_sample'],observations=observations,
         source_verified=False,accuracy_verified=False,qualified_overhead=False,total_bytes=total)
 
 
-def collect(plan, destination, *, repo=ROOT,go='go',operator_ready=False,invoke=bounded_command):
+def _probe_publication(base):
+    stage=Path(tempfile.mkdtemp(prefix='.e10-probe-',dir=base));target=stage.with_name(stage.name+'-published')
+    try:publish_directory(stage,target);sync_directory(base)
+    finally:
+        for path in (stage,target):
+            require(path.parent==base and path.name.startswith('.e10-probe-'),'invalid owned publication probe')
+            if path.exists():path.rmdir()  # Only our empty probe, never raw trees.
+
+
+def _publication_base():
+    base=(ROOT/'experiment-data/overhead').absolute()
+    for parent in (ROOT,ROOT/'experiment-data',base):
+        require(parent.is_dir() and not parent.is_symlink() and not getattr(parent.lstat(),'st_file_attributes',0)&0x400,'unsafe native publication ancestor')
+    return base
+
+
+def publication_probe(base):
+    require(os.name=='nt','publication helper requires native Windows Python')
+    requested=Path(base).absolute();base=_publication_base()
+    require(requested==base and requested.resolve()==base.resolve(),'foreign publication base')
+    require(base.is_dir() and not base.is_symlink(),'invalid publication base')
+    _probe_publication(base)
+    return dict(status='native_no_replace_supported',base=str(base),python=platform.python_version(),research_results=False)
+
+
+def publish_staged(stage,destination):
+    require(os.name=='nt','publication helper requires native Windows Python')
+    stage=Path(stage).absolute();destination=Path(destination).absolute();base=_publication_base()
+    require(stage.parent==destination.parent==base and stage.resolve().parent==destination.resolve().parent==base.resolve(),'foreign publication paths')
+    require(stage.name.startswith('.e10-stage-') and re.fullmatch(r'e10_[A-Za-z0-9_-]{1,64}',destination.name) is not None,'invalid publication identity')
+    require(not destination.exists() and not destination.is_symlink(),'publication target exists')
+    before=verify_collection(stage);manifest_sha=_sha(stage/'manifest.json')
+    publish_directory(stage,destination);sync_directory(base)
+    require(verify_collection(destination)==before and _sha(destination/'manifest.json')==manifest_sha,'E10 publication changed payload')
+    return dict(status='published_native_no_replace',manifest_sha256=manifest_sha,research_results=False)
+
+
+def _windows_publisher(python,repo,base,invoke):
+    executable=Path(python).resolve(strict=True);digest=_sha(executable)
+    def translated(path):
+        raw,_=invoke(['wslpath','-w',str(path)],cwd=repo,timeout=30,max_stdout=COMMAND_BYTES,max_stderr=COMMAND_BYTES)
+        lines=raw.decode('utf-8').splitlines();require(len(lines)==1 and PureWindowsPath(lines[0]).is_absolute(),'invalid Windows path translation')
+        return lines[0]
+    windows_base=translated(base)
+    prefix=[str(executable),'-B','-X','utf8','-m','scripts.e10_benchmarks']
+    stdout,stderr=invoke(prefix+['--publication-probe',windows_base],cwd=repo,timeout=30,max_stdout=COMMAND_BYTES,max_stderr=COMMAND_BYTES)
+    probe=load_document(stdout.decode('utf-8'));pin=load_document((repo/'toolchain.lock.json').read_text('utf-8'))
+    require(probe.get('status')=='native_no_replace_supported' and probe.get('python')==pin['python_development'] and
+        PureWindowsPath(probe['base'])==PureWindowsPath(windows_base),'native publication probe mismatch')
+    def publish(stage,destination):
+        require(_sha(executable)==digest,'native publication Python changed')
+        result,_=invoke(prefix+['--publish-stage',translated(stage),'--output',translated(destination)],cwd=repo,
+            timeout=60,max_stdout=COMMAND_BYTES,max_stderr=COMMAND_BYTES,
+            evidence_prefix=base/('.'+destination.name+'-publication'))
+        require(load_document(result.decode('utf-8')).get('status')=='published_native_no_replace','native publication failed')
+        require(verify_collection(destination)['status']=='storage_and_sample_semantics_verified','native published artifact invalid')
+    return publish,dict(mode='windows_native_helper',executable=str(executable),sha256=digest),stdout,stderr
+
+
+def collect(plan, destination, *, repo=ROOT,go='go',operator_ready=False,invoke=bounded_command,publication_python=None):
     _validate_plan(plan)
     require(type(operator_ready) is bool and (plan['mode']=='functional_smoke' or operator_ready),'fresh readiness required for measured E10 group')
     destination=Path(destination).absolute();repo=Path(repo).absolute()
@@ -219,6 +282,14 @@ def collect(plan, destination, *, repo=ROOT,go='go',operator_ready=False,invoke=
     if not base.exists():base.mkdir()
     require(base.is_dir() and not base.is_symlink() and not getattr(base.lstat(),'st_file_attributes',0)&0x400,'unsafe E10 output parent')
     require(sys.platform.startswith('linux') and hasattr(os,'sched_getaffinity'),'E10 collector requires Linux affinity/CPU counters')
+    if publication_python is None:
+        try:_probe_publication(base)
+        except (OSError,ValueError) as error:raise ValueError('atomic publication unavailable; WSL on Windows requires explicit --publication-python') from error
+        publisher=publish_directory;publication=dict(mode='native_atomic_no_replace');probe_streams=None
+    else:
+        require(all(not (base/('.'+destination.name+'-publication'+suffix)).exists() for suffix in ('.stdout','.stderr')),'native publication logs already exist')
+        publisher,publication,probe_stdout,probe_stderr=_windows_publisher(publication_python,repo,base,invoke)
+        probe_streams=(probe_stdout,probe_stderr)
     executable=shutil.which(go);require(executable is not None,'Go executable unavailable')
     executable=str(Path(executable).resolve(strict=True));executable_sha=_sha(Path(executable))
     original=set(os.sched_getaffinity(0));require(set(plan['cpus'])<=original,'requested E10 affinity unavailable')
@@ -227,12 +298,15 @@ def collect(plan, destination, *, repo=ROOT,go='go',operator_ready=False,invoke=
     environment=os.environ.copy();environment.update(GOMAXPROCS=str(plan['gomaxprocs']),GOTOOLCHAIN='local',GOPROXY='off',GOSUMDB='off')
     stage=Path(tempfile.mkdtemp(prefix='.e10-stage-',dir=destination.parent))
     _write(stage/'plan.json',plan)
+    if probe_streams is not None:
+        for suffix,raw in zip(('.stdout','.stderr'),probe_streams,strict=True):
+            with (stage/('publication-probe'+suffix)).open('xb') as stream:stream.write(raw);stream.flush();os.fsync(stream.fileno())
     report=dict(kind='e10_microbenchmark_execution',schema_version=1,protocol_version=2,status='running',samples=[],
         performance_sample=plan['measurement_requested'],research_results=False,source_verified=False,
         qualified_overhead=False,failure_reason=None)
     failure=None;meta=dict(source=sources,go_executable=executable,go_sha256=executable_sha,
         host=dict(system=platform.system(),release=platform.release(),machine=platform.machine(),node=platform.node()),
-        python=platform.python_version(),requested_cpus=plan['cpus'],requested_gomaxprocs=plan['gomaxprocs'],
+        python=platform.python_version(),publication=publication,requested_cpus=plan['cpus'],requested_gomaxprocs=plan['gomaxprocs'],
         affinity_evidence_scope='collector readback before/after; inherited by child, not sampled child runtime enforcement',
         cpu_metric_scope='Linux process user+system including runtime/GC/harness; not exclusive policy CPU',
         pick_wait_scope='Pick wait only; excludes Complete wait',accuracy_verified=False)
@@ -284,26 +358,37 @@ def collect(plan, destination, *, repo=ROOT,go='go',operator_ready=False,invoke=
         temporary=stage/'failed-report.json';_write(temporary,report);os.replace(temporary,stage/'report.json')
         if failure is not None:raise BaseExceptionGroup('E10 execution and retention failed; preserved '+str(stage),[failure,error])
         raise ValueError('E10 retention failed; preserved '+str(stage)) from error
-    publish_directory(stage,destination);sync_directory(destination.parent)
+    publisher(stage,destination);sync_directory(destination.parent)
     if failure is not None:raise ValueError('E10 attempt retained at '+str(destination)) from failure
     return report
 
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode',choices=('functional_smoke','measurement'),default='functional_smoke')
+    parser.add_argument('--mode',choices=('functional_smoke','pilot','measurement'),default='functional_smoke')
+    parser.add_argument('--repeats',type=int,default=None)
     parser.add_argument('--benchtime',default=None);parser.add_argument('--order-seed',type=int,default=91001)
     parser.add_argument('--gomaxprocs',type=int,default=4);parser.add_argument('--cpus',default='0,1,2,3')
     parser.add_argument('--output',type=Path);parser.add_argument('--go',default='go')
     parser.add_argument('--execute',action='store_true');parser.add_argument('--operator-ready',action='store_true')
+    parser.add_argument('--publication-python',type=Path,help='explicit Windows Python executable for WSL /mnt/c publication')
+    parser.add_argument('--publication-probe',type=Path,help='native Windows publication capability check; does not run Go')
+    parser.add_argument('--publish-stage',type=Path,help='native Windows publication of an already sealed E10 stage; does not run Go')
     args=parser.parse_args()
+    require(not (args.publication_probe and args.publish_stage),'choose one publication helper operation')
+    if args.publication_probe or args.publish_stage:
+        require(not args.execute and args.publication_python is None,'publication helper does not collect samples')
+        if args.publication_probe:print(json.dumps(publication_probe(args.publication_probe)))
+        else:
+            require(args.output is not None,'--publish-stage requires --output');print(json.dumps(publish_staged(args.publish_stage,args.output)))
+        return
     try:cpus=[int(v) for v in args.cpus.split(',')]
     except ValueError:parser.error('invalid CPU list')
-    plan=build_plan(mode=args.mode,repeats=1 if args.mode=='functional_smoke' else 10,
+    plan=build_plan(mode=args.mode,repeats=args.repeats if args.repeats is not None else 10 if args.mode=='measurement' else 1,
         benchtime=args.benchtime or ('1x' if args.mode=='functional_smoke' else '1s'),order_seed=args.order_seed,gomaxprocs=args.gomaxprocs,cpus=cpus)
     if not args.execute:print(json.dumps(plan));return
     require(args.output is not None,'--execute requires --output')
-    print(json.dumps(collect(plan,args.output,go=args.go,operator_ready=args.operator_ready)))
+    print(json.dumps(collect(plan,args.output,go=args.go,operator_ready=args.operator_ready,publication_python=args.publication_python)))
 
 
 if __name__=='__main__':main()

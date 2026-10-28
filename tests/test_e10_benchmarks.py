@@ -77,6 +77,12 @@ class E10ParsingTests(unittest.TestCase):
 
 
 class E10PlanTests(unittest.TestCase):
+    def test_pilot_is_separate_from_formal_ten_repeat_matrix(self):
+        options=dict(mode='pilot',repeats=2,benchtime='1s',order_seed=91001,gomaxprocs=4,cpus=[0,1,2,3])
+        plan=build_plan(**options);self.assertEqual(len(plan['jobs']),36);self.assertTrue(plan['measurement_requested'])
+        self.assertEqual(plan['mode'],'pilot');self.assertFalse(plan['research_results'])
+        with self.assertRaises(ValueError):build_plan(**(options|{'repeats':4}))
+        with self.assertRaises(ValueError):build_plan(**(options|{'mode':'measurement'}))
     def test_smoke_has_all_18_cells_and_no_performance_claim(self):
         plan=build_plan(mode='functional_smoke',repeats=1,benchtime='1x',order_seed=91001,gomaxprocs=4,cpus=[0,1,2,3])
         jobs=plan['jobs'];self.assertEqual(len(jobs),18)
@@ -182,6 +188,9 @@ class E10CollectionTests(unittest.TestCase):
             plan=build_plan(mode='measurement',repeats=10,benchtime='1s',order_seed=91001,gomaxprocs=4,cpus=[0,1,2,3])
             with self.assertRaises(ValueError):e10.collect(plan,destination,repo=repo,invoke=invoke)
             self.assertFalse(destination.exists());self.assertEqual(state['benchmarks'],0);source.assert_not_called()
+            pilot=build_plan(mode='pilot',repeats=1,benchtime='1s',order_seed=91001,gomaxprocs=4,cpus=[0,1,2,3])
+            with self.assertRaises(ValueError):e10.collect(pilot,destination,repo=repo,invoke=invoke)
+            self.assertEqual(state['benchmarks'],0);source.assert_not_called()
 
     def test_raw_tamper_and_resealed_forged_summary_are_rejected(self):
         with ExitStack() as stack:
@@ -210,6 +219,35 @@ class E10CollectionTests(unittest.TestCase):
             raw=repo/'experiment-data/calibration/retained';raw.mkdir(parents=True);(raw/'raw.txt').write_bytes(b'immutable')
             with self.assertRaises(ValueError):e10.collect(plan,raw/'e10_bad',repo=repo,invoke=invoke)
             self.assertEqual(list(raw.iterdir()),[raw/'raw.txt']);source.assert_not_called()
+
+    def test_unsupported_native_filesystem_rejected_before_go_jobs(self):
+        with ExitStack() as stack:
+            repo,destination,plan,state,source,invoke=self.setup_fixture(stack)
+            stack.enter_context(patch.object(e10,'_probe_publication',side_effect=OSError(22,'unsupported fixture FS')))
+            with self.assertRaisesRegex(ValueError,'publication unavailable'):e10.collect(plan,destination,repo=repo,invoke=invoke)
+            self.assertEqual(state['benchmarks'],0);self.assertFalse(destination.exists());source.assert_not_called()
+
+    def test_explicit_windows_publisher_preserves_closed_artifact(self):
+        with ExitStack() as stack:
+            repo,destination,plan,state,source,invoke=self.setup_fixture(stack);calls=[]
+            def publish(stage,target):
+                calls.append((stage,target));e10.verify_collection(stage);e10.publish_directory(stage,target)
+            probe=json.dumps(dict(status='native_no_replace_supported',python=e10.platform.python_version())).encode()
+            factory=stack.enter_context(patch.object(e10,'_windows_publisher',return_value=(publish,{'mode':'windows_native_helper'},probe,b'')))
+            result=e10.collect(plan,destination,repo=repo,invoke=invoke,publication_python='fixture.exe')
+            self.assertTrue(result['quality_verified']);self.assertEqual(len(calls),1);factory.assert_called_once()
+            self.assertTrue(e10.verify_collection(destination)['quality_verified'])
+
+    @unittest.skipUnless(e10.os.name=='nt','native Windows helper contract')
+    def test_native_helper_moves_only_verified_owned_stage_without_overwrite(self):
+        with ExitStack() as stack:
+            repo,destination,plan,state,source,invoke=self.setup_fixture(stack)
+            e10.collect(plan,destination,repo=repo,invoke=invoke)
+            stage=destination.with_name('.e10-stage-fixture');destination.rename(stage)
+            stack.enter_context(patch.object(e10,'ROOT',repo))
+            result=e10.publish_staged(stage,destination);self.assertEqual(result['status'],'published_native_no_replace')
+            with self.assertRaises(ValueError):e10.publish_staged(stage,destination)
+            with self.assertRaises(ValueError):e10.publication_probe(repo/'foreign')
 
 
 if __name__=='__main__':unittest.main()
