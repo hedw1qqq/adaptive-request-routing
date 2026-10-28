@@ -1,5 +1,7 @@
 # Передача проекта GPT-6.1 Sol — protocol 2
 
+Новый внешний blocker28.10: docs commit e61d912 CI40719579889 completed/failure без старта всех3jobs/steps=[]; GitHub annotations указывают payment failure или spending limit. Проверку account Billing & plans выполняет автор; агент не менял расходы и не rerun-ит без устранения причины. Это не результат тестов. Measurement source26f0e55 имел успешный exact CI; все три upper1550 runs/audits завершены независимо от более позднего docs CI. Продолжать доступные offline задачи, не повышать hosted CI статус.
+
 Дата передачи: 09.10.2026. Исходная документация скорректирована после аудита в 421dc73. Затем автор отдельно разрешил инженерную реализацию; текущий прогресс и выполненные проверки — PROJECT_STATUS.md. Порядок ниже остаётся источником требований. Main confirmatory budget согласуется отдельно. [ADR0002](docs/adr/0002-clock-and-epoch-implementation.md) отвечает на два вопроса инженерного старта: H2 precision reference по matched pair и old-epoch pending.
 
 ## 1. Цель и результат
