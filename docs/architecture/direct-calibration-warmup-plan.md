@@ -1,5 +1,7 @@
 # T16 — ступенчатый прогрев direct calibration
 
+Последний actual checkpoint28.10 — [3completed110s/512MiB observations](../development/t16-staged110-budget512-verification.md), auxiliary stability3/3 и independent audits/cleanup PASS. Приведённые ниже планы/ошибки — хронология решений; выполненные группы не возобновлять.
+
 27.10.2026, scoped plan по senior-architect. Основание — [methodology §4](../experiments/methodology.md) и retained1500rps run: median одно-секундных measurement cohorts меняется75.33→21.46ms. Это descriptive transient, не доказательство причины/нормативной stationarity. Старые10+10s observations не повышать до C_ref.
 
 ## Минимальное решение

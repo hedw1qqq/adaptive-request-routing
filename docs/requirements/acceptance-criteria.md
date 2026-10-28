@@ -1,5 +1,7 @@
 # Приёмка системы и исследования
 
+28.10 актуальное evidence AC09/AC10: [новые3×1500rps/110s/512MiB](../development/t16-staged110-budget512-verification.md) прошли independent raw audits, cleanup и predeclared auxiliary aggregate stability3/3. Это закрывает проверку данного calibration point, но не final C_ref/upper bracket/individual/headroom/source/resource/H2 precision/matched pilot. AC09/AC10 **не приняты**; old90s FAIL и failed/unsealed capture сохранены, критерии не ослаблялись. Backup T15 остаётся невыполненным.
+
 28.10 evidence к AC09/AC10: [4repeat jobs](../development/t16-equal-direct-repeats.md) прошли independent raw audits/cleanup, но auxiliary warmup1500/1002 FAIL25.808499%>5%. Ни3raw-valid observations/rate, ни последующая retrospective sensitivity не закрывают calibration/pilot acceptance. C_ref=null; все6points/исходный FAIL сохранены. AC09/AC10 не приняты; независимые engineering задачи разрешены, backup T15 остаётся невыполненным.
 
 | Gate | Условие | Свидетельство | Связанные требования |
