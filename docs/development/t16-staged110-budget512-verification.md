@@ -1,6 +1,6 @@
-# T16: три пробы 1500 rps с прогревом 110s и payload budget 512 MiB
+# T16: пробы 1500 и 1550 rps с прогревом 110s и payload budget 512 MiB
 
-28.10.2026. По отдельной готовности ПК выполнены ровно три новые пробы с seeds1001–1003. Все завершены, независимые raw audits прошли, ресурсы очищены. Это калибровочные наблюдения, **не окончательный C_ref и не сравнение алгоритмов**.
+28.10.2026. Первая отдельная группа: три новые пробы1500rps с seeds1001–1003. Вторая группа1550rps и её новая readiness описаны ниже. Все завершены, независимые raw audits прошли, ресурсы очищены. Это калибровочные наблюдения, **не окончательный C_ref и не сравнение алгоритмов**.
 
 ## План и исполнение
 
@@ -38,6 +38,28 @@ Figures `experiment-data/analysis/v01-staged110-budget512-figures-20261028`:2651
 
 Общий local catalog `experiment-data/manifests/t16-staged110-budget512-20261028.json`:223files/886304662bytes, SHA256 `b43c2aadf0fe624b496a7a0868baa4fafe07821319f2c50e146ff9c65c13fe73`; все entries повторно rehashed. Включены raw/control/план/preflight/recipes/locks/CI logs/auxiliary и normal exports. SDK хранится как shared dependency по SHA, старые90s и failed catalogs связаны отдельными references. Raw/exports исключены из Git; independent backup=false по решению автора.
 
+## Верхняя точка 1550 rps: три новые пробы
+
+Выполнены ровно три дополнительно разрешённые пробы: readiness call_a2d603fc51584adbb409796cd2ddc9c3 «ПК свободен для трёх проб1550rps». План `experiment-data/calibration/equal-direct-upper1550-110s512-plan-20261028/plan.json`, SHA256 `efadaea2baa8111db26c48374a883aa5f2cd18bf7c0e02cc30146ab547e5a3dd`. Fresh preflight повторно проверил exact26f0e55/CI44/merge44,15source hashes, SDK/image/daemon/free space/отсутствие leftovers. Профиль совпадает с1500rps кроме целевой интенсивности:450rps30s +1550rps80s warmup +30s measurement,512VU/512MiB raw. Старт около18:13MSK, controller/audits завершены около18:43; auxiliary analysis и повторная проверка каталога завершены около18:45. Это время организации группы, не latency measurement.
+
+Каждый run:184000planned=actual=terminal, по46000на реплику; группа552000/D0. Три независимых raw audits exit0, cleanup/alias restoration/source15unchanged PASS. Последний controllerPID9305 и auditor13530 завершились, проверка owned containers/networks отрицательная; посторонние ресурсы не менялись. Новых запусков и retries нет.
+
+| Seed | Run suffix | Sent в [110,140)s | Success | Errors | Error, % | Goodput, rps | p50, ms | p95, ms | p99, ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|1001|e97eaed59f24|46497|45871|626|1.346323|1529.033333|172.714408|178.576003|189.427289|
+|1002|59a696d0a7bd|46501|45810|691|1.485990|1527.000000|172.944392|178.928445|190.590795|
+|1003|e23d5ff9564f|46495|44308|2187|4.703732|1476.933333|179.370300|196.401237|217.174144|
+
+Все ошибки — queue_full; SLO violations при100ms=100% в каждом measurement cohort. Число sends чуть отличается от46500 из-за границ actual-send окна, при global D0 это не пропуски генератора. Поздние completions сохранены; p99 отдельно по успешным full calls каждого run, без среднего p99.
+
+Та же предзаданная policy ead003bb…/bins[80,90),[90,100),[100,110) дала auxiliary aggregate stability PASS3/3. Goodput spreads0.248123/0.333595/0.895543%, p50spreads0.438049/0.269434/1.180396%; критерий≤5% не менялся. Различие третьей measurement точки сохранено, не исключено и не объявлено эффектом seed. Проверка предшествующих окон не гарантирует стационарность всего measurement.
+
+У обеих групп одинаковые common inputs/source commit/source hashes: шесть отдельных наблюдений,1087500global requests/D0,1500pass3/3 и1550fail3/3 по100ms SLO; шаг относительно нижней точки50/1500=3.33%. Это наблюдаемый SLO bracket для четырёх concurrent direct flows в данном профиле, **не физическая capacity и не окончательный C_ref**. Policies здесь не сравнивались.
+
+Raw trees имеют primary manifests/SHA256SUMS. `experiment-data/analysis/equal-direct-upper1550-110s512-20261028` содержит policy/recipe/results/measurement.csv/warmup-bins.csv/manifest/SHA. Whole-window quantiles/counts повторно сверены с retained clients; все три raw inventories проверены до/после auxiliary расчёта. Raw roots не изменены. Local catalog `experiment-data/manifests/t16-upper1550-110s512-20261028.json`:195files/918840709bytes, SHA256 `ecb98681aacefb39550cedadfa4fa7509b33d28786d69aee4cca8bac51d1a50b`; sharedSDK и предыдущий lower catalog связаны hashes без дублирования. Первоначальный recipe записал каталог/sidecar, затем postcheck завершился TypeError в обращении к Path; каталог и raw не переписывались. Отдельный `upper1550-110s512-catalog-verify-20261028.py` повторно проверил195/195sizes/hashes и sidecar; receipt `.verification.json`/SHA сохранён рядом. Это исправление офлайн-проверки, не изменение результатов.
+
+Новый normal six-run CLI replay **ещё не выполнен**: только descriptor `experiment-data/analysis/v01-upper1550-110s512-inputs-20261028.json`. Нижние normal three-run replay/figures остаются проверенными как описано выше; новый PNG не заявляется. Это следующий независимый offline шаг без HTTP. ПК освобождён, дальнейшая нагрузка требует новой readiness. Independent backup=false.
+
 ## Незакрытые критерии
 
-C_ref=null. Верхняя saturation point в том же110s/512MiB профиле ещё не измерена; individual replica sweeps, generator/VU headroom, source/resource/precision prerequisites и matched pilot остаются открытыми. Main warmup90s не изменён этим auxiliary calibration. H2 absolute native error unknown, 5%non-inferiority claim недопустим. Formal E10 samples0; V08/complete eligibility/clean independent reproduction и согласование основной серии впереди. T15/T16/T17 и AC09/AC10 не закрыты.
+C_ref=null. Верхняя1550rps точка того же110s/512MiB профиля измерена и SLOfail3/3; individual replica sweeps, generator/VU headroom, source/resource/precision prerequisites и matched pilot остаются открытыми. Main warmup90s не изменён этим auxiliary calibration. H2 absolute native error unknown, 5%non-inferiority claim недопустим. Formal E10 samples0; V08/complete eligibility/clean independent reproduction и согласование основной серии впереди. T15/T16/T17 и AC09/AC10 не закрыты.
