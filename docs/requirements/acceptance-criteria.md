@@ -1,6 +1,6 @@
 # Приёмка системы и исследования
 
-28.10 актуальное evidence AC09/AC10: [3×1500+3×1550rps/110s/512MiB](../development/t16-staged110-budget512-verification.md) прошли independent audits/cleanup и predeclared auxiliary aggregate stability6/6. Наблюдаемые SLO pass1500/fail1550 дают bracket3.33%, но не final C_ref/individual/headroom/source/resource/H2 precision/matched pilot. AC09/AC10 **не приняты**; old90s FAIL и failed/unsealed capture сохранены. Backup T15 невыполнен. Новый six-run normal replay ещё pending, lower three-run replay/figures завершены ранее.
+28.10 актуальное evidence AC09/AC10: [6HTTP observations и E10 engineering](../development/t16-e10-collector-verification.md). Normal6run replay/figures/visual/storage PASS; E10 collector прошёл actual18one-cycle functional cells/CLI0 и461full Python/3skips. Formal/pilot E10 samples0, resource/source/CPU precision не подтверждены. SLO pass1500/fail1550 bracket3.33% не final C_ref; individual/headroom/H2 precision/matched pilot открыты. AC09/AC10 **не приняты**; old90s FAIL/failed captures и initial offline timeout сохранены. Backup T15 невыполнен.
 
 28.10 evidence к AC09/AC10: [4repeat jobs](../development/t16-equal-direct-repeats.md) прошли independent raw audits/cleanup, но auxiliary warmup1500/1002 FAIL25.808499%>5%. Ни3raw-valid observations/rate, ни последующая retrospective sensitivity не закрывают calibration/pilot acceptance. C_ref=null; все6points/исходный FAIL сохранены. AC09/AC10 не приняты; независимые engineering задачи разрешены, backup T15 остаётся невыполненным.
 

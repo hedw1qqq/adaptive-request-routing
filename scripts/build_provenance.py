@@ -25,6 +25,13 @@ class ProvenanceError(ValueError):
     pass
 
 
+class CommandFailure(ProvenanceError):
+    """Owned command failure; None means its final return code was unobserved."""
+    def __init__(self, message, *, returncode=None):
+        super().__init__(message)
+        self.returncode=returncode
+
+
 def require(value, reason):
     if not value: raise ProvenanceError(reason)
 
@@ -68,14 +75,16 @@ def bounded_command(argv, *, cwd=None, env=None, timeout=60, max_stdout=METADATA
                 for suffix, data in [('.stdout', stdout), ('.stderr', stderr)]:
                     with Path(str(evidence_prefix)+suffix).open('xb') as target:
                         target.write(data); target.flush(); os.fsync(target.fileno())
-            require(protocol.reason is None, protocol.reason or 'command failed')
-            require(transport.get_returncode() == 0, 'command failed; output values withheld')
+            if protocol.reason is not None:
+                raise CommandFailure(protocol.reason,returncode=transport.get_returncode())
+            if transport.get_returncode()!=0:
+                raise CommandFailure('command failed; output values withheld',returncode=transport.get_returncode())
             return stdout, stderr
         finally: transport.close()
     try:
         return asyncio.run(execute())
     except OSError as error:
-        raise ProvenanceError('command IO failure') from error
+        raise CommandFailure('command IO failure',returncode=None) from error
 
 
 def git_command(repo, *args, **options):

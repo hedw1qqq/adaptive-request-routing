@@ -163,6 +163,15 @@ class BuildProvenanceTests(unittest.TestCase):
         with self.assertRaises(ProvenanceError):
             bounded_command([sys.executable, '-c', 'import time; time.sleep(10)'], timeout=.1)
 
+    def test_failed_command_retains_actual_exit_code_and_exact_streams(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix=Path(tmp)/'attempt'
+            with self.assertRaises(ProvenanceError) as caught:
+                bounded_command([sys.executable,'-c',"import sys;sys.stdout.write('out');sys.stderr.write('err');sys.exit(7)"],evidence_prefix=prefix)
+            self.assertEqual(getattr(caught.exception,'returncode',None),7)
+            self.assertEqual(prefix.with_suffix('.stdout').read_bytes(),b'out')
+            self.assertEqual(prefix.with_suffix('.stderr').read_bytes(),b'err')
+
     def test_inherited_pipe_does_not_extend_timeout_until_descendant_exit(self):
         program = "import subprocess,sys,time; subprocess.Popen([sys.executable,'-c','import time; time.sleep(2)']); time.sleep(10)"
         start = time.monotonic()
