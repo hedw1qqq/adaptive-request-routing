@@ -41,6 +41,10 @@ def check(root):
         guard[name]=expected
     def read(name):return json.loads((root/name).read_text('utf-8'))
     inputs=read('inputs.json');report=read('report.json');clients,summary,anchor=parse_stream((root/'k6.stdout').read_bytes())
+    budget=inputs.get('artifact_budget_mib',256)
+    assert type(budget) is int and budget in (256,512)
+    manifest=read('manifest.json')
+    assert manifest.get('max_payload_bytes',256<<20)==budget*(1<<20) and manifest['total_bytes']<=budget*(1<<20)
     assert report['kind']=='equal_direct_calibration_observation' and inputs['equal_direct'] is True
     assert report['status']=='observed' and report['cleanup_verified'] and report['quality_verified']
     assert read('equal-targets.json')==ce.targets()

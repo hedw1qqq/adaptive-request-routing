@@ -35,6 +35,9 @@ def calibration_inventory(root,*,max_bytes=MAX_BYTES):
         for e in manifest['files']) and type(manifest['total_bytes']) is int,'invalid calibration inventory numeric types')
     require(manifest['files']==payloads and manifest['total_bytes']==sum(e['bytes'] for e in payloads),
         'calibration manifest/member mismatch')
+    budget=manifest.get('max_payload_bytes',256<<20)
+    require(type(budget) is int and 1<=budget<=512<<20 and manifest['total_bytes']<=budget,
+        'calibration manifest payload budget mismatch')
     expected=''.join(e['sha256']+'  '+e['path']+'\n' for e in payloads)+hashes['manifest.json']+'  manifest.json\n'
     require(reader.bytes('SHA256SUMS')==expected.encode('ascii'),'calibration checksum mismatch')
     return dict(files=entries,total_bytes=total)
@@ -86,6 +89,9 @@ def read_calibration(root,*,max_bytes=MAX_BYTES,max_records=MAX_RECORDS):
         1<=inputs['vus']<=2048 and inputs['replica'] in equal.REPLICAS and inputs['target_mode'] in ('replica','fast'),
         'invalid calibration workload inputs')
     schedule=direct.build_load_schedule(inputs['rate'],inputs['seconds'],inputs['warmup'],inputs.get('connection_rate'))
+    budget=direct.artifact_budget_bytes(inputs.get('artifact_budget_mib',256))
+    manifest=reader.document('manifest.json')
+    require(manifest.get('max_payload_bytes',256<<20)==budget,'calibration input/manifest byte budget mismatch')
     path_kind='direct_equal' if is_equal else 'direct_single';clock=report.get('clock_source')
     series,reference=_identity(reader,inputs,run_id,clock,path_kind)
     result=dict(run_id=run_id,path_kind=path_kind,N=4 if is_equal else 1,profile='delay',demand_mode=inputs['target_mode'],

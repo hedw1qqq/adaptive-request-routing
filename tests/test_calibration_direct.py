@@ -27,6 +27,79 @@ def example():
 
 
 class DirectCalibrationTests(unittest.TestCase):
+    def test_manifest_failure_leaves_failed_unsealed_report_and_original_raw(self):
+        from scripts.calibration_direct import finalize_report
+        from scripts.artifact_retention import RetentionError
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'client-events.jsonl').write_bytes(b'original raw\n')
+            report=dict(status='observed',failure_reason=None,quality_verified=True,research_results=False)
+            failure=RetentionError('artifact byte budget exceeded')
+            with patch('scripts.calibration_direct.write_manifest',side_effect=failure):
+                with self.assertRaises(RetentionError) as caught:finalize_report(root,report)
+            self.assertIs(caught.exception,failure)
+            saved=json.loads((root/'report.json').read_text())
+            self.assertEqual(saved['status'],'failed');self.assertFalse(saved['quality_verified'])
+            self.assertIn('artifact byte budget exceeded',saved['retention_error'])
+            self.assertEqual((root/'client-events.jsonl').read_bytes(),b'original raw\n')
+            self.assertFalse((root/'manifest.json').exists());self.assertFalse((root/'SHA256SUMS').exists())
+            before=(root/'report.json').read_bytes()
+            with self.assertRaises(FileExistsError):finalize_report(root,dict(status='observed'))
+            self.assertEqual((root/'report.json').read_bytes(),before)
+
+    def test_manifest_actual_small_file_budget_boundary(self):
+        for bound,success in ((8,True),(7,False)):
+            with self.subTest(bound=bound),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp);(root/'a.txt').write_bytes(b'12345');(root/'b.txt').write_bytes(b'678')
+                if success:
+                    write_manifest(root,max_bytes=bound)
+                    self.assertEqual(json.loads((root/'manifest.json').read_text())['total_bytes'],8)
+                else:
+                    with self.assertRaises(ValueError):write_manifest(root,max_bytes=bound)
+                    self.assertFalse((root/'manifest.json').exists())
+                self.assertEqual((root/'a.txt').read_bytes(),b'12345')
+        for bound in (False,0,-1,512*(1<<20)+1):
+            with self.subTest(bound=bound),tempfile.TemporaryDirectory() as tmp:
+                root=Path(tmp)
+                with self.assertRaises(ValueError):write_manifest(root,max_bytes=bound)
+                self.assertEqual(list(root.iterdir()),[])
+
+    def test_real_finalization_budget_failure_and_prior_reason_are_retained(self):
+        from scripts.calibration_direct import finalize_report
+        from scripts.artifact_retention import RetentionError
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'raw.txt').write_bytes(b'12345')
+            report=dict(status='failed',failure_reason='original execution failure',quality_verified=True)
+            with self.assertRaises(RetentionError):finalize_report(root,report,max_bytes=4)
+            saved=json.loads((root/'report.json').read_text())
+            self.assertEqual(saved['failure_reason'],'original execution failure')
+            self.assertIn('artifact byte budget exceeded',saved['retention_error'])
+            self.assertFalse(saved['quality_verified']);self.assertEqual((root/'raw.txt').read_bytes(),b'12345')
+            self.assertFalse((root/'manifest.json').exists())
+            self.assertFalse(list(root.glob('failed-report-*.tmp')))
+
+    def test_finalization_and_diagnostic_write_errors_are_both_exposed(self):
+        from scripts.calibration_direct import finalize_report
+        from scripts.artifact_retention import RetentionError
+        from scripts.compose_functional import write_json
+        with tempfile.TemporaryDirectory() as tmp:
+            failure=RetentionError('manifest limit');secondary=OSError('diagnostic write failed')
+            def write(path,value):
+                if path.name.startswith('failed-report-'):raise secondary
+                return write_json(path,value)
+            with patch('scripts.calibration_direct.write_manifest',side_effect=failure),\
+                patch('scripts.calibration_direct.cf.write_json',side_effect=write):
+                with self.assertRaises(BaseExceptionGroup) as caught:
+                    finalize_report(Path(tmp),dict(status='observed'))
+            self.assertEqual(caught.exception.exceptions,(failure,secondary))
+
+    def test_explicit_artifact_budget_is_bounded_before_docker_or_creation(self):
+        from scripts.calibration_direct import artifact_budget_bytes
+        self.assertEqual(artifact_budget_bytes(256),256<<20);self.assertEqual(artifact_budget_bytes(512),512<<20)
+        for value in (False,0,255,511,513,256.0,'512'):
+            with self.subTest(value=value),patch('scripts.calibration_direct.cf.command') as invoke:
+                with self.assertRaises(ValueError):run(Namespace(**(inputs()|dict(artifact_budget_mib=value))))
+                invoke.assert_not_called()
+
     def test_longer_staged_warmup_keeps_legacy_and_event_bounds(self):
         for rate,planned in ((1500,178500),(1550,184000)):
             with self.subTest(rate=rate):
@@ -213,15 +286,41 @@ class DirectCalibrationTests(unittest.TestCase):
                      patch('scripts.calibration_direct.cf.image_environment',return_value=({},{})),\
                      patch('scripts.calibration_direct.cf.inspect_project',side_effect=[[container]] if collision else [[],[container],[container]]),\
                      patch('scripts.calibration_direct.cf.cleanup') as cleanup,patch('scripts.calibration_direct.subprocess.run',side_effect=process):
-                    with self.assertRaises(ValueError):run(Namespace(**inputs()))
+                    with self.assertRaises(ValueError):run(Namespace(**(inputs()|dict(artifact_budget_mib=512))))
                     directory=next((root/'experiment-data/calibration').iterdir())
                     report=json.loads((directory/'report.json').read_text())
                     self.assertEqual(report['status'],'failed');self.assertTrue((directory/'SHA256SUMS').exists())
+                    self.assertEqual(json.loads((directory/'inputs.json').read_text())['artifact_budget_mib'],512)
+                    self.assertEqual(json.loads((directory/'manifest.json').read_text())['max_payload_bytes'],512<<20)
                     if collision:
                         cleanup.assert_not_called()
                     else:
                         cleanup.assert_called_once()
                         self.assertEqual((directory/'replica.stdout').read_bytes(),b'{"partial":"boot bytes"}\n')
+
+    def test_execution_error_is_not_lost_when_manifest_also_fails(self):
+        from scripts import compose_functional as cf
+        from scripts.artifact_retention import RetentionError
+        plan=(cf.ROOT/'load/functional-plan.json').read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'load').mkdir();(root/'load/functional-plan.json').write_bytes(plan)
+            def command(args,*a,**kw):
+                return subprocess.CompletedProcess(args,0,b'{"NCPU":12}' if args[:2]==['docker','info'] else b'a'*40,b'')
+            failure=RetentionError('manifest overflow')
+            with patch('scripts.calibration_direct.cf.ROOT',root),patch('scripts.calibration_direct.cf.command',side_effect=command),\
+                patch('scripts.calibration_direct.cf.image_environment',return_value=({},{})),\
+                patch('scripts.calibration_direct.cf.inspect_project',return_value=[dict(Id='foreign')]),\
+                patch('scripts.calibration_direct.cf.cleanup') as cleanup,\
+                patch('scripts.calibration_direct.write_manifest',side_effect=failure):
+                with self.assertRaises(BaseExceptionGroup) as caught:run(Namespace(**inputs()))
+            self.assertEqual(len(caught.exception.exceptions),2)
+            self.assertIsInstance(caught.exception.exceptions[0],ValueError)
+            self.assertIs(caught.exception.exceptions[1],failure);cleanup.assert_not_called()
+            directory=next((root/'experiment-data/calibration').iterdir())
+            report=json.loads((directory/'report.json').read_text())
+            self.assertEqual(report['status'],'failed');self.assertFalse(report['quality_verified'])
+            self.assertIn(str(caught.exception.exceptions[0]),report['failure_reason'])
+            self.assertIn('manifest overflow',report['retention_error'])
 
 
 if __name__=='__main__':unittest.main()

@@ -20,10 +20,10 @@ from tests.test_monotonic_direct import data,stream
 ROOT=Path(__file__).resolve().parents[1]
 
 
-def resign(root):
+def resign(root,*,max_bytes=256<<20):
     for name in ('manifest.json','SHA256SUMS'):
         (root/name).unlink(missing_ok=True)
-    cd.write_manifest(root)
+    cd.write_manifest(root,max_bytes=max_bytes)
 
 
 def fixture(root,*,equal=False,dropped=0,warmup=0,connection_rate=None):
@@ -65,6 +65,16 @@ def fixture(root,*,equal=False,dropped=0,warmup=0,connection_rate=None):
 
 
 class CalibrationInputsTests(unittest.TestCase):
+    def test_explicit_512_budget_replays_and_budget_mismatch_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)/'raw';docs=fixture(root,equal=True)
+            docs['inputs.json']['artifact_budget_mib']=512
+            (root/'inputs.json').write_bytes(index_bytes(docs['inputs.json']))
+            resign(root,max_bytes=512<<20)
+            self.assertEqual(read_calibration(root)['status'],'calculated')
+            resign(root)
+            with self.assertRaisesRegex(ValueError,'input/manifest byte budget mismatch'):read_calibration(root)
+
     def test_staged_110_second_origin_replays_without_qualifying_capacity(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)/'raw';fixture(root,equal=True,warmup=110,connection_rate=1)
