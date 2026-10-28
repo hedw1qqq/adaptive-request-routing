@@ -91,7 +91,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--rate',type=int,required=True,help='aggregate requests/s, shared equally across four targets')
     p.add_argument('--seconds',type=int,default=10);p.add_argument('--warmup',type=int,default=0)
-    p.add_argument('--connection-rate',type=int,help='opt-in first30s of total --warmup, then instantaneous step to --rate')
+    p.add_argument('--connection-rate',type=int,help='opt-in first30s of total --warmup 30..110s, then instantaneous step to --rate (legacy max90s)')
     p.add_argument('--vus',type=int,default=32);p.add_argument('--seed',type=int,default=1001)
     p.add_argument('--replica-cpus',default='0-3');p.add_argument('--generator-cpus',default='8-11')
     p.add_argument('--replica-cpu-quota',type=int,default=0);p.add_argument('--generator-cpu-quota',type=int,default=0)

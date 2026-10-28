@@ -29,7 +29,7 @@ def cpu_set(value):
 def build_load_schedule(rate,seconds,warmup,connection_rate=None):
     cf.require(type(rate) is int and 1<=rate<=4000,'invalid rate')
     cf.require(type(seconds) is int and 10<=seconds<=120,'invalid measurement duration')
-    cf.require(type(warmup) is int and 0<=warmup<=90,'invalid warmup duration')
+    cf.require(type(warmup) is int and 0<=warmup<=(90 if connection_rate is None else 110),'invalid warmup duration')
     if connection_rate is None:
         stages=[dict(duration_ms=(warmup+seconds)*1000,target_rate_rps=rate)]
         start,budget=rate,100000
@@ -322,7 +322,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--replica',default='replica-1');parser.add_argument('--rate',type=int,required=True)
     parser.add_argument('--seconds',type=int,default=20);parser.add_argument('--warmup',type=int,default=10)
-    parser.add_argument('--connection-rate',type=int,help='opt-in first30s warmup at this rate, then step to --rate; --warmup is total offset')
+    parser.add_argument('--connection-rate',type=int,help='opt-in first30s warmup at this rate, then step to --rate; total --warmup 30..110s (legacy max90s)')
     parser.add_argument('--vus',type=int,default=32);parser.add_argument('--seed',type=int,default=1001)
     parser.add_argument('--replica-cpus',default='0');parser.add_argument('--generator-cpus',default='8-11')
     parser.add_argument('--target-mode',choices=('replica','fast'),default='replica')

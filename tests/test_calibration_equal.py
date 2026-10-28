@@ -32,6 +32,19 @@ def args():
 
 
 class EqualCalibrationTests(unittest.TestCase):
+    def test_independent_schedule_checker_keeps_bounds_and_detects_changed_phases(self):
+        from tests.equal_direct_check import check_schedule
+        for connection,warmup in ((None,0),(None,90),(12,30),(12,90),(12,110),(40,110)):
+            values=dict(rate=40,seconds=10,warmup=warmup,connection_rate=connection)
+            plan=cd.build_load_schedule(**values);check_schedule(plan,values)
+            altered=deepcopy(plan);altered['stages'][-1]['duration_ms']+=1000
+            with self.assertRaises(AssertionError):check_schedule(altered,values)
+        for values in (dict(rate=40,seconds=10,warmup=111,connection_rate=12),
+                dict(rate=40,seconds=10,warmup=110),dict(rate=1701,seconds=20,warmup=110,connection_rate=1000),
+                dict(rate=40,seconds=10,warmup=110.0,connection_rate=12),
+                dict(rate=40,seconds=10,warmup=110,connection_rate=True)):
+            with self.subTest(values=values),self.assertRaises(AssertionError):check_schedule({},values)
+
     def test_captured_inputs_recheck_actual_paths_and_reject_changed_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);out=root/'output';out.mkdir();(root/'input.txt').write_bytes(b'original')
