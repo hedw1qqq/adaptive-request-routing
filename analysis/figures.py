@@ -245,7 +245,11 @@ def _overhead_figures(data,figure,save):
             for policy,color,marker in group_styles:
                 points=[r for r in selected if r['control' if accounting else 'algorithm']==policy and r[field] is not None]
                 if points:ax.plot([r['N'] for r in points],[r[field] for r in points],linestyle='none',marker=marker,color=color,label=policy,alpha=.75)
-            ax.set_xticks([4,32,128]);ax.set_xlabel('Replicas N');ax.set_ylabel(ylabel);ax.set_ylim(bottom=0);ax.grid(alpha=.18)
+            values=[r[field] for r in selected if r[field] is not None]
+            ax.set_xticks([4,32,128]);ax.set_xlabel('Replicas N');ax.set_ylabel(ylabel)
+            # With a zero baseline, range-based autoscale can clip markers when
+            # full/lean are close: reserve headroom from the absolute maximum.
+            ax.set_ylim(0,max(values,default=0)*1.08 or 1);ax.grid(alpha=.18)
         axes[0].legend(fontsize=8);axes[5].axis('off')
         coverage='Static P2C-LIF full / lean\nWhole tracking path control' if accounting else 'G3 policy microbenchmark\nAccounting controls: separate panels'
         axes[5].text(.05,.75,coverage+'\nFast HTTP: not collected\nNo CPU ratio / H5 decision',va='top',fontsize=12)

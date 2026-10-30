@@ -110,6 +110,23 @@ class AccountingPlanParserTests(unittest.TestCase):
 
 
 class AccountingCollectionAnalysisTests(unittest.TestCase):
+    def test_close_control_values_have_visible_headroom(self):
+        from matplotlib.figure import Figure
+        from analysis.figures import _overhead_figures
+        fields=('elapsed_ns_per_op','process_cpu_ns_per_op','allocated_bytes_per_op','allocations_per_op','pick_wait_ns_per_op')
+        rows=[dict(section='lean_reference',plottable=True,series_key='known-close-values',concurrency=1,
+            control=control,N=4,mode_label='FUNCTIONAL SMOKE: NOT PERFORMANCE ESTIMATE',**{f:value for f in fields})
+            for control,value in (('full',100),('lean',99))]
+        inspected=[]
+        def inspect(fig,*args):
+            for axis in fig.axes[:5]:
+                maximum=max(max(line.get_ydata()) for line in axis.lines)
+                self.assertGreaterEqual(axis.get_ylim()[1],maximum*1.05,'upper markers are clipped when controls have a narrow range')
+            inspected.append(True)
+        _overhead_figures(dict(tables=dict(V08=rows),contexts=[dict(series_key='known-close-values')]),
+            lambda w,h:Figure(figsize=(w,h)),inspect)
+        self.assertEqual(inspected,[True])
+
     def test_collection_uses_exact_separate_commands_and_preserves_all_cells(self):
         with ExitStack() as stack:
             repo,destination,plan,state,source,invoke=setup(stack)
