@@ -36,7 +36,8 @@ def _same(left,right):
     except (ValueError,TypeError):return False
 
 
-def build_plan(*, mode, repeats, benchtime, order_seed, gomaxprocs, cpus):
+def build_plan(*, mode, repeats, benchtime, order_seed, gomaxprocs, cpus, family='policy'):
+    require(family in ('policy','accounting'),'invalid E10 family')
     require(mode in ('functional_smoke','pilot','measurement'),'invalid E10 mode')
     require(integer(repeats,1,10) and repeats in ({1} if mode=='functional_smoke' else {1,2,3} if mode=='pilot' else {10}),'invalid E10 repeat count')
     require(isinstance(benchtime,str) and (benchtime=='1x' if mode=='functional_smoke' else re.fullmatch(r'(?:[1-9]|[1-5][0-9]|60)s',benchtime)),
@@ -45,11 +46,19 @@ def build_plan(*, mode, repeats, benchtime, order_seed, gomaxprocs, cpus):
     require(type(cpus) is list and 1<=len(cpus)<=256 and all(integer(c,0,4095) for c in cpus) and cpus==sorted(set(cpus)),
         'invalid E10 affinity')
     rng=random.Random(order_seed);jobs=[]
+    first={(n,c):rng.randrange(2) for n in (4,32,128) for c in (1,64)} if family=='accounting' else {}
     for block in range(1,repeats+1):
-        cells=[(p,n,c) for p in POLICIES for n in (4,32,128) for c in (1,64)];rng.shuffle(cells)
-        for policy,n,concurrency in cells:
-            jobs.append(dict(sample_id=f'e10_{len(jobs)+1:04d}',block=block,policy=policy,n=n,concurrency=concurrency))
-    return dict(schema_version=1,protocol_version=2,kind='e10_microbenchmark_plan',mode=mode,repeats=repeats,
+        if family=='policy':
+            cells=[(p,n,c) for p in POLICIES for n in (4,32,128) for c in (1,64)];rng.shuffle(cells)
+            for policy,n,concurrency in cells:
+                jobs.append(dict(sample_id=f'e10_{len(jobs)+1:04d}',block=block,policy=policy,n=n,concurrency=concurrency))
+        else:
+            cells=[(n,c) for n in (4,32,128) for c in (1,64)];rng.shuffle(cells)
+            for n,concurrency in cells:
+                controls=('full','lean') if (first[n,concurrency]+block-1)%2==0 else ('lean','full')
+                for control in controls:
+                    jobs.append(dict(sample_id=f'e10acct_{len(jobs)+1:04d}',block=block,policy='p2c_lif',control=control,n=n,concurrency=concurrency))
+    return dict(schema_version=1,protocol_version=2,kind='e10_'+('microbenchmark' if family=='policy' else 'accounting')+'_plan',mode=mode,repeats=repeats,
         benchtime=benchtime,order_seed=order_seed,routing_seed=1001,gomaxprocs=gomaxprocs,cpus=cpus,
         measurement_requested=mode!='functional_smoke',research_results=False,jobs=jobs)
 
@@ -57,16 +66,39 @@ def build_plan(*, mode, repeats, benchtime, order_seed, gomaxprocs, cpus):
 def _validate_plan(plan):
     keys=('mode','repeats','benchtime','order_seed','gomaxprocs','cpus')
     require(type(plan) is dict and all(k in plan for k in keys),'invalid E10 plan')
-    require(_same(plan,build_plan(**{k:plan[k] for k in keys})),'E10 plan differs from registered matrix/order')
+    require(_same(plan,build_plan(**{k:plan[k] for k in keys},family=plan_family(plan))),'E10 plan differs from registered matrix/order')
+
+
+def plan_family(plan):
+    require(type(plan) is dict and plan.get('kind') in ('e10_microbenchmark_plan','e10_accounting_plan'),'invalid E10 plan kind')
+    return 'accounting' if plan['kind']=='e10_accounting_plan' else 'policy'
+
+
+def _kind(plan,suffix):return 'e10_'+('accounting' if plan_family(plan)=='accounting' else 'microbenchmark')+'_'+suffix
+
+
+def _sample_identity(n,concurrency,gomaxprocs):
+    require(type(n) is int and n in (4,32,128) and type(concurrency) is int and concurrency in (1,64) and integer(gomaxprocs,1,256),'invalid sample identity')
 
 
 def parse_sample(stdout, *, policy,n,concurrency,gomaxprocs,goos,goarch):
+    require(policy in POLICIES,'invalid sample identity');_sample_identity(n,concurrency,gomaxprocs)
+    return _parse_stdout(stdout,benchmark='BenchmarkE10Cycle/'+policy,
+        identity=dict(policy=policy,n=n,concurrency=concurrency,gomaxprocs=gomaxprocs),goos=goos,goarch=goarch)
+
+
+def parse_accounting_sample(stdout, *, control,n,concurrency,gomaxprocs,goos,goarch):
+    require(control in ('full','lean'),'invalid accounting control');_sample_identity(n,concurrency,gomaxprocs)
+    return _parse_stdout(stdout,benchmark='BenchmarkE10Accounting/'+control,
+        identity=dict(policy='p2c_lif',control=control,n=n,concurrency=concurrency,gomaxprocs=gomaxprocs),goos=goos,goarch=goarch)
+
+
+def _parse_stdout(stdout,*,benchmark,identity,goos,goarch):
     require(type(stdout) is bytes and len(stdout)<=COMMAND_BYTES,'E10 stdout byte bound/type')
-    require(policy in POLICIES and type(n) is int and n in (4,32,128) and type(concurrency) is int and concurrency in (1,64) and integer(gomaxprocs,1,256),'invalid sample identity')
     try:lines=stdout.decode('utf-8',errors='strict').splitlines()
     except UnicodeError as error:raise ValueError('invalid E10 stdout encoding') from error
     headers={};rows=[];passed=0;finished=0
-    expected=f'BenchmarkE10Cycle/{policy}/N{n}/C{concurrency}'+(f'-{gomaxprocs}' if gomaxprocs!=1 else '')
+    expected=benchmark+f"/N{identity['n']}/C{identity['concurrency']}"+(f"-{identity['gomaxprocs']}" if identity['gomaxprocs']!=1 else '')
     for line in lines:
         if not line.strip():continue
         if any(line.startswith(key+': ') for key in ('goos','goarch','pkg','cpu')):
@@ -84,7 +116,7 @@ def parse_sample(stdout, *, policy,n,concurrency,gomaxprocs,goos,goarch):
                 require(math.isfinite(value) and value>=0,'nonfinite/negative E10 metric');metrics[unit]=value
             units={'ns/op','B/op','allocs/op','pick-wait-ns/op'}|({'cpu-ns/op'} if goos=='linux' else set())
             require(set(metrics)==units,'missing/unknown/platform-mismatched E10 units')
-            rows.append(dict(policy=policy,n=n,concurrency=concurrency,gomaxprocs=gomaxprocs,iterations=int(fields[1]),metrics=metrics));continue
+            rows.append(identity|dict(iterations=int(fields[1]),metrics=metrics));continue
         if line=='PASS':
             require(len(rows)==1 and passed==0 and finished==0,'invalid E10 PASS ordering');passed+=1;continue
         if re.fullmatch(r'ok\s+'+re.escape(PACKAGE)+r'\s+[0-9]+(?:\.[0-9]+)?s',line):
@@ -94,6 +126,12 @@ def parse_sample(stdout, *, policy,n,concurrency,gomaxprocs,goos,goarch):
         'missing/mismatched E10 platform/package header')
     require(len(rows)==1 and passed==finished==1,'incomplete E10 result')
     return rows[0]
+
+
+def _parse_job(plan,job,stdout,goenv):
+    common=dict(n=job['n'],concurrency=job['concurrency'],gomaxprocs=plan['gomaxprocs'],goos=goenv['GOOS'],goarch=goenv['GOARCH'])
+    if plan_family(plan)=='accounting':return parse_accounting_sample(stdout,control=job['control'],**common)
+    return parse_sample(stdout,policy=job['policy'],**common)
 
 
 def _sha(path):
@@ -131,7 +169,8 @@ def _seal(stage):
         require(path.is_file() and not path.is_symlink(),'non-flat E10 artifact')
         with source_file(path) as stream:size,digest=stream_hash(stream,path.name,MAX_BYTES-total)
         total+=size;entries.append(dict(path=path.name,bytes=size,sha256=digest))
-    _write(stage/'manifest.json',dict(kind='e10_microbenchmark_inventory',schema_version=1,protocol_version=2,
+    with source_file(stage/'plan.json') as stream:plan=load_document(stream.read(8<<20).decode('utf-8'))
+    _write(stage/'manifest.json',dict(kind=_kind(plan,'inventory'),schema_version=1,protocol_version=2,
         files=entries,total_bytes=total,research_results=False))
     checks=''.join(_sha(path)+'  '+path.name+'\n' for path in sorted(stage.iterdir()))
     with (stage/'SHA256SUMS').open('xb') as stream:stream.write(checks.encode('ascii'));stream.flush();os.fsync(stream.fileno())
@@ -153,16 +192,17 @@ def verify_collection(root):
             with source_file(path) as stream:documents[path.name]=stream.read()
     needed={'plan.json','environment.json','report.json','manifest.json','SHA256SUMS'}
     require(needed<=documents.keys(),'incomplete E10 artifact')
+    plan=load_document(documents['plan.json'].decode('utf-8'))
+    _validate_plan(plan)
     manifest=load_document(documents['manifest.json'].decode('utf-8'))
     payload=[e for e in entries if e['path'] not in ('manifest.json','SHA256SUMS')]
-    require(_same(manifest,dict(kind='e10_microbenchmark_inventory',schema_version=1,protocol_version=2,
+    require(_same(manifest,dict(kind=_kind(plan,'inventory'),schema_version=1,protocol_version=2,
         files=payload,total_bytes=sum(e['bytes'] for e in payload),research_results=False)),'E10 manifest mismatch')
     checks=''.join(e['sha256']+'  '+e['path']+'\n' for e in entries if e['path']!='SHA256SUMS').encode('ascii')
     require(documents['SHA256SUMS']==checks,'E10 checksums mismatch')
-    plan=load_document(documents['plan.json'].decode('utf-8'));report=load_document(documents['report.json'].decode('utf-8'))
+    report=load_document(documents['report.json'].decode('utf-8'))
     meta=load_document(documents['environment.json'].decode('utf-8'))
-    _validate_plan(plan)
-    require(isinstance(report,dict) and report.get('kind')=='e10_microbenchmark_execution' and
+    require(isinstance(report,dict) and report.get('kind')==_kind(plan,'execution') and
         type(report.get('schema_version')) is int and report['schema_version']==1 and type(report.get('protocol_version')) is int and report['protocol_version']==2,'invalid E10 plan/report')
     require(all(report.get(k) is False for k in ('research_results','source_verified','qualified_overhead')),'invalid E10 scientific flags')
     samples=report.get('samples');require(type(samples) is list and len(samples)<=len(plan['jobs']),'invalid E10 attempt count')
@@ -198,14 +238,14 @@ def verify_collection(root):
             prefix=root/job['sample_id']
             for suffix in ('.stdout','.stderr'):require(Path(str(prefix)+suffix).is_file(),'missing E10 raw stream')
             with source_file(Path(str(prefix)+'.stdout')) as stream:raw=stream.read(COMMAND_BYTES+1)
-            parsed=parse_sample(raw,policy=job['policy'],n=job['n'],concurrency=job['concurrency'],gomaxprocs=plan['gomaxprocs'],goos=goenv['GOOS'],goarch=goenv['GOARCH'])
+            parsed=_parse_job(plan,job,raw,goenv)
             require(_same(sample.get('result'),parsed),'E10 saved result differs from raw')
             if good:row.update(available=True,reason=None,metrics=parsed['metrics'],iterations=parsed['iterations'])
         elif sample is not None:require(sample.get('status')=='failed','invalid E10 attempt lifecycle')
         observations.append(row)
     # Late guards also protect a caller that reuses the returned observations.
     require([p.name for p in sorted(root.iterdir())]==[p.name for p in paths] and all(_sha(root/e['path'])==e['sha256'] for e in entries),'E10 artifact changed during verification')
-    return dict(kind='e10_microbenchmark_verification',status='storage_and_sample_semantics_verified',research_results=False,
+    return dict(kind=_kind(plan,'verification'),status='storage_and_sample_semantics_verified',research_results=False,
         mode=plan['mode'],quality_verified=good,performance_sample=report['performance_sample'],observations=observations,
         source_verified=False,accuracy_verified=False,qualified_overhead=False,total_bytes=total)
 
@@ -301,7 +341,7 @@ def collect(plan, destination, *, repo=ROOT,go='go',operator_ready=False,invoke=
     if probe_streams is not None:
         for suffix,raw in zip(('.stdout','.stderr'),probe_streams,strict=True):
             with (stage/('publication-probe'+suffix)).open('xb') as stream:stream.write(raw);stream.flush();os.fsync(stream.fileno())
-    report=dict(kind='e10_microbenchmark_execution',schema_version=1,protocol_version=2,status='running',samples=[],
+    report=dict(kind=_kind(plan,'execution'),schema_version=1,protocol_version=2,status='running',samples=[],
         performance_sample=plan['measurement_requested'],research_results=False,source_verified=False,
         qualified_overhead=False,failure_reason=None)
     failure=None;meta=dict(source=sources,go_executable=executable,go_sha256=executable_sha,
@@ -323,14 +363,15 @@ def collect(plan, destination, *, repo=ROOT,go='go',operator_ready=False,invoke=
         meta['go_version']=version.decode('utf-8').strip();_write(stage/'environment.json',meta)
         for job in plan['jobs']:
             require(source_snapshot(repo)==sources,'E10 source changed')
-            selection=f"^BenchmarkE10Cycle$/^{job['policy']}$/^N{job['n']}$/^C{job['concurrency']}$"
+            benchmark,variant=('BenchmarkE10Accounting',job['control']) if plan_family(plan)=='accounting' else ('BenchmarkE10Cycle',job['policy'])
+            selection=f"^{benchmark}$/^{variant}$/^N{job['n']}$/^C{job['concurrency']}$"
             argv=[executable,'test','./routing','-run=^$','-bench='+selection,'-benchtime='+plan['benchtime'],'-count=1','-cpu='+str(plan['gomaxprocs']),'-benchmem']
             sample=job|dict(argv=argv,status='running',exit_code=None,started_utc=datetime.now(timezone.utc).isoformat())
             report['samples'].append(sample)
             try:
                 stdout,_=invoke(argv,cwd=repo,env=environment,timeout=300,max_stdout=COMMAND_BYTES,max_stderr=COMMAND_BYTES,evidence_prefix=stage/job['sample_id'])
                 sample['exit_code']=0
-                sample['result']=parse_sample(stdout,policy=job['policy'],n=job['n'],concurrency=job['concurrency'],gomaxprocs=plan['gomaxprocs'],goos=goenv['GOOS'],goarch=goenv['GOARCH'])
+                sample['result']=_parse_job(plan,job,stdout,goenv)
                 sample['status']='completed'
             except BaseException as error:
                 sample.update(status='failed',exit_code=getattr(error,'returncode',sample['exit_code']),reason=type(error).__name__+': '+str(error));raise
@@ -365,6 +406,7 @@ def collect(plan, destination, *, repo=ROOT,go='go',operator_ready=False,invoke=
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--family',choices=('policy','accounting'),default='policy')
     parser.add_argument('--mode',choices=('functional_smoke','pilot','measurement'),default='functional_smoke')
     parser.add_argument('--repeats',type=int,default=None)
     parser.add_argument('--benchtime',default=None);parser.add_argument('--order-seed',type=int,default=91001)
@@ -385,7 +427,7 @@ def main():
     try:cpus=[int(v) for v in args.cpus.split(',')]
     except ValueError:parser.error('invalid CPU list')
     plan=build_plan(mode=args.mode,repeats=args.repeats if args.repeats is not None else 10 if args.mode=='measurement' else 1,
-        benchtime=args.benchtime or ('1x' if args.mode=='functional_smoke' else '1s'),order_seed=args.order_seed,gomaxprocs=args.gomaxprocs,cpus=cpus)
+        benchtime=args.benchtime or ('1x' if args.mode=='functional_smoke' else '1s'),order_seed=args.order_seed,gomaxprocs=args.gomaxprocs,cpus=cpus,family=args.family)
     if not args.execute:print(json.dumps(plan));return
     require(args.output is not None,'--execute requires --output')
     print(json.dumps(collect(plan,args.output,go=args.go,operator_ready=args.operator_ready,publication_python=args.publication_python)))

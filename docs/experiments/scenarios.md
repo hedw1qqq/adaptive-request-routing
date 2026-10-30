@@ -52,6 +52,8 @@ Fast HTTP: N=4, concurrency=64, G3, observations on/off, 10 paired repeats, meas
 
 Точная граница lean control — [ADR0065](../adr/0065-lean-accounting-control.md): full/lean static P2C-LIF, одинаковый harness, исключён целиком pending tracking path с node validation/oldest-age diagnostics. Разность включает allocation/GC effects и не является изолированной ценой list operations или H5. Source версии не смешивать; plan/collector/repeats этого дополнительного контроля фиксировать отдельно до измерений.
 
+[ADR0066](../adr/0066-accounting-collection-and-v08.md) фиксирует accounting plan:12cells×10blocks=120separate-process samples, пары full/lean соседние внутри block с чередованием первого control и balanced5/5 order. Это дополнение к180G3 samples; workload S1–S7 не меняется. Functional1block/1x и pilot1–3blocks раздельны; наличие сформированного formal plan не означает выполнение или согласование основного бюджета.
+
 E06a/all-down/cancellation обязательны как функциональные тесты T18; их данные не research results. Масштабирование workload N=2/8 отложено и не блокирует приёмку protocol 2. При добавлении — новый зарегистрированный budget, не скрытая обязательная серия.
 
 ## Пилот, остановка и бюджет времени
