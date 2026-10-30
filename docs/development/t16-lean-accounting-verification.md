@@ -21,6 +21,8 @@
 
 Benchmark не запускался: ни новые timing samples, ни pilot/HTTP load не создавались. Unit/regression timings не являются экспериментальными результатами. Это проверка функционального harness, не точности OS CPU counter.
 
+Source commit: `298a3a9a5537c40b8f86de227ac0167ec4055900`. Локальные точные source copies/logs/verification.json сохранены в `experiment-data/functional/e10-lean-verification-20261030`; catalog `experiment-data/manifests/t16-lean-engineering-20261030.json`:28files/343540bytes, SHA256 `7d623090463298b929642b0313e651e4c9aab9eb7737c48cadcf03771d6bcb59`. Все28entries повторно rehashed; sidecar SHA256 сохранён. Это local engineering evidence, не main execution receipt; independent backup=false. Системный Go version error и неоднозначный unknown-symbol doc diagnostic сохранены вместе с успешными проверками.
+
 ## Остаток
 
 Существующие collector/parser/V08 поддерживают только BenchmarkE10Cycle. Lean coverage остаётся unavailable до отдельного bounded collection/reader/normal analysis и реальных разрешённых samples. Следующая конкретная инженерная задача — добавить family accounting в отдельный план/парсер с явными full/lean IDs, block/order/source controls; не ослаблять G3 parser и не повышать существующие smoke flags. Затем fast HTTP on/off и complete eligibility/reproduction.
