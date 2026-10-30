@@ -1,5 +1,7 @@
 # Задачи реализации и исследования
 
+30.10 после ADR0066: [accounting collection/analysis verification](t16-accounting-collection-verification.md). Full/lean raw family/paired plan/reader/V08 functional path готов;482full Python/3skips до axis fix,21final focused/9Linux PASS. Actual12one-cycle processes, normal CLI/render/final PNG/storage PASS, performance samples0. Следующая работа T16/T17 — fast HTTP observer on/off fixture/collector и remaining qualification/eligibility/reproduction; новый accounting smoke не нужен. T16/T17 остаются In Progress.
+
 30.10 E10/T16/T17: [test-only lean harness и проверки](t16-lean-accounting-verification.md) по ADR0065 готовы; production API не менялся. Full Go/race/vet/build/consumer и35Python focused PASS. Приёмка lean требует ещё собственного bounded collection/parser/reader и реальных samples; G3 parser accounting rows отвергает. V08 lean пока unavailable, T16/T17 открыты. Следующий шаг — этот collection adapter, затем fast HTTP и remaining eligibility/reproduction; новых measurement readiness нет.
 
 Protocol 2 и public API v1 по ADR0001/ADR0002. Ниже канонические спецификации задач; текущие статусы и evidence находятся в PROJECT_STATUS.md и GitHub Issues. Инженерная реализация авторизована 09.10.2026. Ссылки задач находятся в [github-tracking.md](github-tracking.md).

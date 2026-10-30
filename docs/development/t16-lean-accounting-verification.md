@@ -1,5 +1,7 @@
 # T16 / E10: lean accounting control
 
+Продолжение30.10: [accounting collection/analysis](t16-accounting-collection-verification.md) реализованы по ADR0066 и проверены на12one-cycle functional cells. Следующий слой — fast HTTP/qualification. Ниже сохранён исходный scoped checkpoint harness.
+
 30.10.2026. [ADR0065](../adr/0065-lean-accounting-control.md) задаёт точную границу сравнения. Реализован test-only harness, измерительных samples ещё нет.
 
 ## Изменение
