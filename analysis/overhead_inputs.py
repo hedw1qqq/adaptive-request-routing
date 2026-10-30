@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 from scripts.artifact_retention import source_file,stream_hash,index_bytes,load_document
-from scripts.e10_benchmarks import verify_collection
+from scripts.e10_benchmarks import verify_collection,plan_family
 from scripts.validate_contracts import require
 
 MAX_BYTES=32<<20
@@ -41,6 +41,7 @@ def _series(plan,env,collection):
         source_files=sorted(files,key=lambda f:f['path']) if known else None,
         cpus=env.get('observed_cpus'),gomaxprocs=env.get('requested_gomaxprocs'),
         cpu_scope=env.get('cpu_metric_scope'),wait_scope=env.get('pick_wait_scope'))
+    if plan_family(plan)=='accounting':context['benchmark_family']='accounting'
     if not known:context['unknown_unique_collection']=collection
     return hashlib.sha256(index_bytes(context)).hexdigest(),'observed_context' if known else 'unknown_unique_collection'
 
@@ -54,7 +55,9 @@ def read_overhead(root,*,max_bytes=MAX_BYTES):
     collection=hashlib.sha256(index_bytes(before)).hexdigest();series,context=_series(plan,env,collection)
     observations=[]
     for row in checked['observations']:
-        observations.append(row|dict(process_id=collection+':'+row['sample_id'],block_id=collection+':'+str(row['block'])))
+        identity=dict(process_id=collection+':'+row['sample_id'],block_id=collection+':'+str(row['block']))
+        if plan_family(plan)=='accounting':identity['pair_id']=f"{collection}:{row['block']}:N{row['n']}:C{row['concurrency']}"
+        observations.append(row|identity)
     value=dict(collection_id=collection,series_key=series,group_context=context,mode=checked['mode'],
         status='calculated' if checked['quality_verified'] else 'unavailable',null_reason=None if checked['quality_verified'] else report.get('failure_reason') or 'execution_not_qualified',
         performance_sample=checked['performance_sample'],observations=observations,benchtime=plan['benchtime'],
@@ -63,5 +66,6 @@ def read_overhead(root,*,max_bytes=MAX_BYTES):
         environment_sha256=hashes['environment.json'],source_verified=False,precision_verified=False,
         resource_enforcement_verified=False,qualified_overhead=False,research_results=False,
         missing_sections=['fast_http','lean_reference'])
+    if plan_family(plan)=='accounting':value.update(benchmark_family='accounting',missing_sections=['fast_http','microbenchmark'])
     require(overhead_inventory(root,max_bytes=max_bytes)==before,'overhead raw changed during analysis')
     return value
