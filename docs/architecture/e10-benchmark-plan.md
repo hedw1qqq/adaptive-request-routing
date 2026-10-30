@@ -1,5 +1,7 @@
 # E10: библиотечный benchmark полного цикла
 
+30.10: [test-only lean control](../adr/0065-lean-accounting-control.md) и [проверки](../development/t16-lean-accounting-verification.md). Harness full/lean реализован без production/API изменений. Его collector/reader и measured samples ещё отсутствуют; V08 lean остаётся unavailable. Общий interface driver входит в overhead новой source версии; не объединять старые и новые harness measurements.
+
 Продолжение28.10: [ADR0064](../adr/0064-overhead-analysis-adapter.md)/[V08 microbenchmark verification](../development/t17-overhead-verification.md). Microbenchmark reader/renderer уже реализованы; fast HTTP/lean/H5 и другие gates открыты. Ниже сохранён первоначальный порядок реализации.
 
 28.10.2026. Scoped plan по senior-architect. Независимая инженерная часть T16/V08 после ADR0063; новые performance measurements требуют отдельной готовности ПК. Ни H5, ни T16/T17 этой задачей не закрываются.

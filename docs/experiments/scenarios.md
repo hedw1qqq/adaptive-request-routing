@@ -50,6 +50,8 @@ Microbench: N∈{4,32,128}, concurrency∈{1,64}, G3, 10 repeats каждого 
 
 Fast HTTP: N=4, concurrency=64, G3, observations on/off, 10 paired repeats, measurement 30 s на run: 60 коротких runs. Lean accounting для P2C-LIF отдельным microbench показывает стоимость общего pending tracking. Нельзя считать общий для всех instrumentation бесплатным для продукта.
 
+Точная граница lean control — [ADR0065](../adr/0065-lean-accounting-control.md): full/lean static P2C-LIF, одинаковый harness, исключён целиком pending tracking path с node validation/oldest-age diagnostics. Разность включает allocation/GC effects и не является изолированной ценой list operations или H5. Source версии не смешивать; plan/collector/repeats этого дополнительного контроля фиксировать отдельно до измерений.
+
 E06a/all-down/cancellation обязательны как функциональные тесты T18; их данные не research results. Масштабирование workload N=2/8 отложено и не блокирует приёмку protocol 2. При добавлении — новый зарегистрированный budget, не скрытая обязательная серия.
 
 ## Пилот, остановка и бюджет времени
