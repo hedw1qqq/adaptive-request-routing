@@ -75,6 +75,12 @@ class E10ParsingTests(unittest.TestCase):
     def test_input_bound(self):
         with self.assertRaises(ValueError):self.parse(b'x'*(65536+1))
 
+    def test_accounting_controls_cannot_be_read_as_policy_samples(self):
+        for kind in ('full','lean'):
+            data=output(row=f'{kind}/N4/C64-4').replace(b'BenchmarkE10Cycle/',b'BenchmarkE10Accounting/')
+            with self.subTest(kind=kind),self.assertRaises(ValueError):self.parse(data)
+            with self.subTest(extra=kind),self.assertRaises(ValueError):self.parse(output()+data)
+
 
 class E10PlanTests(unittest.TestCase):
     def test_pilot_is_separate_from_formal_ten_repeat_matrix(self):

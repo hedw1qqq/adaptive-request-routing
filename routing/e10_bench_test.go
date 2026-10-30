@@ -17,7 +17,18 @@ type e10Result struct {
 	err       error
 }
 
-func e10Drive(balancer *routing.Balancer, cycles int) (result e10Result) {
+type e10Driver interface {
+	Pick() (*routing.Lease, error)
+	Complete(*routing.Lease, routing.Outcome) (routing.Completion, error)
+}
+
+type e10Accountant interface {
+	e10Driver
+	Snapshot() routing.Snapshot
+	Close(context.Context) error
+}
+
+func e10Drive(balancer e10Driver, cycles int) (result e10Result) {
 	for i := 0; i < cycles; i++ {
 		lease, err := balancer.Pick()
 		if err != nil {
@@ -41,7 +52,7 @@ func e10Drive(balancer *routing.Balancer, cycles int) (result e10Result) {
 
 // Setup and allocations happen before returning. The caller opens the barrier
 // inside its measured region and joins every worker before inspecting results.
-func e10Workers(balancer *routing.Balancer, cycles, workers int) (func(), func() []e10Result) {
+func e10Workers(balancer e10Driver, cycles, workers int) (func(), func() []e10Result) {
 	start := make(chan struct{})
 	results := make([]e10Result, workers)
 	var ready, finished sync.WaitGroup
@@ -71,6 +82,48 @@ func e10Balancer(policy routing.PolicyID, n int) (*routing.Balancer, error) {
 	return routing.New(routing.DefaultConfig(policy), replicas, routing.Options{RoutingSeed: 1001})
 }
 
+func e10Measure(b *testing.B, balancer e10Accountant, workers int) {
+	defer func() {
+		if err := balancer.Close(context.Background()); err != nil {
+			b.Fatal(err)
+		}
+	}()
+	start, collect := e10Workers(balancer, b.N, workers)
+	before, cpuSupported, cpuErr := e10CPUTime()
+	if cpuErr != nil {
+		// Workers must be released and joined even on setup failure.
+		_ = balancer.Close(context.Background())
+		start()
+		collect()
+		b.Fatal(cpuErr)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	start()
+	results := collect()
+	b.StopTimer()
+	after, supportedAfter, cpuErr := e10CPUTime()
+	if cpuErr != nil || supportedAfter != cpuSupported || after < before {
+		b.Fatalf("E10 CPU counter failed: %v", cpuErr)
+	}
+	completed := 0
+	var wait time.Duration
+	for _, result := range results {
+		if result.err != nil {
+			b.Fatal(result.err)
+		}
+		completed += result.completed
+		wait += result.wait
+	}
+	if completed != b.N || balancer.Snapshot().Inflight != 0 {
+		b.Fatal("E10 incomplete cycles or leaked reservations")
+	}
+	b.ReportMetric(float64(wait)/float64(b.N), "pick-wait-ns/op")
+	if cpuSupported {
+		b.ReportMetric(float64(after-before)/float64(b.N), "cpu-ns/op")
+	}
+}
+
 // BenchmarkE10Cycle is opt-in. One op is public Pick + attempted-success
 // Complete with zero simulated service, including common accounting/diagnostics.
 // It is not an HTTP capacity or service-latency measurement.
@@ -83,45 +136,7 @@ func BenchmarkE10Cycle(b *testing.B) {
 					if err != nil {
 						b.Fatal(err)
 					}
-					defer func() {
-						if err := balancer.Close(context.Background()); err != nil {
-							b.Fatal(err)
-						}
-					}()
-					start, collect := e10Workers(balancer, b.N, workers)
-					before, cpuSupported, cpuErr := e10CPUTime()
-					if cpuErr != nil {
-						// Workers must be released and joined even on setup failure.
-						_ = balancer.Close(context.Background())
-						start()
-						collect()
-						b.Fatal(cpuErr)
-					}
-					b.ReportAllocs()
-					b.ResetTimer()
-					start()
-					results := collect()
-					b.StopTimer()
-					after, supportedAfter, cpuErr := e10CPUTime()
-					if cpuErr != nil || supportedAfter != cpuSupported || after < before {
-						b.Fatalf("E10 CPU counter failed: %v", cpuErr)
-					}
-					completed := 0
-					var wait time.Duration
-					for _, result := range results {
-						if result.err != nil {
-							b.Fatal(result.err)
-						}
-						completed += result.completed
-						wait += result.wait
-					}
-					if completed != b.N || balancer.Snapshot().Inflight != 0 {
-						b.Fatal("E10 incomplete cycles or leaked reservations")
-					}
-					b.ReportMetric(float64(wait)/float64(b.N), "pick-wait-ns/op")
-					if cpuSupported {
-						b.ReportMetric(float64(after-before)/float64(b.N), "cpu-ns/op")
-					}
+					e10Measure(b, balancer, workers)
 				})
 			}
 		}
