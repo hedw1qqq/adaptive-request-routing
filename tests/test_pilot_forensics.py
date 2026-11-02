@@ -64,8 +64,6 @@ class PilotForensicsTests(unittest.TestCase):
             for name, body in files.items():
                 (root / name).write_text(body, 'utf-8')
                 hashes[name] = hashlib.sha256(body.encode()).hexdigest()
-            (root / 'execution-receipt.json').write_text(json.dumps(dict(status='completed',run_id='pilot',
-                                                       artifact_sha256=hashes)), 'utf-8')
             config_raw = json.dumps(dict(algorithm='p2c_dae',variant='default'))
             (root / 'resolved-config.json').write_text(config_raw, 'utf-8')
             hashes['resolved-config.json'] = hashlib.sha256(config_raw.encode()).hexdigest()
