@@ -40,6 +40,8 @@ flowchart LR
 
 ## Как продолжить
 
+Для защиты доступна [короткая демонстрация `/v1/work`](docs/development/http-router-demo.md) с двумя репликами, P2C-LIF, замедлением и восстановлением. Там же приведена команда офлайн-пересчёта сохранённой когорты.
+
 1. Прочитать handoff, AGENTS и канонические контракты.
 2. Проверить фактический прогресс T01–T13 и открытые вопросы оборудования/кафедры в PROJECT_STATUS.
 3. Продолжить T15 accounting/provenance и общую приёмку T14; [генератор](load/README.md), [control executor](docs/development/t14-control-verification.md), [owned Docker](docs/development/t14-docker-verification.md) и [batch CLI](docs/development/batch-cli.md) реализованы, precision gates ещё не пройдены.
