@@ -1,5 +1,7 @@
 # Методика исследования — protocol 2
 
+**Область:** ниже сохранён protocol 2. Для новой темы предложено [P2-HTTP-1](http-router-amendment-v2.md) по [ADR0069](../adr/0069-http-router-study-revision.md): другой будущий объём, инженерный G1 и обязательные независимые C-age/C-Peak, ещё без runtime/freeze. Старые H1–H5, численные правила и зарегистрированные/raw артефакты не переименовываются. Новый план не исполняется существующим CLI автоматически.
+
 Проект протокола после аудита, **ещё не финальная preregistration**: основной серии нет. Фактические functional/preliminary calibration observations отражены в PROJECT_STATUS и не подменяют main data. Перед main T19 замораживает commit/tag, hardware, измерительную точность, n и матрицу. Canonical contrasts — [hypotheses](../research/hypotheses.md), клетки — [scenarios](scenarios.md).
 
 ## 1. Корректность и измерительная цепочка

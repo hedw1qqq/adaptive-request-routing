@@ -1,5 +1,7 @@
 # Метрики и знаменатели
 
+Для новой цели сохраняются определения full-call SLO/errors/send cohorts ниже. [P2-HTTP-1](http-router-amendment-v2.md) в редакции2 задаёт SLO-goodput=S_≤100ms/T, первичную5s send cohort C и вторичные raw1/2s freeze windows; это план нового adapter, не уже реализованные metrics IDs. G1 не использует native H2 и не отменяет full-call/fault precision. Исторические H1/H2/H3 сохраняют свои gates.
+
 ## Исходы
 
 Для измерительной фазы длины T: P — planned iterations; A — фактически начатые HTTP requests; C — запросы из A с терминальным client outcome после drain; S — корректные 200; F=C−S. Требуется C=A. Успешный ответ позднее L=100 ms — success для error rate, но SLO violation. Drops=P−A учитываются отдельно с оговоркой об округлении arrival stages.
@@ -26,7 +28,7 @@
 
 Привязка origin: [ADR0013](../adr/0013-producer-clock-binding.md) сохраняет actual scenario.startTime, setup probe source и host monotonic samples. `conditional_interval_width_ns` — ширина projection при допущениях постоянного offset/no steps; это не измеренная accuracy. Unknown drift/error остаётся null, H1 gate не закрывается одним probe RTT. Setup control probes исключены из workload counters; first marker logging вне full-call timing, overhead проверяется E10.
 
-Direct monotonic source использует actual Go ScenarioState.StartTime с monotonic component и offsets относительно него; source ns не Unix ms. Host binding этого source в общем runner ещё не реализован: direct marker не даёт H1 alignment gate. Native HTTP k6 ниже остаётся wall-based, не заменяется monotonic full-call; H2 precision требует самостоятельного evidence. SDK bridge overhead входит в E10.
+Direct monotonic source использует actual Go ScenarioState.StartTime с monotonic component и offsets относительно него; source ns не Unix ms. Host binding и native/Compose SDK integration реализованы по ADR0052–0060; direct marker сам по себе по-прежнему не даёт H1 alignment gate и absolute accuracy proof. Native HTTP k6 ниже остаётся wall-based, не заменяется monotonic full-call; H2 precision требует самостоятельного evidence. SDK bridge overhead входит в E10.
 
 **native_http_duration_ns** — k6 Response.timings.duration=sending+waiting+receiving [R16](../research/references.md#r16). Не включает начальный DNS/connect. Исходное float ms сохраняется как native_http_duration_ms, перевод в integer ns однократным округлением; не округлять сначала до integer ms. Для отсутствующего/невалидного timing — null с причиной, а не 0. H2 использует success p99 именно native duration; successful event без native timing делает H2 dataset invalid. Отдельно сохранить timings.blocked/connecting/tls_handshaking для диагностики; не суммировать перекрывающиеся фазы.
 

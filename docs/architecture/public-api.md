@@ -11,7 +11,7 @@
 | Config | PolicyID, Variant (default/no_age/single/no_explore/with_age), MaxInflight, FeedbackPenalty (D), EWMA/Peak/DAE durations и коэффициенты; immutable после New; пары и effective параметры обязаны соответствовать algorithms, неизвестные/неприменимые поля отклоняются |
 | Replica | ID; InitiallyAvailable bool; непустой статический набор, порядок сохраняется |
 | Options | RoutingSeed uint64; Clock с Now() time.Time для monotonic elapsed; nil Clock означает системные Go monotonic timestamps, test clock только через ту же опцию |
-| Lease | Непрозрачный instance-owned token; публично доступен только ReplicaID(); внутренние reserve time, epoch и linked-list handle не изменяемы потребителем |
+| Lease | Непрозрачный instance-owned token; публично доступны ReplicaID() и read-only Decision(); внутренние reserve time, epoch и linked-list handle не изменяемы потребителем |
 | Outcome | Attempted bool, Kind enum: success/upstream_failure/queue_full/transport_error/deadline/client_cancel/invalid_response/not_sent; без HTTP status и пользовательских IDs |
 | Completion | ReplicaID, ReservationEpoch, CurrentEpoch, FeedbackDuration time.Duration, Eligible bool; immutable receipt для логирования и health-адаптера |
 | Snapshot | Копия доступности, epochs, n, oldest age и estimator state; bounded O(N), без live pointers |
@@ -49,6 +49,10 @@ Close идемпотентен, context timeout не отменяет серве
 
 ## Приёмка
 
-T03: отдельный consumer Go module с явной зависимостью на локально собранный модуль импортирует routing, без internal. T06: public API lifecycle, foreign/duplicate/invalid outcomes, concurrent Complete, Close timeout/drain и old epoch проходят contract/race tests. T10/T11: один и тот же API для всех policies, no-age отличается только β. T25: consumer воспроизводится из чистого checkout. Версии Go и фактические тесты появятся только при реализации.
+T03: отдельный consumer Go module с явной зависимостью на локально собранный модуль импортирует routing, без internal. T06: public API lifecycle, foreign/duplicate/invalid outcomes, concurrent Complete, Close timeout/drain и old epoch проходят contract/race tests. T10/T11: один и тот же API для всех policies, no-age отличается только β. T25: consumer воспроизводится из чистого checkout. Реализация и tests существуют; свежие bounded проверки04.11.2026 приведены в аудите новой темы, полная приёмка T25 отдельно.
 
 Расширение membership, weights, callback API и semver stability после v1 требуют отдельного ADR; сейчас не входят в обязательный продукт. Совместимое addition Lease.Decision для обязательных T12 observations принято до freeze в [ADR0004](../adr/0004-immutable-decision-observations.md); accessor реализуется без callbacks/IO. WaitDuration — только mutex routing; ожидание внешнего health lock в него не входит. RR/Random/LIF/P2C-LIF и exploration имеют ScoreKnown=false: dimensionless n нельзя выдавать за score_seconds.
+
+## Граница расширяемости
+
+В текущей реализации PolicyID — enum, выбор и validation реализованы switch в пакете. Новая встроенная policy требует изменения config/selection/estimator и тестов, но не HTTP dataplane. API подключения стороннего scoring plugin/registry без изменения библиотеки не реализован и не заявляется.
