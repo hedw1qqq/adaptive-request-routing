@@ -1,5 +1,7 @@
 # Этапы и контрольные точки
 
+**30.11.2026:** актуальная постановка — [ADR0069](../adr/0069-http-router-study-revision.md), программа — [P2-HTTP-1 revision2](../experiments/http-router-amendment-v2.md), работы — [W1–W7](../architecture/http-router-study-plan.md). G1 и обязательная независимая проверка DAE разделены; проект12 diagnostic +62 main runs. Ниже сохранена историческая декомпозиция protocol2, не новая обязательная очередь468/738. T-ID сохраняются; документационная ревизия не закрывает Issues или scientific gates. Фактическая готовность — PROJECT_STATUS.
+
 | Milestone | Вход | Gate выхода | Не разрешается до gate |
 |---|---|---|---|
 | M0 Contracts | Документационный handoff | T01–T03, AC02; версии/host/public API известны | Писать service API по догадке |

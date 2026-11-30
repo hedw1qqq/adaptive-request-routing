@@ -1,10 +1,12 @@
 # Функциональные требования
 
+Дополнение для новой ВКР: [ADR0069](../adr/0069-http-router-study-revision.md). F04/F15 и общие contracts сохраняются; будущие F11/F12 coverage относятся к явно frozen design: полному protocol2 **либо** P2-HTTP-1. Пока новая registration не реализована, существующие validators исполняют protocol2; смешивать эти статусы нельзя.
+
 Protocol 2, API v1. MUST — обязательно для приёмки; SHOULD — может быть отложено только с записанным объяснением. Точные контракты не дублируются: [interfaces.md](../architecture/interfaces.md), [algorithms.md](../architecture/algorithms.md).
 
 | ID | Требование | Проверяемый результат | Задачи |
 |---|---|---|---|
-| F01 MUST | Валидировать конфигурацию и protocol v1 | Unknown keys, неверные units/ranges/IDs приводят к отказу до run | T02 |
+| F01 MUST | Валидировать конфигурацию schema v1 / protocol 2 | Unknown keys, неверные units/ranges/IDs приводят к отказу до run | T02 |
 | F02 MUST | Обрабатывать work через одну реплику | Ровно одна upstream attempt на отправленный router request; нет retries | T05 |
 | F03 MUST | Реализовать bounded workers/FIFO | Service и queue time наблюдаются отдельно; overflow=503 | T04 |
 | F04 MUST | Поддержать A01–A07 | Все политики доступны по стабильным IDs и контракту | T08–T11 |
