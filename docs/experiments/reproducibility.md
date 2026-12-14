@@ -1,5 +1,7 @@
 # Воспроизводимость и форматы артефактов
 
+**Область:** ниже сохранён protocol 2. Для новой темы предложено [P2-HTTP-1](http-router-amendment-v2.md) по [ADR0069](../adr/0069-http-router-study-revision.md): другой будущий объём, инженерный G1 и обязательные независимые C-age/C-Peak, ещё без runtime/freeze. Старые H1–H5, численные правила и зарегистрированные/raw артефакты не переименовываются. Новый план не исполняется существующим CLI автоматически.
+
 Offline audit использует неизменяемые schema inputs на время процесса: reference registry и bounded parsed-schema cache(64entries) переиспользуются, каждое событие всё равно валидируется полностью. После изменения schema files запускать новый audit process; hot reload не поддерживается. Это не кэш результатов и не отмена source/hash guards. [Измерение I/O и regression evidence](../development/t15-validator-performance-verification.md).
 
 ## Локальное хранение — решение автора22.10.2026

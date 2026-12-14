@@ -1,5 +1,7 @@
 # Задачи реализации и исследования
 
+**30.11.2026:** актуальная постановка — [ADR0069](../adr/0069-http-router-study-revision.md), программа — [P2-HTTP-1 revision2](../experiments/http-router-amendment-v2.md), работы — [W1–W7](../architecture/http-router-study-plan.md). G1 и обязательная независимая проверка DAE разделены; проект12 diagnostic +62 main runs. Ниже сохранена историческая декомпозиция protocol2, не новая обязательная очередь468/738. T-ID сохраняются; документационная ревизия не закрывает Issues или scientific gates. Фактическая готовность — PROJECT_STATUS.
+
 30.10 E10/T16/T17: [test-only lean harness и проверки](t16-lean-accounting-verification.md) по ADR0065 готовы; production API не менялся. Full Go/race/vet/build/consumer и35Python focused PASS. Приёмка lean требует ещё собственного bounded collection/parser/reader и реальных samples; G3 parser accounting rows отвергает. V08 lean пока unavailable, T16/T17 открыты. Следующий шаг — этот collection adapter, затем fast HTTP и remaining eligibility/reproduction; новых measurement readiness нет.
 
 Protocol 2 и public API v1 по ADR0001/ADR0002. Ниже канонические спецификации задач; текущие статусы и evidence находятся в PROJECT_STATUS.md и GitHub Issues. Инженерная реализация авторизована 09.10.2026. Ссылки задач находятся в [github-tracking.md](github-tracking.md).
