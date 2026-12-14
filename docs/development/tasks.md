@@ -1,5 +1,7 @@
 # Задачи реализации и исследования
 
+**30.11.2026:** актуальная постановка — [ADR0069](../adr/0069-http-router-study-revision.md), программа — [P2-HTTP-1 revision2](../experiments/http-router-amendment-v2.md), работы — [W1–W7](../architecture/http-router-study-plan.md). G1 и обязательная независимая проверка DAE разделены; проект12 diagnostic +62 main runs. Ниже сохранена историческая декомпозиция protocol2, не новая обязательная очередь468/738. T-ID сохраняются; документационная ревизия не закрывает Issues или scientific gates. Фактическая готовность — PROJECT_STATUS.
+
 Protocol 2 и public API v1 по ADR0001/ADR0002. Ниже канонические спецификации задач; текущие статусы и evidence находятся в PROJECT_STATUS.md и GitHub Issues. Инженерная реализация авторизована 09.10.2026. Ссылки задач находятся в [github-tracking.md](github-tracking.md).
 
 T15/T16 checkpoint24.10: PR35 merged04aa9ae, exact71e5e3b CI40089778395 all3SUCCESS; [SDK batch evidence](t16-sdk-batch-verification.md). [6monotonic replica1 repeats](t16-monotonic-replica-calibration.md):66 600closed/D0, independent audits/cleanup и plots verified;365pass3/3,375latency fail3/3. C_ref=null: следующая работа replica-2–4/aggregate direct profile, final resource/headroom/warmup и matched pilot. Source scaffolding не повторять; native Linux runner placement обязателен на текущем ПК. T15/T16/T17 не закрывать; native H2 precision и independent backup не выполнены. Старые dated checkpoints ниже — история, не повторная очередь работ.

@@ -1,6 +1,6 @@
-# Экспериментальная система
+# HTTP-маршрутизатор и экспериментальный стенд
 
-Назначение — измерить влияние политики выбора реплики при неизменном dataplane. Полный scope: [постановка](../research/problem-statement.md). Решения и риски: [архитектурный план](design-decisions.md).
+Назначение — предоставить библиотеку выбора реплики и работающий HTTP-адаптер, затем проверить качество маршрутизации при изменении нагрузки и деградации с неизменным dataplane. Адаптер ограничен `/v1/work` JSON-контрактом тестового сервиса; универсальный reverse proxy не заявляется. Полный scope: [постановка](../research/problem-statement.md). Решения и риски: [архитектурный план](design-decisions.md).
 
 ```mermaid
 flowchart LR
@@ -46,3 +46,5 @@ Dataplane и control plane логически разделены. Admin endpoint
 ## Переиспользуемый результат
 
 Router — HTTP-адаптер публичного Go package [routing](public-api.md); policy/accounting не импортируют HTTP, runner или Prometheus. API v1 и исследовательский protocol 2 различаются: первый описывает библиотечные типы и lifecycle, второй — научные сравнения и набор runs. Production-ready статус не заявляется. Новый [ADR 0001](../adr/0001-audit-revision.md) заменяет прежние baseline/матрицу, сохраняя один router и Compose-стенд.
+
+Новая тема не требует переделки этой архитектуры. [ADR0068](../adr/0068-http-router-thesis-scope.md) меняет постановку и план проверки; [freeze/long-job extensions](http-router-study-plan.md) ещё проектируются и не являются свойствами текущего multiplier.
