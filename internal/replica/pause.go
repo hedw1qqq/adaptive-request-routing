@@ -151,3 +151,7 @@ func (p *Pool) serviceControl(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, ack)
 }
+
+func (ServiceAck) RequiredKeys() []string {
+	return []string{"command", "lower_ns", "applied_ns", "upper_ns"}
+}
