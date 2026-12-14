@@ -1,5 +1,7 @@
 # План реализации дополнения P2-HTTP-1
 
+14.12.2026 — T04/T14/T18. [W2 на стороне реплики](../adr/0070-replica-service-pause.md) реализован за флагом --research-pause в 43aa587. Проверены виртуальное время, FIFO, отмена, deadline, shutdown, повтор ACK и loopback HTTP. Для C остаются управление из runner, сохранение timeline, сопоставление часов и чтение событий аналитикой.
+
 ## Расписание W1
 
 Из корня проекта запустите `python -m scripts.http_study_schedule`. Команда выводит JSON в stdout. Для проверки используйте `python -m unittest tests.test_http_study_schedule` в виртуальном окружении проекта. SHA-256 вывода с переводами строк LF на 14.12.2026 равен `cfea3be4f21584bd871d0b52a177f9672627fb201bcc5677f095e908841d58d3`.
