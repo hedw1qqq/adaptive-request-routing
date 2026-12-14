@@ -16,6 +16,7 @@ var composePinnedImage = regexp.MustCompile(`^[a-z0-9][a-z0-9./_-]{0,199}@sha256
 
 type ComposeImages struct{ Generator, Prometheus, Grafana string }
 type ComposeDeploymentOptions struct {
+	StudyCPause                                                         bool
 	Project, Directory, SourceRoot, AppImage                            string
 	Images                                                              ComposeImages
 	ReplicaAdminPorts                                                   []uint16
@@ -80,6 +81,21 @@ func validCPUSet(value string) bool {
 // paths/containers; the owner must persist and inspect this exact specification.
 func BuildComposeDeployment(c Config, run string, o ComposeDeploymentOptions) (ComposeDeployment, error) {
 	var d ComposeDeployment
+	if o.StudyCPause {
+		if c.Workload.Profile != "delay" || c.Replicas.Count != 4 || len(c.Events) != 0 {
+			return d, ErrComposeDeployment
+		}
+		found := false
+		for _, initial := range c.InitialStates {
+			if initial.State != (FaultState{Available: true, ServiceMultiplier: 1}) {
+				return d, ErrComposeDeployment
+			}
+			found = found || initial.ReplicaID == "replica-4"
+		}
+		if !found {
+			return d, ErrComposeDeployment
+		}
+	}
 	if !runReferenceShape(o.MonotonicReference) {
 		return d, ErrComposeDeployment
 	}
@@ -148,6 +164,9 @@ func BuildComposeDeployment(c Config, run string, o ComposeDeploymentOptions) (C
 		p["ports"] = []string{port(o.ReplicaAdminPorts[i], 9081)}
 		p["volumes"] = []any{configMount()}
 		p["command"] = []string{"--config=/data/resolved-config.json", "--run-id=" + run, "--id=" + e.ID, "--listen=0.0.0.0:8080", "--admin-listen=0.0.0.0:9081"}
+		if o.StudyCPause && e.ID == "replica-4" {
+			p["command"] = append(p["command"].([]string), "--research-pause")
+		}
 		services[e.ID] = p
 		d.Targets = append(d.Targets, AdminTarget{ID: e.ID, Origin: origin(o.ReplicaAdminPorts[i])})
 		a = append(a, "--replica-admin="+e.ID+"=http://"+e.ID+":9081")

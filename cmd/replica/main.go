@@ -53,6 +53,7 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	flags.IntVar(&w.ResponseBytes, "response-bytes", 256, "delay result bytes")
 	flags.Uint64Var(&w.CPUIterations, "cpu-iterations", 0, "fixed operations at mean demand, required for CPU")
 	flags.Uint64Var(&w.Seed, "workload-seed", 1, "work_index demand seed")
+	pause := flags.Bool("research-pause", false, "enable delay pause control on isolated admin listener")
 	rawBuffer := flags.Int("raw-buffer", 65536, "bounded raw event queue")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -60,7 +61,7 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	if flags.NArg() != 0 {
 		return errors.New("unexpected positional arguments")
 	}
-	configured, err := command.ConfigMode(flags, []string{"config", "run-id", "id", "listen", "admin-listen"}, []string{"config", "run-id", "id"})
+	configured, err := command.ConfigMode(flags, []string{"config", "run-id", "id", "listen", "admin-listen", "research-pause"}, []string{"config", "run-id", "id"})
 	if err != nil {
 		return err
 	}
@@ -90,7 +91,7 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	}
 	var writer *eventlog.Writer[replica.Event]
 	var metrics *observability.Metrics
-	p, err := replica.New(c, replica.Options{OnTerminal: func(event replica.Event) {
+	p, err := replica.New(c, replica.Options{ResearchPause: *pause, OnTerminal: func(event replica.Event) {
 		writer.Submit(event)
 		if metrics != nil {
 			metrics.RecordReplica(event)
@@ -122,6 +123,10 @@ func run(ctx context.Context, args []string, output, logs io.Writer) error {
 	adminHandler.Handle("GET /admin/v1/runtime", runtimeObserver.Handler())
 	adminHandler.Handle("GET /metrics", metrics.Handler())
 	adminHandler.Handle("/", replica.AdminHandler(p))
+	if *pause {
+		stopClose := context.AfterFunc(ctx, func() { _ = p.Close(context.Background()) })
+		defer stopClose()
+	}
 	err = command.ServePairWithTimeout(ctx, *data, *admin, replica.DataHandler(p), adminHandler, logs, writeTimeout)
 	closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

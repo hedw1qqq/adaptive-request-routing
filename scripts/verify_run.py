@@ -587,7 +587,15 @@ def verify_run(root, *, max_events=MAX_EVENTS, max_files=10000, max_bytes=1 << 3
         if result is not None:
             report['gates']['generator'], report['observations']['arrival_counts'], anchors = result
             check('clock_binding', lambda: verify_clock(reader, receipt, anchors, start))
-    check('timeline', lambda: verify_timeline(reader, config, run_id, start, end))
+    def timeline():
+        result = verify_timeline(reader, config, run_id, start, end)
+        if 'compose.json' in hashes or 'service-control.jsonl' in hashes:
+            from analysis.study_pause import verify_pause
+            pause = verify_pause(reader, receipt, config, start, end, mono)
+            if pause is not None:
+                report['observations']['service_pause'] = pause
+        return result
+    check('timeline', timeline)
     return finish()
 
 

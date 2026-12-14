@@ -62,6 +62,9 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	if !bounded || parent.Err() != nil || time.Until(deadline) > 15*time.Minute || o.Purpose != "functional" || !dockerContextName.MatchString(o.Context) || o.ArtifactBudgetBytes < 64<<10 || o.ArtifactBudgetBytes > 1<<40 || o.AdminTimeout <= 0 || o.AdminTimeout > 5*time.Second || o.DockerTimeout <= 0 || o.DockerTimeout > 5*time.Second || o.CleanupTimeout <= 0 || o.CleanupTimeout > 5*time.Minute {
 		return receipt, ErrComposeRun
 	}
+	if o.Deployment.StudyCPause && r.MeasurementEndOffsetMS-r.MeasurementStartOffsetMS != 180000 {
+		return receipt, ErrComposeRun
+	}
 	r, err := validateComposeResolution(r)
 	if err != nil {
 		return receipt, err
@@ -83,6 +86,9 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	}
 	for _, name := range []string{"compose.json", "prometheus.json", "ownership.jsonl", "settings.json", "startup-observations.jsonl", "generator-states.jsonl", "router.stdout", "router.stderr", "clock-relay.stdout", "clock-relay.stderr", "prometheus.stdout", "prometheus.stderr", "grafana.stdout", "grafana.stderr", "policy-traces.jsonl", "health-events.jsonl", "runtime-collection.json", "runtime-probes.jsonl", "resource-samples.jsonl", "runtime-summary.json"} {
 		a.allowed[name] = true
+	}
+	if o.Deployment.StudyCPause {
+		a.allowed["service-control.jsonl"] = true
 	}
 	for _, e := range r.Config.Replicas.Endpoints {
 		a.allowed[e.ID+".stdout"] = true
@@ -343,7 +349,11 @@ func RunCompose(parent context.Context, r LoadResolution, o ComposeRunOptions) (
 	phaseCtx, phaseCancel := context.WithCancel(ctx)
 	defer phaseCancel()
 	go func() {
-		phases <- executePhase(phaseCtx)
+		result := executePhase(phaseCtx)
+		if result.err == nil && o.Deployment.StudyCPause {
+			result.err = controller.studyPause(phaseCtx, result, a)
+		}
+		phases <- result
 	}()
 	done := make(chan error, 1)
 	go func() { done <- producer.Wait(context.Background()) }()

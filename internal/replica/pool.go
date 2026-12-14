@@ -31,6 +31,7 @@ type Config struct {
 	Workload               Workload
 }
 type Options struct {
+	ResearchPause bool
 	// Execute is an internal deterministic test seam; production leaves it nil.
 	Execute func(context.Context, contracts.WorkRequest, float64) (string, error)
 	// OnTerminal runs once per completed/valid rejected job outside state locks.
@@ -57,6 +58,7 @@ type job struct {
 	finished bool
 }
 type Pool struct {
+	gate                 *serviceGate
 	mu                   sync.Mutex
 	config               Config
 	started              time.Time
@@ -88,6 +90,12 @@ func New(c Config, options Options) (*Pool, error) {
 		return nil, err
 	}
 	p := &Pool{config: c, started: time.Now(), bootID: hex.EncodeToString(bootBytes[:]), state: contracts.AdminState{RunID: c.RunID, EventID: "initial", ServiceMultiplier: 1, Available: true}, history: make(map[string]contracts.AdminResponse), queue: list.New(), ready: make(chan *job, c.Workers), workersDone: make(chan struct{})}
+	if options.ResearchPause {
+		if c.Workload.Profile != "delay" || options.Execute != nil {
+			return nil, errors.New("research pause requires built-in delay workload")
+		}
+		p.gate = &serviceGate{changed: make(chan struct{}), history: make(map[string]ServiceAck)}
+	}
 	p.execute = options.Execute
 	p.onTerminal = options.OnTerminal
 	p.now = time.Now
@@ -133,7 +141,7 @@ func (p *Pool) Do(ctx context.Context, request contracts.WorkRequest) (Result, e
 		return rejected, ErrInjected
 	}
 	j := &job{ctx: ctx, request: request, done: make(chan struct{}), result: Result{AdmitAt: admittedAt}}
-	if p.assigned < p.config.Workers {
+	if p.assigned < p.config.Workers && !p.pausedLocked() {
 		p.assigned++
 		p.ready <- j // capacity invariant makes this nonblocking
 	} else if p.queue.Len() < p.config.QueueCapacity {
@@ -179,30 +187,33 @@ func (p *Pool) worker() {
 	defer p.workers.Done()
 	for j := range p.ready {
 		p.mu.Lock()
-		p.executing++
-		j.result.StartAt = p.now()
-		j.result.Multiplier = p.state.ServiceMultiplier
-		multiplier := j.result.Multiplier
-		p.mu.Unlock()
-		value, err := p.execute(j.ctx, j.request, multiplier)
-		// Capture service completion before waiting to reacquire the pool lock.
-		// Otherwise unrelated admission/admin calls inflate service duration.
-		finishedAt := p.now()
-		p.mu.Lock()
+		var value string
+		var err error
+		var finishedAt time.Time
+		if p.gate != nil {
+			value, err, finishedAt = p.runDelayLocked(j)
+		} else {
+			p.executing++
+			j.result.StartAt = p.now()
+			j.result.Multiplier = p.state.ServiceMultiplier
+			multiplier := j.result.Multiplier
+			p.mu.Unlock()
+			value, err = p.execute(j.ctx, j.request, multiplier)
+			// Capture service completion before waiting to reacquire the pool lock.
+			// Otherwise unrelated admission/admin calls inflate service duration.
+			finishedAt = p.now()
+			p.mu.Lock()
+		}
 		j.result.Value = value
 		j.result.EndAt = finishedAt
 		j.err = err
 		j.finished = true
-		p.executing--
+		if !j.result.StartAt.IsZero() {
+			p.executing--
+		}
 		p.assigned--
 		close(j.done)
-		if front := p.queue.Front(); front != nil {
-			next := front.Value.(*job)
-			p.queue.Remove(front)
-			next.queued = nil
-			p.assigned++
-			p.ready <- next
-		}
+		p.dispatchLocked()
 		p.stopLocked()
 		p.mu.Unlock()
 		p.emit(j.request, j.result, j.err)
@@ -253,7 +264,13 @@ func (p *Pool) stopLocked() {
 }
 func (p *Pool) Close(ctx context.Context) error {
 	p.mu.Lock()
-	p.closed = true
+	if !p.closed {
+		p.closed = true
+		if p.pausedLocked() {
+			close(p.gate.changed)
+			p.dispatchLocked()
+		}
+	}
 	p.stopLocked()
 	p.mu.Unlock()
 	select {

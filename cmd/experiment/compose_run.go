@@ -27,6 +27,7 @@ func composeRunCommand(parent context.Context, args []string, output io.Writer) 
 	contextName := f.String("context", "", "explicit local Docker context")
 	appImage := f.String("app-image", "", "already built inspected sha256 image ID; source proof remains separate")
 	monotonicBinary := f.String("monotonic-k6", "", "explicit host SDK binary read-only bind; default stock mode unchanged")
+	studyPause := f.Bool("study-c-pause", false, "pause replica-4 at measurement +60s for 1250ms")
 	purpose := f.String("purpose", "", "functional only until scientific prerequisite gates")
 	auxCPU := f.String("aux-cpus", "", "explicit CPU set for clock relay/Prometheus/Grafana")
 	auxMemory := f.Int("aux-memory-mb", 512, "auxiliary memory request MiB")
@@ -85,7 +86,7 @@ func composeRunCommand(parent context.Context, args []string, output io.Writer) 
 	}
 	defer release()
 	n := r.Config.Replicas.Count
-	deployment := experiment.ComposeDeploymentOptions{Project: "arr-run-" + hex.EncodeToString(nonce[:]), Directory: dir, SourceRoot: root, AppImage: *appImage, Images: images,
+	deployment := experiment.ComposeDeploymentOptions{StudyCPause: *studyPause, Project: "arr-run-" + hex.EncodeToString(nonce[:]), Directory: dir, SourceRoot: root, AppImage: *appImage, Images: images,
 		ReplicaAdminPorts: ports[:n], RouterPort: ports[n], RouterAdminPort: ports[n+1], ClockPort: ports[n+2], PrometheusPort: ports[n+3], GrafanaPort: ports[n+4],
 		AuxiliaryResources: experiment.ResourceConfig{CPUs: *auxCPU, MemoryMB: *auxMemory, GOMAXPROCS: *auxGOMAX}, AppUID: *appUID, AppGID: *appGID, Lifetime: *timeout}
 	deployment.MonotonicReference = reference

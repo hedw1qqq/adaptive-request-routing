@@ -50,6 +50,7 @@ type ControlOptions struct {
 	RecordMonotonicBinding func(MonotonicProducerBinding) error
 }
 type Controller struct {
+	studyBoot                                 string
 	mu                                        sync.Mutex
 	runID                                     string
 	origins                                   map[string]string
