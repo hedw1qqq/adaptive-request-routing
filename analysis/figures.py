@@ -75,6 +75,7 @@ def _render(stage,data,source_hash,label,output_bound):
         fig=Figure(figsize=(width,height));FigureCanvasAgg(fig);return fig
     with mpl.rc_context({'font.family':'DejaVu Sans','axes.spines.top':False,'axes.spines.right':False,'text.usetex':False,'text.parse_math':False}):
         _capacity_figures(data,figure,save)
+        _overhead_figures(data,figure,save)
         _event_figures(data,figure,save)
         _secondary_figures(data,figure,save)
         _class_figures(data,figure,save)
@@ -186,6 +187,7 @@ def render_figures(source,destination,*,data_label='DESCRIPTIVE DATA',max_input_
             rows=data['tables'][vid];status='rendered' if images[vid] else 'table_only' if rows else 'unavailable'
             entries.append(dict(id=vid,status=status,null_reason=None if images[vid] else 'no_numeric_display_points' if rows else 'no_source_rows',
                 rows=len(rows),files=images[vid]+([vid+'.csv'] if rows else [])))
+            if vid in data.get('coverage',{}):entries[-1]['coverage']=data['coverage'][vid]
         catalog=dict(schema_version=1,protocol_version=2,kind='descriptive_figure_artifact',research_results=False,
             scientific_eligibility_verified=False,data_label=data_label,analysis_sha256=verified['analysis_sha256'],inputs_sha256=input_hash,
             renderer=renderer,analyzer=sources,entries=entries)
@@ -225,6 +227,28 @@ def verify_figures(root,*,max_bytes=LIMIT):
     require({p.name for p in files}==expected,'figure catalog/member mismatch')
     return dict(status='storage_only',research_results=False,scientific_eligibility_verified=False,bytes=total,
         catalog_sha256=hashlib.sha256(_read(root/'figures.json',max_bytes)).hexdigest())
+
+
+def _overhead_figures(data,figure,save):
+    rows=[r for r in data['tables']['V08'] if r['section']=='microbenchmark' and r['plottable']]
+    groups=sorted({(r['series_key'],r['concurrency']) for r in rows})
+    metrics=(('elapsed_ns_per_op','Elapsed ns/op'),('process_cpu_ns_per_op','process CPU ns/op'),
+        ('allocated_bytes_per_op','Allocated B/op'),('allocations_per_op','Allocs/op'),('pick_wait_ns_per_op','Pick wait ns/op'))
+    styles=(('p2c_lif','#0072B2','o'),('p2c_peak_ewma','#D55E00','s'),('p2c_dae','#009E73','^'))
+    for key,c in groups:
+        selected=[r for r in rows if r['series_key']==key and r['concurrency']==c]
+        contexts=[r for r in data['contexts'] if r['series_key']==key];label=selected[0]['mode_label']
+        fig=figure(18,9);axes=fig.subplots(2,3).flat
+        for ax,(field,ylabel) in zip(axes,metrics):
+            for policy,color,marker in styles:
+                points=[r for r in selected if r['algorithm']==policy and r[field] is not None]
+                if points:ax.plot([r['N'] for r in points],[r[field] for r in points],linestyle='none',marker=marker,color=color,label=policy,alpha=.75)
+            ax.set_xticks([4,32,128]);ax.set_xlabel('Replicas N');ax.set_ylabel(ylabel);ax.set_ylim(bottom=0);ax.grid(alpha=.18)
+        axes[0].legend(fontsize=8);axes[5].axis('off')
+        axes[5].text(.05,.75,'Coverage: microbenchmark only\nFast HTTP: not collected\nLean reference: not collected\nNo CPU ratio / H5 decision',va='top',fontsize=12)
+        fig.suptitle('V08 | '+label+f' | workers C={c} | n={len(selected)} separate processes',fontsize=13)
+        fig.subplots_adjust(left=.06,right=.98,top=.89,bottom=.24,hspace=.35,wspace=.3)
+        save(fig,'V08-micro-'+key+'-C'+str(c),'V08',label+'; each point one process; no pooled statistics/CI. process CPU includes runtime/GC/harness; Pick wait excludes Complete. HTTP/lean unavailable.',contexts)
 
 
 def _capacity_figures(data,figure,save):

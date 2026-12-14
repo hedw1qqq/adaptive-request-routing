@@ -9,8 +9,8 @@ from analysis.contrasts import _parts
 from scripts.artifact_retention import index_bytes
 from scripts.validate_contracts import require
 
-PENDING={'V08':'overhead_adapter_not_implemented'}
-SUPPORTED=('V01','V02','V03','V04','V05','V06','V07','V09','V10','V11','V12')
+PENDING={}
+SUPPORTED=('V01','V02','V03','V04','V05','V06','V07','V08','V09','V10','V11','V12')
 ENDPOINTS={'H1':('violation_difference','log_goodput_ratio','error_difference'),
     'H2':('log_native_ratio','log_native_conservative_ratio','error_difference'),
     'H3':('violation_difference','log_goodput_ratio','error_difference')}
@@ -30,6 +30,7 @@ def _append(rows,row):
 
 
 def extract_tables(report):
+    if report.get('kind')=='observed_overhead_calculation':return _overhead_tables(report)
     if report.get('kind')=='observed_calibration_calculation':return _calibration_tables(report)
     require(report['kind']=='observed_primary_batch_calculation' and report['research_results'] is False and
         report['scientific_conclusion'] is None,'expected descriptive analysis, not an approval input')
@@ -196,6 +197,53 @@ def _calibration_tables(report):
     return dict(tables=tables,contexts=contexts,pending=dict(PENDING),validity_counts=dict(
         assigned_runs=len(seen),calculated_runs=sum(r['plottable'] for r in tables['V01']),
         unavailable_runs=sum(not r['plottable'] for r in tables['V01'])),research_results=False,scientific_eligibility_verified=False)
+
+
+def _overhead_tables(report):
+    require(report['scope']=='descriptive_overhead' and report['research_results'] is False and report['h5_eligible'] is False and
+        report['qualified_overhead'] is False and report['scientific_conclusion'] is None,'invalid overhead figure header')
+    records=report['overheads'];require(isinstance(records,list) and 1<=len(records)<=16,'overhead collection bound')
+    tables={i:[] for i in SUPPORTED};contexts=[];seen=set();processes=set()
+    fields={'elapsed_ns_per_op':'ns/op','process_cpu_ns_per_op':'cpu-ns/op','allocated_bytes_per_op':'B/op',
+        'allocations_per_op':'allocs/op','pick_wait_ns_per_op':'pick-wait-ns/op'}
+    for record in records:
+        require(record['collection_id'] not in seen and all(record[k] is False for k in ('source_verified','precision_verified',
+            'resource_enforcement_verified','qualified_overhead','research_results')),'invalid overhead approval/identity');seen.add(record['collection_id'])
+        require(record['mode'] in ('functional_smoke','pilot','measurement') and
+            record['performance_sample'] is (record['mode']!='functional_smoke' and record['status']=='calculated'),'invalid overhead mode/performance flag')
+        require(type(record['observations']) is list and 1<=len(record['observations'])<=180,'overhead sample bound')
+        common={k:record[k] for k in ('collection_id','series_key','mode','performance_sample','group_context','benchtime','gomaxprocs')}
+        common.update(raw_inventory_sha256=record['input_inventory_sha256'],input_config_sha256=record['plan_sha256'],
+            environment_sha256=record['environment_sha256'],qualified_overhead=False)
+        label='FUNCTIONAL SMOKE: NOT PERFORMANCE ESTIMATE' if record['mode']=='functional_smoke' else 'EXPLORATORY PILOT: NOT CONFIRMATORY' if record['mode']=='pilot' else 'DESCRIPTIVE MICROBENCHMARK: QUALIFICATION UNVERIFIED'
+        contexts.append(common|dict(mode_label=label,limitations='process CPU includes runtime/GC/harness; Pick wait excludes Complete; no HTTP/lean inputs'))
+        for sample in record['observations']:
+            require(sample['policy'] in ('p2c_lif','p2c_peak_ewma','p2c_dae') and type(sample['n']) is int and sample['n'] in (4,32,128) and
+                type(sample['concurrency']) is int and sample['concurrency'] in (1,64) and type(sample['available']) is bool,'invalid overhead sample')
+            require(sample['available']==(sample['metrics'] is not None),'overhead availability mismatch')
+            if sample['available']:
+                require(type(sample['metrics']) is dict and {'ns/op','B/op','allocs/op','pick-wait-ns/op'}<=sample['metrics'].keys() and
+                    sample['metrics'].keys()<={'ns/op','B/op','allocs/op','pick-wait-ns/op','cpu-ns/op'} and
+                    all(type(v) in (int,float) and math.isfinite(v) and v>=0 for v in sample['metrics'].values()),'invalid overhead metric set')
+            require(sample['process_id']==record['collection_id']+':'+sample['sample_id'] and sample['process_id'] not in processes,
+                'invalid/duplicate overhead process identity');processes.add(sample['process_id'])
+            if sample['available']:require(type(sample.get('iterations')) is int and sample['iterations']>0,'invalid overhead iterations')
+            row=common|dict(section='microbenchmark',sample_id=sample['sample_id'],process_id=sample['process_id'],
+                block_id=sample['block_id'],algorithm=sample['policy'],N=sample['n'],concurrency=sample['concurrency'],
+                iterations=sample.get('iterations'),plottable=sample['available'],null_reason=sample['reason'],mode_label=label)
+            for field,unit in fields.items():
+                value=None if sample['metrics'] is None else sample['metrics'].get(unit)
+                require(value is None or type(value) in (int,float) and math.isfinite(value) and value>=0,'invalid overhead figure metric')
+                row[field]=value
+            _append(tables['V08'],row)
+        for section in ('fast_http','lean_reference'):
+            _append(tables['V08'],common|dict(section=section,plottable=False,null_reason=section+'_not_collected',
+                N=None,concurrency=None,algorithm=None,sample_id=None,process_id=None,block_id=None,iterations=None,mode_label=label,
+                **{field:None for field in fields}))
+    return dict(tables=tables,contexts=contexts,pending=dict(PENDING),coverage={'V08':dict(
+        microbenchmark='observed' if any(r['plottable'] for r in tables['V08']) else 'unavailable',performance_data_available=any(r['performance_sample'] for r in records),
+        incomplete_sections=['fast_http','lean_reference'])},validity_counts=dict(collections=len(records)),
+        research_results=False,scientific_eligibility_verified=False)
 
 
 def _event_tables(tables,common,data,config):

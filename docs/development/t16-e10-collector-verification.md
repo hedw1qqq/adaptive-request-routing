@@ -1,5 +1,7 @@
 # T16: E10 collector и проверка сохранённых шести calibration runs
 
+Следующий checkpoint — [V08 microbenchmark adapter](t17-overhead-verification.md). Отдельный microbenchmark reader/renderer теперь реализован; fast HTTP/lean/H5 coverage остаётся открытым. Ниже описан исторический source b60195d/его проверки.
+
 28.10.2026. Реализован standalone collector `scripts/e10_benchmarks.py` по [плану](../architecture/e10-benchmark-plan.md). Production Go, публичный API, формулы политик, HTTP и protocol2 main phases не менялись. V08 renderer, fast HTTP, lean reference и научная приёмка E10 остаются открытыми.
 
 ## Контракт и качество

@@ -32,7 +32,7 @@ def report_fixture_secondary():
 class SecondaryFigureTests(unittest.TestCase):
     def test_exact_exploratory_tables_and_old_artifact_unavailability(self):
         report=report_fixture_secondary();before=deepcopy(report);data=extract_tables(report);self.assertEqual(report,before)
-        self.assertEqual(set(PENDING),{'V08'});self.assertEqual(len(data['tables']['V06']),9)
+        self.assertEqual(set(PENDING),set());self.assertEqual(data['tables']['V08'],[]);self.assertEqual(len(data['tables']['V06']),9)
         rows=[r for r in data['tables']['V09'] if r['contrast']=='dae_single' and r['kind']=='aggregate']
         point=next(r for r in rows if r['endpoint']=='violation_difference')
         self.assertAlmostEqual(point['value'],-.1);self.assertAlmostEqual(point['ci_lower'],-.1)

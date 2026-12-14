@@ -19,6 +19,7 @@ DEFAULTS=dict(max_events_per_batch=200000,max_files_per_batch=10000,max_bytes_pe
     max_total_bytes=16<<30,resamples=10000,seed=91001)
 FILES=('analysis.json','inputs.json')
 CALIBRATION_DEFAULTS=dict(max_bytes_per_run=1<<30,max_total_bytes=4<<30,max_records_per_run=1000000)
+OVERHEAD_DEFAULTS=dict(max_bytes_per_collection=32<<20,max_total_bytes=256<<20)
 
 
 def _disjoint(a,b): return not (a.is_relative_to(b) or b.is_relative_to(a))
@@ -155,6 +156,37 @@ def publish_calibrations(inputs,destination,*,max_output_bytes=OUTPUT_BYTES,**op
     return _publish_result(result,provenance,destination,max_output_bytes,sources,guard)
 
 
+def publish_overheads(inputs,destination,*,max_output_bytes=OUTPUT_BYTES,**options):
+    from analysis.overhead_inputs import read_overhead,overhead_inventory
+    require(isinstance(inputs,(list,tuple)) and 1<=len(inputs)<=16,'expected1-16overhead descriptors')
+    require(options.keys()<=OVERHEAD_DEFAULTS.keys(),'unknown overhead option');options=OVERHEAD_DEFAULTS|options
+    require(all(type(v) is int and 1<=v<=OVERHEAD_DEFAULTS[k] for k,v in options.items()),'invalid overhead bounds')
+    require(type(max_output_bytes) is int and 1<=max_output_bytes<=1<<30,'invalid output bound')
+    destination=Path(destination).absolute();require(not destination.exists() and not destination.is_symlink(),'analysis destination must be fresh')
+    for parent in (destination.parent,*destination.parent.parents):_directory(parent)
+    roots=[]
+    for item in inputs:
+        require(isinstance(item,dict) and set(item)=={'root'},'expected overhead raw root')
+        root=Path(item['root']).absolute()
+        require(_disjoint(root,destination) and _disjoint(root.resolve(),destination.resolve()),'analysis overlaps overhead raw');roots.append(root)
+    require(len({p.resolve() for p in roots})==len(roots),'duplicate overhead root')
+    sources=_sources();records=[];total=0
+    for root in roots:
+        value=read_overhead(root,max_bytes=min(options['max_bytes_per_collection'],options['max_total_bytes']-total))
+        total+=value['input_bytes'];records.append(value)
+    require(len({r['collection_id'] for r in records})==len(records),'duplicate overhead evidence copy')
+    result=dict(schema_version=1,protocol_version=2,kind='observed_overhead_calculation',scope='descriptive_overhead',
+        research_results=False,h1_eligible=False,h2_eligible=False,h3_eligible=False,h5_eligible=False,precision_evidence_verified=False,
+        source_verified=False,qualified_overhead=False,scientific_conclusion=None,input_bytes=total,overheads=records)
+    provenance=dict(schema_version=1,protocol_version=2,kind='descriptive_analysis_inputs',research_results=False,
+        overheads=[dict(root=str(p)) for p in roots],analysis_options=options,analyzer=sources)
+    def guard():
+        for root,record in zip(roots,records):
+            current=overhead_inventory(root,max_bytes=options['max_bytes_per_collection'])
+            require(hashlib.sha256(index_bytes(current)).hexdigest()==record['input_inventory_sha256'],'overhead raw changed before publication')
+    return _publish_result(result,provenance,destination,max_output_bytes,sources,guard)
+
+
 def verify_analysis(root,*,max_bytes=OUTPUT_BYTES):
     require(type(max_bytes) is int and 1<=max_bytes<=1<<30,'invalid stored analysis byte bound')
     root=Path(root).absolute();_directory(root)
@@ -170,13 +202,19 @@ def verify_analysis(root,*,max_bytes=OUTPUT_BYTES):
     require(all(type(d[k]) is int for d in documents for k in ('schema_version','protocol_version')) and
         analysis['schema_version']==inputs['schema_version']==1 and analysis['protocol_version']==inputs['protocol_version']==2 and
         (analysis['kind'],analysis['scope']) in (('observed_primary_batch_calculation','descriptive_functional'),
-            ('observed_calibration_calculation','descriptive_calibration')) and
+            ('observed_calibration_calculation','descriptive_calibration'),('observed_overhead_calculation','descriptive_overhead')) and
         inputs['kind']=='descriptive_analysis_inputs' and inputs['research_results'] is False and
         all(analysis[k] is False for k in ('research_results','h1_eligible','h2_eligible','h3_eligible','precision_evidence_verified')) and
         analysis['scientific_conclusion'] is None,'invalid stored analysis header/science flags')
-    calibration=analysis['kind']=='observed_calibration_calculation';name='calibrations' if calibration else 'batches'
-    require(isinstance(inputs[name],list) and 1<=len(inputs[name])<=(32 if calibration else 128) and
-        set(inputs['analysis_options'])==set(CALIBRATION_DEFAULTS if calibration else DEFAULTS),'invalid stored inputs')
+    calibration=analysis['kind']=='observed_calibration_calculation';overhead=analysis['kind']=='observed_overhead_calculation'
+    name='overheads' if overhead else 'calibrations' if calibration else 'batches'
+    require(isinstance(inputs[name],list) and 1<=len(inputs[name])<=(16 if overhead else 32 if calibration else 128) and
+        set(inputs['analysis_options'])==set(OVERHEAD_DEFAULTS if overhead else CALIBRATION_DEFAULTS if calibration else DEFAULTS),'invalid stored inputs')
+    if overhead:
+        require(analysis['source_verified'] is analysis['qualified_overhead'] is analysis['h5_eligible'] is False and
+            isinstance(analysis['overheads'],list) and len(analysis['overheads'])==len(inputs[name]),'invalid overhead flags/records')
+        require(all(isinstance(r,dict) and all(r[k] is False for k in ('source_verified','precision_verified',
+            'resource_enforcement_verified','qualified_overhead','research_results')) for r in analysis['overheads']),'invalid overhead approval flags')
     if calibration:
         require(analysis['source_verified'] is False and analysis['qualified_capacity'] is False and
             isinstance(analysis['calibrations'],list) and len(analysis['calibrations'])==len(inputs[name]),'invalid calibration analysis flags/records')
