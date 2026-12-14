@@ -1,5 +1,7 @@
 # E10: библиотечный benchmark полного цикла
 
+30.10 продолжение — [ADR0066](../adr/0066-accounting-collection-and-v08.md)/[accounting verification](../development/t16-accounting-collection-verification.md): bounded collection/reader/V08 уже принимают отдельную full/lean family. Actual12one-cycle functional cells/CLI/normal figures проверены, performance samples0. Следующий незавершённый слой — fast HTTP и qualification/eligibility, не повторная реализация accounting pipeline. Ниже предыдущие scoped plans.
+
 30.10: [test-only lean control](../adr/0065-lean-accounting-control.md) и [проверки](../development/t16-lean-accounting-verification.md). Harness full/lean реализован без production/API изменений. Его collector/reader и measured samples ещё отсутствуют; V08 lean остаётся unavailable. Общий interface driver входит в overhead новой source версии; не объединять старые и новые harness measurements.
 
 Продолжение28.10: [ADR0064](../adr/0064-overhead-analysis-adapter.md)/[V08 microbenchmark verification](../development/t17-overhead-verification.md). Microbenchmark reader/renderer уже реализованы; fast HTTP/lean/H5 и другие gates открыты. Ниже сохранён первоначальный порядок реализации.

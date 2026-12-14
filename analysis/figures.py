@@ -230,25 +230,33 @@ def verify_figures(root,*,max_bytes=LIMIT):
 
 
 def _overhead_figures(data,figure,save):
-    rows=[r for r in data['tables']['V08'] if r['section']=='microbenchmark' and r['plottable']]
-    groups=sorted({(r['series_key'],r['concurrency']) for r in rows})
+    rows=[r for r in data['tables']['V08'] if r['section'] in ('microbenchmark','lean_reference') and r['plottable']]
+    groups=sorted({(r['section'],r['series_key'],r['concurrency']) for r in rows})
     metrics=(('elapsed_ns_per_op','Elapsed ns/op'),('process_cpu_ns_per_op','process CPU ns/op'),
         ('allocated_bytes_per_op','Allocated B/op'),('allocations_per_op','Allocs/op'),('pick_wait_ns_per_op','Pick wait ns/op'))
     styles=(('p2c_lif','#0072B2','o'),('p2c_peak_ewma','#D55E00','s'),('p2c_dae','#009E73','^'))
-    for key,c in groups:
-        selected=[r for r in rows if r['series_key']==key and r['concurrency']==c]
+    for section,key,c in groups:
+        selected=[r for r in rows if r['section']==section and r['series_key']==key and r['concurrency']==c]
+        accounting=section=='lean_reference'
+        group_styles=(('full','#0072B2','o'),('lean','#D55E00','s')) if accounting else styles
         contexts=[r for r in data['contexts'] if r['series_key']==key];label=selected[0]['mode_label']
         fig=figure(18,9);axes=fig.subplots(2,3).flat
         for ax,(field,ylabel) in zip(axes,metrics):
-            for policy,color,marker in styles:
-                points=[r for r in selected if r['algorithm']==policy and r[field] is not None]
+            for policy,color,marker in group_styles:
+                points=[r for r in selected if r['control' if accounting else 'algorithm']==policy and r[field] is not None]
                 if points:ax.plot([r['N'] for r in points],[r[field] for r in points],linestyle='none',marker=marker,color=color,label=policy,alpha=.75)
-            ax.set_xticks([4,32,128]);ax.set_xlabel('Replicas N');ax.set_ylabel(ylabel);ax.set_ylim(bottom=0);ax.grid(alpha=.18)
+            values=[r[field] for r in selected if r[field] is not None]
+            ax.set_xticks([4,32,128]);ax.set_xlabel('Replicas N');ax.set_ylabel(ylabel)
+            # With a zero baseline, range-based autoscale can clip markers when
+            # full/lean are close: reserve headroom from the absolute maximum.
+            ax.set_ylim(0,max(values,default=0)*1.08 or 1);ax.grid(alpha=.18)
         axes[0].legend(fontsize=8);axes[5].axis('off')
-        axes[5].text(.05,.75,'Coverage: microbenchmark only\nFast HTTP: not collected\nLean reference: not collected\nNo CPU ratio / H5 decision',va='top',fontsize=12)
-        fig.suptitle('V08 | '+label+f' | workers C={c} | n={len(selected)} separate processes',fontsize=13)
+        coverage='Static P2C-LIF full / lean\nWhole tracking path control' if accounting else 'G3 policy microbenchmark\nAccounting controls: separate panels'
+        axes[5].text(.05,.75,coverage+'\nFast HTTP: not collected\nNo CPU ratio / H5 decision',va='top',fontsize=12)
+        fig.suptitle('V08 '+('ACCOUNTING' if accounting else 'G3')+' | '+label+f' | workers C={c} | n={len(selected)} separate processes',fontsize=13)
         fig.subplots_adjust(left=.06,right=.98,top=.89,bottom=.24,hspace=.35,wspace=.3)
-        save(fig,'V08-micro-'+key+'-C'+str(c),'V08',label+'; each point one process; no pooled statistics/CI. process CPU includes runtime/GC/harness; Pick wait excludes Complete. HTTP/lean unavailable.',contexts)
+        save(fig,('V08-lean-' if accounting else 'V08-micro-')+key+'-C'+str(c),'V08',
+            label+'; each point one process; no pooled statistics/CI. process CPU includes runtime/GC/harness; Pick wait excludes Complete. Fast HTTP unavailable; controls are not H5.',contexts)
 
 
 def _capacity_figures(data,figure,save):

@@ -207,19 +207,30 @@ def _overhead_tables(report):
     fields={'elapsed_ns_per_op':'ns/op','process_cpu_ns_per_op':'cpu-ns/op','allocated_bytes_per_op':'B/op',
         'allocations_per_op':'allocs/op','pick_wait_ns_per_op':'pick-wait-ns/op'}
     for record in records:
+        family=record.get('benchmark_family','policy');require(family in ('policy','accounting'),'invalid overhead family')
+        section='lean_reference' if family=='accounting' else 'microbenchmark';pairs={}
         require(record['collection_id'] not in seen and all(record[k] is False for k in ('source_verified','precision_verified',
             'resource_enforcement_verified','qualified_overhead','research_results')),'invalid overhead approval/identity');seen.add(record['collection_id'])
         require(record['mode'] in ('functional_smoke','pilot','measurement') and
             record['performance_sample'] is (record['mode']!='functional_smoke' and record['status']=='calculated'),'invalid overhead mode/performance flag')
         require(type(record['observations']) is list and 1<=len(record['observations'])<=180,'overhead sample bound')
         common={k:record[k] for k in ('collection_id','series_key','mode','performance_sample','group_context','benchtime','gomaxprocs')}
+        common['benchmark_family']=family
         common.update(raw_inventory_sha256=record['input_inventory_sha256'],input_config_sha256=record['plan_sha256'],
             environment_sha256=record['environment_sha256'],qualified_overhead=False)
         label='FUNCTIONAL SMOKE: NOT PERFORMANCE ESTIMATE' if record['mode']=='functional_smoke' else 'EXPLORATORY PILOT: NOT CONFIRMATORY' if record['mode']=='pilot' else 'DESCRIPTIVE MICROBENCHMARK: QUALIFICATION UNVERIFIED'
-        contexts.append(common|dict(mode_label=label,limitations='process CPU includes runtime/GC/harness; Pick wait excludes Complete; no HTTP/lean inputs'))
+        contexts.append(common|dict(mode_label=label,limitations='process CPU includes runtime/GC/harness; Pick wait excludes Complete; static control is not HTTP or H5'))
         for sample in record['observations']:
             require(sample['policy'] in ('p2c_lif','p2c_peak_ewma','p2c_dae') and type(sample['n']) is int and sample['n'] in (4,32,128) and
                 type(sample['concurrency']) is int and sample['concurrency'] in (1,64) and type(sample['available']) is bool,'invalid overhead sample')
+            require(type(sample['block']) is int and 1<=sample['block']<=10 and sample['block_id']==record['collection_id']+':'+str(sample['block']),
+                'invalid overhead block identity')
+            if family=='accounting':
+                expected=f"{record['collection_id']}:{sample['block']}:N{sample['n']}:C{sample['concurrency']}"
+                require(sample['policy']=='p2c_lif' and sample.get('control') in ('full','lean') and sample.get('pair_id')==expected,
+                    'invalid accounting control/pair identity')
+                controls=pairs.setdefault(expected,set());require(sample['control'] not in controls,'duplicate accounting pair control');controls.add(sample['control'])
+            else:require('control' not in sample and 'pair_id' not in sample,'accounting identity in policy sample')
             require(sample['available']==(sample['metrics'] is not None),'overhead availability mismatch')
             if sample['available']:
                 require(type(sample['metrics']) is dict and {'ns/op','B/op','allocs/op','pick-wait-ns/op'}<=sample['metrics'].keys() and
@@ -228,21 +239,25 @@ def _overhead_tables(report):
             require(sample['process_id']==record['collection_id']+':'+sample['sample_id'] and sample['process_id'] not in processes,
                 'invalid/duplicate overhead process identity');processes.add(sample['process_id'])
             if sample['available']:require(type(sample.get('iterations')) is int and sample['iterations']>0,'invalid overhead iterations')
-            row=common|dict(section='microbenchmark',sample_id=sample['sample_id'],process_id=sample['process_id'],
+            row=common|dict(section=section,sample_id=sample['sample_id'],process_id=sample['process_id'],
                 block_id=sample['block_id'],algorithm=sample['policy'],N=sample['n'],concurrency=sample['concurrency'],
+                control=sample.get('control'),pair_id=sample.get('pair_id'),
                 iterations=sample.get('iterations'),plottable=sample['available'],null_reason=sample['reason'],mode_label=label)
             for field,unit in fields.items():
                 value=None if sample['metrics'] is None else sample['metrics'].get(unit)
                 require(value is None or type(value) in (int,float) and math.isfinite(value) and value>=0,'invalid overhead figure metric')
                 row[field]=value
             _append(tables['V08'],row)
-        for section in ('fast_http','lean_reference'):
-            _append(tables['V08'],common|dict(section=section,plottable=False,null_reason=section+'_not_collected',
+        if family=='accounting':require(all(c=={'full','lean'} for c in pairs.values()),'incomplete accounting pair')
+        for missing in ('fast_http','microbenchmark' if family=='accounting' else 'lean_reference'):
+            _append(tables['V08'],common|dict(section=missing,plottable=False,null_reason=missing+'_not_collected',
                 N=None,concurrency=None,algorithm=None,sample_id=None,process_id=None,block_id=None,iterations=None,mode_label=label,
+                control=None,pair_id=None,
                 **{field:None for field in fields}))
+    observed={section:any(r['section']==section and r['plottable'] for r in tables['V08']) for section in ('fast_http','lean_reference','microbenchmark')}
     return dict(tables=tables,contexts=contexts,pending=dict(PENDING),coverage={'V08':dict(
-        microbenchmark='observed' if any(r['plottable'] for r in tables['V08']) else 'unavailable',performance_data_available=any(r['performance_sample'] for r in records),
-        incomplete_sections=['fast_http','lean_reference'])},validity_counts=dict(collections=len(records)),
+        microbenchmark='observed' if observed['microbenchmark'] else 'unavailable',lean_reference='observed' if observed['lean_reference'] else 'unavailable',
+        performance_data_available=any(r['performance_sample'] for r in records),incomplete_sections=[k for k,v in observed.items() if not v])},validity_counts=dict(collections=len(records)),
         research_results=False,scientific_eligibility_verified=False)
 
 

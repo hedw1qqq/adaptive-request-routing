@@ -1,5 +1,7 @@
 # T17: V08 microbenchmark adapter
 
+Продолжение30.10: [ADR0066 accounting family](t16-accounting-collection-verification.md) добавила full/lean collection/reader/отдельные V08 panels. Actual12one-cycle functional cells проверены; старый policy raw сохранил IDs/digest. Fast HTTP и performance/source/precision/eligibility gates открыты. Ниже исторический checkpoint28.10.
+
 28.10.2026. Реализация [ADR0064](../adr/0064-overhead-analysis-adapter.md), зависит от collector PR45. Новый read-only `analysis/overhead_inputs.py`, `analysis overheads`, отдельный kind observed_overhead_calculation и V08 table/PNG/SVG работают через существующие publisher/renderer. Public Go, HTTP, алгоритмы, main phases и raw-артефакты не менялись.
 
 ## Что проверяется
