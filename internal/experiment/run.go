@@ -360,6 +360,9 @@ func nativeBootChecks(ctx context.Context, c *Controller, a *runArtifacts) error
 		if readErr != nil || len(raw) > 4096 || response.StatusCode != 200 || mediaErr != nil || media != "application/json" || !utf8.Valid(raw) || contracts.DecodeStrict(raw, &boot) != nil || boot.Validate() != nil || boot.Phase != "boot" || boot.RunID != c.runID || boot.ReplicaID != id {
 			return ErrNativeRun
 		}
+		if id == "replica-4" {
+			c.studyBoot = boot.BootID
+		}
 		if err := a.writeJSON("boot-observations.jsonl", boot, true); err != nil {
 			return err
 		}

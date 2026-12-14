@@ -1,6 +1,8 @@
 # Фактическое состояние проекта
 
-14.12.2026 — T14/T17. [W2 controller и replay](docs/adr/0071-pause-controller.md) проверены через pause-check на loopback с закрытым boot. В experiment-data/functional/w2-pair-01 сохранены два журнала, manifest и проверенные SHA-256. Независимой копии нет. Следующий шаг для C — подключение к фазе runner, producer binding и проверка спроса по конфигурации. Научный допуск не получен.
+14.12.2026 — T04/T14/T17/T18. **W2 функционально завершён** для delay. [Проверка двух Compose-запусков](docs/development/w2-verification.md) включает CLI, producer binding, service-control, SHA-256 и офлайн-проверку спроса. В целевом тесте один запрос выполнялся и два ждали, все три успешно завершились после resume. Научные gates, регистрация и независимая копия остаются открытыми. Следующий пакет — W3 для G/D.
+
+Промежуточный этап 14.12.2026 — T14/T17. [W2 controller и replay](docs/adr/0071-pause-controller.md) проверены через pause-check на loopback с закрытым boot. В experiment-data/functional/w2-pair-01 сохранены два журнала, manifest и проверенные SHA-256. Независимой копии нет. Следующий шаг для C — подключение к фазе runner, producer binding и проверка спроса по конфигурации. Научный допуск не получен.
 
 14.12.2026 — T04/T14/T18. [W2 на стороне реплики](docs/adr/0070-replica-service-pause.md) реализован за флагом --research-pause в 43aa587. Проверены виртуальное время, FIFO, отмена, deadline, shutdown, повтор ACK и loopback HTTP. Для C остаются управление из runner, сохранение timeline, сопоставление часов и чтение событий аналитикой.
 

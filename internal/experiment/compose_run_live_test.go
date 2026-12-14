@@ -29,7 +29,7 @@ func runComposeLive(t *testing.T, mono bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	mode := os.Getenv("ARR_COMPOSE_RUN_MODE")
-	if mode != "" && mode != "faults" && mode != "interrupt" && mode != "cli" && mode != "cli-interrupt" {
+	if mode != "" && mode != "pause" && mode != "faults" && mode != "interrupt" && mode != "cli" && mode != "cli-interrupt" {
 		t.Fatal("unsupported fixture mode")
 	}
 	if mode == "cli-interrupt" && runtime.GOOS == "windows" {
@@ -79,6 +79,17 @@ func runComposeLive(t *testing.T, mono bool) {
 	c.Arrivals.Stages = []ArrivalStage{{DurationS: 3, RateRPS: 30, Transition: "hold"}}
 	c.Arrivals.PreallocatedVUs, c.Arrivals.MaxVUs = 16, 16
 	c.Events = []ConfigEvent{}
+	if mode == "pause" {
+		o.StudyCPause = true
+		// At 8 rps round robin sends replica-4 one job per 500ms.
+		// A 450ms job overlaps onset and later jobs queue while paused.
+		c.Algorithm, c.Policy = "round_robin", PolicyConfig{}
+		c.Replicas.Workers, c.Replicas.QueueCapacity = 1, 8
+		c.Workload.MeanServiceMS, c.Workload.ShortMS, c.Workload.LongMS = 450, 450, 450
+		c.Arrivals.ReferenceCapacityRPS = 27
+		*c.Arrivals.StartRateRPS = 8
+		c.Arrivals.Stages = []ArrivalStage{{DurationS: 180, RateRPS: 8, Transition: "hold"}}
+	}
 	if mode == "faults" || mode == "interrupt" || mode == "cli-interrupt" {
 		c.Arrivals.Stages[0].DurationS = 20
 		c.Events = []ConfigEvent{
@@ -132,7 +143,7 @@ func runComposeLive(t *testing.T, mono bool) {
 	}
 	options := ComposeRunOptions{Deployment: o, Context: strings.TrimSpace(string(contextName)), Purpose: "functional", ArtifactBudgetBytes: 64 << 20, AdminTimeout: time.Second, DockerTimeout: 5 * time.Second, CleanupTimeout: 3 * time.Minute}
 	var receipt ComposeExecutionReceipt
-	if mode == "cli" || mode == "cli-interrupt" {
+	if mode == "cli" || mode == "cli-interrupt" || mode == "pause" {
 		receipt, err = composeCLILive(t, r, options, mode == "cli-interrupt")
 	} else {
 		receipt, err = RunCompose(ctx, r, options)
@@ -197,6 +208,9 @@ func composeCLILive(t *testing.T, r LoadResolution, o ComposeRunOptions, interru
 	defer cancel()
 	args := []string{"run-compose", "--resolution", input, "--output", o.Deployment.Directory, "--source-root", o.Deployment.SourceRoot, "--context", o.Context,
 		"--app-image", o.Deployment.AppImage, "--purpose", "functional", "--aux-cpus", "0", "--timeout", "5m", "--cleanup-timeout", "3m"}
+	if o.Deployment.StudyCPause {
+		args = append(args, "--study-c-pause")
+	}
 	if o.Deployment.MonotonicReference != nil {
 		args = append(args, "--monotonic-k6", o.Deployment.MonotonicReference.Path)
 	}
@@ -218,6 +232,9 @@ func composeCLILive(t *testing.T, r LoadResolution, o ComposeRunOptions, interru
 					return
 				case <-tick.C:
 					_, bindingErr := os.Stat(filepath.Join(o.Deployment.Directory, func() string {
+						if o.Deployment.StudyCPause {
+							args = append(args, "--study-c-pause")
+						}
 						if o.Deployment.MonotonicReference != nil {
 							return "producer-monotonic-binding.json"
 						}

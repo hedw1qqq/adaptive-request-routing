@@ -62,7 +62,7 @@ P2C-LIF/default против RR/default выбран по простоте ло�
 
 Гипотеза: краткая остановка полезной обработки всей реплики может дать age-информацию до медленного завершения, пока n ещё слабо различает кандидатов. Это реалистичный механизм временной недоступности общей зависимости/обработчиков, но не точная имитация GC. LIF/no-age уже видят n, Peak и no-age могут узнать о проблеме по раннему queue_full; фриз сам по себе не изолирует возраст.
 
-Фриз останавливает полезную обработку running и новых jobs replica4; remaining demand не расходуется, worker slots остаются заняты, новые jobs ждут bounded FIFO. Cancellation/deadlines действуют; /readyz и admin отвечают, единый passive health не отключается. Нельзя заменять фриз multiplier,5xx или остановкой процесса. В текущем коде такой gate ещё не реализован; [W2](../architecture/http-router-study-plan.md) — prerequisite, не выполненный факт.
+Фриз останавливает полезную обработку running и новых jobs replica4; remaining demand не расходуется, worker slots остаются заняты, новые jobs ждут bounded FIFO. Cancellation/deadlines действуют; /readyz и admin отвечают, единый passive health не отключается. Нельзя заменять фриз multiplier,5xx или остановкой процесса. Функциональная реализация W2 описана в [ADR0072](../adr/0072-compose-pause.md). Допуск к основной серии требует отдельной проверки.
 
 До main зафиксировать событие t0 по actual freeze application interval и resume t1 по actual ACK; timestamp policy и точность входят в freeze record. Precision gate actual event≤10ms и чувствительность к краям интервала обязательны для ранних утверждений. Не считать плановые1.25s фактически измеренным моментом восстановления.
 

@@ -48,13 +48,19 @@ def event_windows(rows, start, end, lower, upper, width):
     return checks
 
 
+def pause_windows(rows, start, end, evidence):
+    """Descriptive only. Schedule eligibility and precision are separate."""
+    return event_windows(rows, start, end, *evidence['pause'], 5 * NS)
+
+
 def match_profile(cfg, block, job, timeline):
     scenario = block['scenario']
     if (cfg['algorithm'], cfg['variant']) != (job['algorithm'], job['variant']) or cfg['seeds'] != block['seeds']:
         return 'policy_or_seed_mismatch'
-    if scenario == 'C':
-        return 'pause_contract_pending'
-    if scenario == 'D':
+    if scenario == 'C' and job['algorithm'] == 'p2c_peak_ewma':
+        if cfg['policy'] != dict(tau_ms=5000, epsilon=.02, beta=0):
+            return 'peak_parameters_mismatch'
+    elif scenario in ('C', 'D'):
         policy = dict(tau_fast_ms=500, tau_slow_ms=5000, prior_ms=10, min_ms=.001,
                       epsilon=.02, beta=0 if job['variant'] == 'no_age' else .5)
         if cfg['policy'] != policy:
@@ -69,6 +75,13 @@ def match_profile(cfg, block, job, timeline):
         if (timeline or workload['distribution'] != 'mixture' or workload['short_ms'] != 6
                 or workload['long_ms'] != 86 or workload['long_fraction'] != .05):
             return 'healthy_mixture_required'
+        return None
+    if scenario == 'C':
+        stages = cfg['arrivals']['stages']
+        if (timeline or workload['distribution'] != 'deterministic' or len(stages) != 1
+                or stages[0]['duration_s'] != 180 or stages[0].get('transition', 'hold') != 'hold'
+                or cfg['arrivals'].get('start_rate_rps', stages[0]['rate_rps']) != stages[0]['rate_rps']):
+            return 'expected_constant_pause_profile'
         return None
     if workload['distribution'] != 'deterministic' or len(timeline) != 2:
         return 'expected_slow_restore'
@@ -107,11 +120,26 @@ def inspect_run(root, block=None, job=None):
                                            end_ns=end, sent_count=count, max_events=LIMIT)
         result['measurement'] = metrics(rows, start, end)
         result['status'] = 'unassigned'
+        pause = report['observations'].get('service_pause')
+        if pause and all(gates.get(k) == 'pass' for k in ('timeline', 'clock_binding', 'physical')):
+            result['service_pause'] = pause
+            result['sensitivity'] = pause_windows(rows, start, end, pause)
+        elif (root / 'service-control.jsonl').exists():
+            result['status'] = 'missing_pause_evidence'
         if block is not None:
             timeline = [e for e in bounded_rows(root / 'timeline.jsonl') if e['phase'] == 'measurement']
             reason = match_profile(cfg, block, job, timeline)
             if end - start != block['measurement_seconds'] * NS or start != 90 * NS:
                 reason = 'phase_mismatch'
+            if block['scenario'] == 'C':
+                if not pause or any(gates.get(k) != 'pass' for k in ('timeline', 'clock_binding', 'physical')):
+                    reason = 'missing_pause_evidence'
+                else:
+                    result['capacity_verified'] = False
+                    if not pause['within_10ms']:
+                        reason = 'pause_interval_too_wide'
+            elif pause:
+                reason = 'unexpected_service_pause'
             if 'fail' in gates.values():
                 reason = 'failed_audit'
             if reason:
@@ -119,6 +147,10 @@ def inspect_run(root, block=None, job=None):
             else:
                 result['status'] = 'descriptive'
                 result['primary'] = result['measurement']
+                if block['scenario'] == 'C':
+                    result['primary'] = result['sensitivity']['100']
+                    if any(not m['sent'] for m in result['sensitivity'].values()):
+                        result['status'] = 'empty_pause_cohort'
                 if block['scenario'] == 'B':
                     event = timeline[0]
                     result['sensitivity'] = event_windows(rows, start, end, event['actual_lower_offset_ns'],

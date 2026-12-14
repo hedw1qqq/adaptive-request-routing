@@ -77,7 +77,7 @@ func (c *Controller) RunPausePair(parent context.Context, id string, origin time
 	if _, err := c.serviceExchange(ctx, "GET", base+"/admin/v1/boot", nil, &boot); err != nil {
 		return err
 	}
-	if boot.Validate() != nil || boot.Phase != "boot" || boot.RunID != c.runID || boot.ReplicaID != id {
+	if boot.Validate() != nil || boot.Phase != "boot" || boot.RunID != c.runID || boot.ReplicaID != id || (c.studyBoot != "" && boot.BootID != c.studyBoot) {
 		return errors.New("foreign replica boot")
 	}
 	var nonce [16]byte
@@ -134,4 +134,23 @@ func (c *Controller) RunPausePair(parent context.Context, id string, origin time
 		resumeErr = fmt.Errorf("verify replica recovery manually: %w", resumeErr)
 	}
 	return errors.Join(err, resumeErr, ctx.Err())
+}
+
+func (c *Controller) studyPause(ctx context.Context, phase runPhaseResult, a *runArtifacts) error {
+	if phase.err != nil || phase.anchor.Origin.IsZero() || phase.width < 0 || c.studyBoot == "" {
+		return ErrComposeRun
+	}
+	target := AdminTarget{ID: "replica-4", Origin: c.origins["replica-4"]}
+	pair, err := NewController(c.runID, []AdminTarget{target}, ControlOptions{Timeout: c.options.Timeout})
+	if err != nil {
+		return err
+	}
+	defer pair.Close()
+	pair.studyBoot = c.studyBoot
+	f, err := a.file("service-control.jsonl")
+	if err != nil {
+		return err
+	}
+	err = pair.RunPausePair(ctx, target.ID, phase.anchor.Origin, 60*time.Second, f)
+	return errors.Join(err, f.sync())
 }
