@@ -1,0 +1,203 @@
+"""Offline diagnostic replay for the prospective P2-HTTP-1 schedule."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from analysis.cohorts import summarize_cohort
+from analysis.http_study_effects import compare
+from scripts.artifact_retention import inventory, index_bytes, source_file
+from scripts.http_study_schedule import schedule, SCENARIOS
+from scripts.validate_contracts import require
+from scripts.verify_run import verify_run, bounded_rows, parse_document
+
+NS = 10**9
+LIMIT = 2_000_000
+
+
+def load(path):
+    with source_file(path) as stream:
+        raw = stream.read(1_048_577)
+    require(len(raw) <= 1_048_576, 'oversized descriptor')
+    return parse_document(raw.decode('utf-8'))
+
+
+def fingerprint(root):
+    return sha256(index_bytes(inventory(root, max_bytes=1 << 30))).hexdigest()
+
+
+def metrics(rows, left, right, threshold=100):
+    cohort = [r for r in rows if left <= r['send_offset_ns'] < right]
+    durations = [r['full_call_duration_ns'] for r in cohort if r['outcome'] == 'success']
+    sent = len(cohort)
+    errors = sent - len(durations)
+    late = sum(t > threshold * 10**6 for t in durations)
+    seconds = (right - left) / NS
+    return dict(sent=sent, errors=errors, late=late, start_ns=left, end_ns=right,
+                goodput=len(durations) / seconds, timely_goodput=(len(durations) - late) / seconds,
+                actual_rps=sent / seconds, error_fraction=errors / sent if sent else None,
+                violation_fraction=(errors + late) / sent if sent else None)
+
+
+def event_windows(rows, start, end, lower, upper, width):
+    require(0 <= lower <= upper and start + upper + width <= end, 'invalid event bracket')
+    midpoint = start + (lower + upper) // 2
+    checks = {str(t): metrics(rows, midpoint, midpoint + width, t) for t in (80, 99, 100, 101, 120)}
+    for label, offset in [('lower', lower), ('upper', upper)]:
+        checks[label] = metrics(rows, start + offset, start + offset + width)
+    return checks
+
+
+def match_profile(cfg, block, job, timeline):
+    scenario = block['scenario']
+    if (cfg['algorithm'], cfg['variant']) != (job['algorithm'], job['variant']) or cfg['seeds'] != block['seeds']:
+        return 'policy_or_seed_mismatch'
+    if scenario == 'C':
+        return 'pause_contract_pending'
+    if scenario == 'D':
+        policy = dict(tau_fast_ms=500, tau_slow_ms=5000, prior_ms=10, min_ms=.001,
+                      epsilon=.02, beta=0 if job['variant'] == 'no_age' else .5)
+        if cfg['policy'] != policy:
+            return 'dae_parameters_mismatch'
+    pool, workload = cfg['replicas'], cfg['workload']
+    if ((pool['count'], pool['workers'], pool['queue_capacity']) != (4, 4, 64)
+            or workload['profile'] != 'delay' or workload['mean_service_ms'] != 10
+            or cfg['observations']['slo_ms'] != 100 or cfg['deadlines']['router_ms'] != 2000
+            or cfg['deadlines']['client_ms'] != 2500):
+        return 'profile_mismatch'
+    if scenario == 'D':
+        if (timeline or workload['distribution'] != 'mixture' or workload['short_ms'] != 6
+                or workload['long_ms'] != 86 or workload['long_fraction'] != .05):
+            return 'healthy_mixture_required'
+        return None
+    if workload['distribution'] != 'deterministic' or len(timeline) != 2:
+        return 'expected_slow_restore'
+    times = (60, 180) if scenario == 'B' else (30, 105)
+    for event, time, multiplier in zip(timeline, times, (5, 1)):
+        if (event['action'] != 'state' or event['target'] != 'replica-4'
+                or event['planned_offset_ns'] != time * NS or event['outcome'] != 'applied'
+                or event['state'] != dict(service_multiplier=multiplier, available=True, fail_probability=0)):
+            return 'unexpected_control'
+    rates = cfg['arrivals']
+    phases = [(300, .7)] if scenario == 'B' else [(30, .3), (30, .7), (30, .3), (15, 1.1), (75, .3)]
+    if [(s['duration_s'], s['rate_rps']) for s in rates['stages']] != [
+            (duration, round(alpha * rates['reference_capacity_rps'])) for duration, alpha in phases]:
+        return 'arrival_mismatch'
+    return None
+
+
+def inspect_run(root, block=None, job=None):
+    before = fingerprint(root)
+    report = verify_run(root, max_events=LIMIT)
+    gates = {k: v['status'] for k, v in report['gates'].items()}
+    result = dict(run_id=report['run_id'], inventory_sha256=before, gates=gates,
+                  receipt_kind=report['receipt_kind'], receipt_status=report['receipt_status'],
+                  arrivals=report['observations'].get('arrival_counts'), cohort=None, primary=None)
+    required = ('integrity', 'execution', 'configuration', 'events', 'generator')
+    if report['receipt_status'] != 'completed' or any(gates.get(k) != 'pass' for k in required):
+        result['status'] = 'invalid_attempt'
+    else:
+        cfg = load(root / 'resolved-config.json')
+        resolution = load(root / 'resolution.json')
+        start = resolution['measurement_start_offset_ms'] * 10**6
+        end = resolution['measurement_end_offset_ms'] * 10**6
+        rows = list(bounded_rows(root / 'client-events.jsonl', max_events=LIMIT))
+        count = report['observations']['measurement_client_cohort']['terminal_count']
+        result['cohort'] = summarize_cohort(rows, expected_run_id=report['run_id'], start_ns=start,
+                                           end_ns=end, sent_count=count, max_events=LIMIT)
+        result['measurement'] = metrics(rows, start, end)
+        result['status'] = 'unassigned'
+        if block is not None:
+            timeline = [e for e in bounded_rows(root / 'timeline.jsonl') if e['phase'] == 'measurement']
+            reason = match_profile(cfg, block, job, timeline)
+            if end - start != block['measurement_seconds'] * NS or start != 90 * NS:
+                reason = 'phase_mismatch'
+            if 'fail' in gates.values():
+                reason = 'failed_audit'
+            if reason:
+                result['status'] = reason
+            else:
+                result['status'] = 'descriptive'
+                result['primary'] = result['measurement']
+                if block['scenario'] == 'B':
+                    event = timeline[0]
+                    result['sensitivity'] = event_windows(rows, start, end, event['actual_lower_offset_ns'],
+                                                         event['actual_upper_offset_ns'], 60 * NS)
+                    result['primary'] = result['sensitivity']['100']
+                if block['scenario'] == 'G':
+                    result['phases'] = [metrics(rows, start + a * NS, start + b * NS)
+                                        for a, b in [(0, 30), (30, 60), (60, 90), (90, 105), (105, 180)]]
+                result['common_sha256'] = sha256(json.dumps(
+                    {k: v for k, v in cfg.items() if k not in ('algorithm', 'variant', 'policy')},
+                    sort_keys=True).encode()).hexdigest()
+    require(fingerprint(root) == before, 'raw changed during replay')
+    return result
+
+
+def analyze(path):
+    plan = schedule()
+    digest = sha256((json.dumps(plan, indent=2, sort_keys=True) + '\n').encode()).hexdigest()
+    data = load(path)
+    require(set(data) == {'schedule_sha256', 'attempts'} and data['schedule_sha256'] == digest,
+            'schedule hash mismatch')
+    attempts = data['attempts']
+    require(isinstance(attempts, list) and len(attempts) <= 500, 'invalid attempt list')
+    jobs = {j['id']: (b, j) for stage in plan['stages'].values() for b in stage['blocks'] for j in b['jobs']}
+    seen = set()
+    groups = {}
+    records = []
+    for item in attempts:
+        require(set(item) == {'job', 'root', 'inventory_sha256'} and item['job'] in jobs, 'unknown job')
+        block, job = jobs[item['job']]
+        root = (path.parent / item['root']).absolute()
+        record = inspect_run(root, block, job)
+        require(record['inventory_sha256'] == item['inventory_sha256'], 'inventory hash mismatch')
+        require(record['run_id'] not in seen, 'duplicate run')
+        seen.add(record['run_id'])
+        record['job'] = job['id']
+        records.append(record)
+        groups.setdefault(block['id'], []).append(record)
+
+    order = list(groups)
+    observed = [jobs[r['job']][0]['id'] for r in records]
+    require(observed == [key for key in order for _ in groups[key]], 'interleaved blocks')
+    expected = [b['id'] for stage in plan['stages'].values() for b in stage['blocks'] if b['id'] in groups]
+    require(order == expected, 'block order mismatch')
+    coverage = {}
+    effects = {}
+    for stage, design in plan['stages'].items():
+        tables = {s: [] for s in SCENARIOS}
+        for block in design['blocks']:
+            key = block['id']
+            rows = groups.get(key, [])
+            if [r['job'] for r in rows] != [j['id'] for j in block['jobs']]:
+                coverage[key] = 'missing_or_repeated_or_out_of_order'
+            elif any(r['status'] != 'descriptive' for r in rows):
+                coverage[key] = 'unusable'
+            elif len({r['common_sha256'] for r in rows}) != 1:
+                coverage[key] = 'unmatched'
+            else:
+                coverage[key] = 'complete_descriptive'
+                tables[block['scenario']].append({
+                    (j['algorithm'], j['variant']): r['primary'] for j, r in zip(block['jobs'], rows)})
+        if stage == 'main':
+            effects = {s: compare(s, table) for s, table in tables.items()}
+    return dict(schedule_sha256=digest, attempts=records, coverage=coverage, main=effects)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument('--run', type=Path)
+    source.add_argument('--index', type=Path)
+    args = parser.parse_args()
+    try:
+        report = inspect_run(args.run.absolute()) if args.run else analyze(args.index.absolute())
+        report.update(research_results=False, scientific_eligibility=False, frozen=False)
+        print(json.dumps(report, allow_nan=False, sort_keys=True))
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError) as error:
+        parser.exit(2, f'replay: {error}\n')
+
+
+if __name__ == '__main__':
+    main()
