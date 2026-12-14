@@ -86,6 +86,9 @@ func DataHandler(p *Pool) http.Handler {
 // AdminHandler handles readiness and idempotent control-plane state replacements.
 func AdminHandler(p *Pool) http.Handler {
 	mux := http.NewServeMux()
+	if p.gate != nil {
+		mux.HandleFunc("PUT /admin/research/v1/service", p.serviceControl)
+	}
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	mux.HandleFunc("GET /admin/v1/boot", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, p.Boot()) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
