@@ -62,7 +62,7 @@ class PilotForensicsTests(unittest.TestCase):
             files = {'client-events.jsonl': json.dumps(c)+'\n', 'router.stdout': json.dumps(r)+'\n'}
             hashes = {}
             for name, body in files.items():
-                (root / name).write_text(body, 'utf-8')
+                (root / name).write_bytes(body.encode('utf-8'))
                 hashes[name] = hashlib.sha256(body.encode()).hexdigest()
             config_raw = json.dumps(dict(algorithm='p2c_dae',variant='default'))
             (root / 'resolved-config.json').write_text(config_raw, 'utf-8')
