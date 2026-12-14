@@ -8,7 +8,7 @@
 | NF04 Ограничение памяти | Bounded queue, admission и event buffer | Нет неограниченного накопления при E09; overflow логируется |
 | NF05 Стоимость | Измерить CPU, memory, allocation, lock contention | Не обещать абсолютный RPS до calibration; H5 — отдельная гипотеза |
 | NF06 Переносимость | Воспроизводимый Linux/Compose профиль | Windows/WSL2 дополнительно, с зафиксированной виртуализацией |
-| NF07 Расширяемость | Новая policy не меняет dataplane | Публичный routing API, реестр policies, external consumer, общие contract tests |
+| NF07 Расширяемость | Новая policy не меняет dataplane | Публичный routing API, встроенные PolicyID/validation/switch, external consumer, общие contract tests; внешний plugin registry не заявляется |
 | NF08 Безопасность стенда | Admin не опубликован наружу, secrets отсутствуют в Git | Проверка Compose exposure, manifest/log redaction |
 | NF09 Экспериментальная честность | Нельзя получать future/admin ground truth в policy | Dependency boundary test/review; нулевой доступ к timeline |
 | NF10 Сопровождение | Документы и реализация согласованы | Изменения формул/семантики требуют ADR и повторной регистрации |

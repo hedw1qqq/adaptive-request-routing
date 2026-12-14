@@ -1,6 +1,6 @@
 # Компоненты и ответственность
 
-| Компонент / будущий каталог | Делает | Не должен делать | Проверка |
+| Компонент / каталог | Делает | Не должен делать | Проверка |
 |---|---|---|---|
 | `cmd/router`, `internal/router` | HTTP validation, deadline, единственная upstream attempt, ответ | Принимать решения из server queue/admin state | Contract/integration tests |
 | `routing` (public package) | Public Balancer, deterministic выбор, estimator state, lease lifecycle | Сеть, диск, Prometheus queries, запуск goroutine на выбор | Табличные/state tests |
