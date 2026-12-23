@@ -1,5 +1,7 @@
 """Offline diagnostic replay for the prospective P2-HTTP-1 schedule."""
 import argparse
+from bisect import bisect_left, bisect_right
+from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -71,8 +73,19 @@ def match_profile(cfg, block, job, timeline):
             or cfg['observations']['slo_ms'] != 100 or cfg['deadlines']['router_ms'] != 2000
             or cfg['deadlines']['client_ms'] != 2500):
         return 'profile_mismatch'
+    if scenario in ('G', 'D'):
+        rates = cfg['arrivals']
+        stages = rates['stages']
+        if (rates['start_rate_rps'] != stages[0]['rate_rps']
+                or any(s.get('transition') != 'hold' for s in stages)):
+            return 'arrival_mismatch'
+        if any(s['state'] != dict(available=True, service_multiplier=1, fail_probability=0)
+               for s in cfg.get('initial_states', [])):
+            return 'unhealthy_initial_state'
     if scenario == 'D':
-        if (timeline or workload['distribution'] != 'mixture' or workload['short_ms'] != 6
+        if len(stages) != 1 or stages[0]['duration_s'] != 180:
+            return 'arrival_mismatch'
+        if (cfg['events'] or timeline or workload['distribution'] != 'mixture' or workload['short_ms'] != 6
                 or workload['long_ms'] != 86 or workload['long_fraction'] != .05):
             return 'healthy_mixture_required'
         return None
@@ -97,6 +110,86 @@ def match_profile(cfg, block, job, timeline):
             (duration, round(alpha * rates['reference_capacity_rps'])) for duration, alpha in phases]:
         return 'arrival_mismatch'
     return None
+
+
+def slot_counts(events, selected, workers):
+    # One replica boot only. Exclude starts exactly at admission and completed work.
+    spans = [(r['start_offset_ns'], r['end_offset_ns']) for r in events
+             if r.get('start_offset_ns') is not None and r['end_offset_ns'] > r['start_offset_ns']]
+    starts = sorted(s for s, _ in spans)
+    ends = sorted(e for _, e in spans)
+    counts = Counter()
+    for r in events:
+        if r.get('request_id') in selected:
+            t = r['admit_offset_ns']
+            busy = bisect_left(starts, t) - bisect_right(ends, t)
+            require(0 <= busy <= workers, 'impossible worker count')
+            counts[busy] += 1
+    return dict(counts)
+
+
+def check_multiplier(start, captured, changes):
+    expected = 1
+    for at, value in changes:
+        if start < at or (start == at and captured == expected):
+            break
+        expected = value
+    require(captured == expected, 'service multiplier contradicts replica-local ACK')
+
+
+def profile_diagnostics(root, cfg, rows, start):
+    timeline = [r for r in bounded_rows(root / 'timeline.jsonl') if r['phase'] == 'measurement']
+    controls = [{k: e[k] for k in ('target', 'planned_offset_ns', 'actual_lower_offset_ns',
+                 'actual_upper_offset_ns', 'reported_replica_offset_ns', 'state')} for e in timeline]
+    multipliers = Counter()
+    stages = cfg['arrivals']['stages']
+    groups, phases = {}, []
+    left = start
+    for i, stage in enumerate(stages):
+        right = left + stage['duration_s'] * NS
+        phase = metrics(rows, left, right)
+        phase.update(target_rps=stage['rate_rps'], assignments=Counter(), queue_samples=0, queue_total_ns=0)
+        phases.append(phase)
+        groups.update((r['request_id'], i) for r in rows if left <= r['send_offset_ns'] < right)
+        left = right
+    busy, n_before, classes = Counter(), Counter(), Counter()
+    active = changed = 0
+    for r in bounded_rows(root / 'router.stdout', max_events=LIMIT):
+        if r['request_id'] in groups and r['replica_id']:
+            phases[groups[r['request_id']]]['assignments'][r['replica_id']] += 1
+            if r['selected_reason'] == 'policy':
+                n_before[r['n_before']] += 1
+                active += r['age_active']
+                changed += r['age_changes_winner']
+    sampled = {}
+    for trace in bounded_rows(root / 'policy-traces.jsonl', max_events=LIMIT):
+        if trace['request_id'] in groups:
+            for candidate in trace['candidates']:
+                stats = sampled.setdefault(candidate['n_before'], dict(count=0, max_age_ns=0))
+                stats['count'] += 1
+                stats['max_age_ns'] = max(stats['max_age_ns'], candidate['oldest_age_ns'])
+    for endpoint in cfg['replicas']['endpoints']:
+        events = list(bounded_rows(root / (endpoint['id']+'.stdout'), max_events=LIMIT))
+        require(len({r['boot_id'] for r in events}) == 1, 'profile requires a single boot')
+        changes = [(e['reported_replica_offset_ns'], e['state']['service_multiplier'])
+                   for e in controls if e['target'] == endpoint['id']]
+        require(all(type(t) is int for t, _ in changes) and changes == sorted(changes),
+                'invalid replica-local ACK order')
+        busy.update(slot_counts(events, groups, cfg['replicas']['workers']))
+        for r in events:
+            if r.get('request_id') in groups:
+                classes[r['work_class']] += 1
+                if r['start_offset_ns'] is not None:
+                    check_multiplier(r['start_offset_ns'], r['captured_multiplier'], changes)
+                    multipliers[r['captured_multiplier']] += 1
+                    phase = phases[groups[r['request_id']]]
+                    phase['queue_samples'] += 1
+                    phase['queue_total_ns'] += r['queue_duration_ns']
+    return dict(phases=phases, controls=controls, captured_multipliers=multipliers,
+                busy_workers_at_admission=busy, physical_classes=classes,
+                sampled_candidates_by_n=sampled, policy_n_before=n_before,
+                age_active=active, age_changes_winner=changed,
+                age_counterfactual=cfg['variant'] == 'no_age', capacity_verified=False)
 
 
 def inspect_run(root, block=None, job=None):
@@ -126,11 +219,18 @@ def inspect_run(root, block=None, job=None):
             result['sensitivity'] = pause_windows(rows, start, end, pause)
         elif (root / 'service-control.jsonl').exists():
             result['status'] = 'missing_pause_evidence'
+        if (block is None and cfg['experiment_id'].startswith('P2-HTTP-1-r2/functional/')
+                and all(gates.get(k) == 'pass' for k in ('timeline', 'clock_binding', 'physical'))):
+            result.update(profile_diagnostics(root, cfg, rows, start))
         if block is not None:
             timeline = [e for e in bounded_rows(root / 'timeline.jsonl') if e['phase'] == 'measurement']
             reason = match_profile(cfg, block, job, timeline)
             if end - start != block['measurement_seconds'] * NS or start != 90 * NS:
                 reason = 'phase_mismatch'
+            if block['scenario'] in ('D', 'G'):
+                result['capacity_verified'] = False
+                if any(gates.get(k) != 'pass' for k in ('timeline', 'clock_binding', 'physical')):
+                    reason = 'missing_profile_evidence'
             if block['scenario'] == 'C':
                 if not pause or any(gates.get(k) != 'pass' for k in ('timeline', 'clock_binding', 'physical')):
                     reason = 'missing_pause_evidence'
@@ -156,9 +256,8 @@ def inspect_run(root, block=None, job=None):
                     result['sensitivity'] = event_windows(rows, start, end, event['actual_lower_offset_ns'],
                                                          event['actual_upper_offset_ns'], 60 * NS)
                     result['primary'] = result['sensitivity']['100']
-                if block['scenario'] == 'G':
-                    result['phases'] = [metrics(rows, start + a * NS, start + b * NS)
-                                        for a, b in [(0, 30), (30, 60), (60, 90), (90, 105), (105, 180)]]
+                if block['scenario'] in ('G', 'D'):
+                    result.update(profile_diagnostics(root, cfg, rows, start))
                 result['common_sha256'] = sha256(json.dumps(
                     {k: v for k, v in cfg.items() if k not in ('algorithm', 'variant', 'policy')},
                     sort_keys=True).encode()).hexdigest()
