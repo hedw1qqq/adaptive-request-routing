@@ -71,7 +71,7 @@ Parser различает G1, независимые C-age/C-Peak, описат�
 
 - [ ] W1/W4: реальные receipts читаются, diagnostic/main coverage и арифметика12+62 проверены, historical protocol2 не подменён.
 - [x] Для C готов и функционально проверен W2.
-- [ ] G/D имеют явные конфигурации и functional checks W3.
+- [x] G/D имеют явные конфигурации и [функциональные проверки W3](../development/w3-verification.md).
 - [ ] Отдельная диагностика не включена в main; профили, окна, критерии, n/seeds/order и новый source/config hash frozen.
 - [ ] C3/C4/headroom/precision/resources/raw storage соответствуют final config; неизвестные gates не объявлены PASS.
 - [ ] Согласованы академическая достаточность и отдельные readiness/бюджет нагрузки;12/62 — проект, не разрешение запуска.
